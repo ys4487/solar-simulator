@@ -10,6 +10,16 @@ let threeMoonOrbitGroup, threeZodiacGroup;
 let threeAscendingNode, threeDescendingNode;
 let threeSunCorona, threeSunLabel, threeAsteroidBelt;
 let threeOrbitLines = [];
+let halachicDateLineChazonIsh = null;
+let halachicDateLineTukachinsky = null;
+
+function setHalachicDateLineVisible(method, visible) {
+  if (method === "chazon_ish" && halachicDateLineChazonIsh) {
+    halachicDateLineChazonIsh.visible = Boolean(visible);
+  } else if (method === "tukachinsky" && halachicDateLineTukachinsky) {
+    halachicDateLineTukachinsky.visible = Boolean(visible);
+  }
+}
 const orbitLayers = {
   mercury: [], venus: [], earth: [], mars: [],
   jupiter: [], saturn: [], uranus: [], neptune: [],
@@ -543,6 +553,35 @@ function initSolarSystem3D() {
       }
       pMesh.add(gridGroup);
 
+      // קווי התאריך ההלכתיים על הגלובוס (90° ו-180° מירושלים)
+      const buildHalachicMeridian = (lonDeg, hexColor) => {
+        const lonRad = lonDeg * DEG_TO_RAD;
+        const rLine = p.radius * 1.006;
+        const pts = [];
+        for (let i = 0; i <= 72; i++) {
+          const latRad = -Math.PI / 2 + (i / 72) * Math.PI;
+          pts.push(new THREE.Vector3(
+            rLine * Math.cos(latRad) * Math.cos(lonRad),
+            rLine * Math.sin(latRad),
+            -rLine * Math.cos(latRad) * Math.sin(lonRad)
+          ));
+        }
+        const line = new THREE.Line(
+          new THREE.BufferGeometry().setFromPoints(pts),
+          new THREE.LineBasicMaterial({ color: hexColor, transparent: true, opacity: 0.95 })
+        );
+        line.visible = false;
+        return line;
+      };
+
+      // שיטת החזו"א / בעל המאור: 90° מזרחה מירושלים (125.2345°E)
+      halachicDateLineChazonIsh = buildHalachicMeridian(35.2345 + 90, 0x10b981);
+      pMesh.add(halachicDateLineChazonIsh);
+
+      // שיטת הרב טוקצ'ינסקי: 180° מירושלים (144.7655°W)
+      halachicDateLineTukachinsky = buildHalachicMeridian(35.2345 - 180, 0xa855f7);
+      pMesh.add(halachicDateLineTukachinsky);
+
       // ציר הסיבוב של כדור הארץ והקטבים
       const axisPoints = [
         new THREE.Vector3(0, -p.radius * 1.75, 0),
@@ -1049,6 +1088,38 @@ function buildZodiacSphere3D() {
   );
   threeZodiacGroup.add(edgesMesh);
 
+  // 5. כוכב הצפון (Polaris) במבט החלל — המרה מדויקת מקואורדינטות משווניות J2000 למישור המילקה
+  const polRA = 37.9545 * DEG_TO_RAD;
+  const polDec = 89.2641 * DEG_TO_RAD;
+  const epsJ2000 = 23.439291 * DEG_TO_RAD;
+
+  const polPos = new THREE.Vector3(
+    Math.cos(polDec) * Math.cos(polRA),
+    Math.sin(polDec),
+    -Math.cos(polDec) * Math.sin(polRA)
+  )
+    .applyAxisAngle(new THREE.Vector3(1, 0, 0), -epsJ2000)
+    .multiplyScalar(zodiacRadius);
+
+  spacePolarisGroup = new THREE.Group();
+  spacePolarisGroup.position.copy(polPos);
+
+  spacePolarisGroup.add(new THREE.Mesh(
+    new THREE.SphereGeometry(2.6, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+  ));
+  spacePolarisGroup.add(new THREE.Mesh(
+    new THREE.SphereGeometry(6.2, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+  ));
+
+  const spacePolarisLabel = createHebrewLabelSprite("⭐ כוכב הצפון", "Polaris", false);
+  spacePolarisLabel.position.set(0, 16, 0);
+  spacePolarisLabel.scale.set(38, 14.5, 1);
+  spacePolarisGroup.add(spacePolarisLabel);
+
+  threeZodiacGroup.add(spacePolarisGroup);
+
   threeScene.add(threeZodiacGroup);
 }
 
@@ -1320,6 +1391,8 @@ let groundAzimuthDeg = 250;   // ברירת מחדל: מבט לכיוון מער
 let groundElevationDeg = 18;  // גובה מבט מעל האופק
 let groundHorizonGroup = null;
 let groundSkyMat = null;
+let groundPolarisGroup = null;
+let spacePolarisGroup = null;
 let isDraggingGround = false;
 let lastPointerX = 0;
 let lastPointerY = 0;
@@ -1458,6 +1531,28 @@ function buildGroundHorizonRig() {
   skyDome.renderOrder = 5;
   groundHorizonGroup.add(skyDome);
 
+  // 3. כוכב הצפון (Polaris) — ממוקם בדיוק בצפון בגובה קו הרוחב של העיר
+  groundPolarisGroup = new THREE.Group();
+
+  const polarisCore = new THREE.Mesh(
+    new THREE.SphereGeometry(2.2, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0xfffbeb })
+  );
+  groundPolarisGroup.add(polarisCore);
+
+  const polarisHalo = new THREE.Mesh(
+    new THREE.SphereGeometry(5.5, 16, 16),
+    new THREE.MeshBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.35 })
+  );
+  groundPolarisGroup.add(polarisHalo);
+
+  const polarisLabel = createHebrewLabelSprite("⭐ כוכב הצפון", "Polaris", false);
+  polarisLabel.position.set(0, 14, 0);
+  polarisLabel.scale.set(42, 16, 1);
+  groundPolarisGroup.add(polarisLabel);
+
+  groundHorizonGroup.add(groundPolarisGroup);
+
   threeScene.add(groundHorizonGroup);
 }
 
@@ -1592,6 +1687,36 @@ function updateGroundHorizonCamera() {
   const basisMat = new THREE.Matrix4().makeBasis(worldEast, worldUp, worldNorth.clone().negate());
   groundHorizonGroup.quaternion.setFromRotationMatrix(basisMat);
 
+  // עדכון מיקום כוכב הצפון (Polaris) לפי קואורדינטות J2000 אמיתיות (מייצר מעגל קטן סביב הקוטב השמיימי)
+  if (groundPolarisGroup) {
+    const activeTz = getLocationTimezone(activeLocationKey, activeDate);
+    const { daysFromJ2000 } = getUtcJulianData(activeDate, activeMinuteOfDay, activeTz);
+    const lstRad = getNASA_GMST(daysFromJ2000) + lon;
+
+    const polarisRA = 37.9545 * DEG_TO_RAD;   // 02h 31m 49s
+    const polarisDec = 89.2641 * DEG_TO_RAD;  // +89° 15' 51"
+    const haRad = lstRad - polarisRA;
+
+    const sinAlt = Math.sin(lat) * Math.sin(polarisDec) + Math.cos(lat) * Math.cos(polarisDec) * Math.cos(haRad);
+    const altRad = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+
+    if (altRad > 0) {
+      const azRad = Math.atan2(
+        -Math.sin(haRad) * Math.cos(polarisDec),
+        Math.sin(polarisDec) * Math.cos(lat) - Math.cos(polarisDec) * Math.sin(lat) * Math.cos(haRad)
+      );
+      const rPolaris = 340;
+      groundPolarisGroup.visible = true;
+      groundPolarisGroup.position.set(
+        rPolaris * Math.cos(altRad) * Math.sin(azRad),
+        rPolaris * Math.sin(altRad),
+        -rPolaris * Math.cos(altRad) * Math.cos(azRad)
+      );
+    } else {
+      groundPolarisGroup.visible = false;
+    }
+  }
+
   // חישוב כיוון השמש ביחס לאופק המקומי עבור צבעי השמיים
   const earthWorldPos = new THREE.Vector3();
   threeEarthMesh.getWorldPosition(earthWorldPos);
@@ -1689,7 +1814,8 @@ function applyHorizonCleanSky() {
   if (threeMoonOrbitGroup && threeMoonOrbitGroup.children[0]) {
     threeMoonOrbitGroup.children[0].visible = !hideClutter; // קו המילקה סביב כדוה"א
   }
-
+  if (spacePolarisGroup) spacePolarisGroup.visible = !isGroundMode;
+  
   applyOrbitLayersVisibility();
 }
 

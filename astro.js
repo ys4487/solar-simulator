@@ -487,3 +487,151 @@ function calculateMoonAltitudeAndAzimuth(latDeg, lonDeg, date, minuteOfDay, tz) 
 
   return { altitude: altDeg, azimuth: azDeg };
 }
+
+// חישוב זמני שבת הקרובה (הדלקת נרות בשישי + צאת שבת 8.5° ור"ת) לפי העיר הנוכחית
+function getUpcomingShabbatTimes(baseDate) {
+  const loc = LOCATIONS[activeLocationKey];
+  if (!loc) return null;
+
+  const daysUntilShabbat = (6 - baseDate.getDay() + 7) % 7;
+  const shabbatDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + daysUntilShabbat);
+  const fridayDate = new Date(shabbatDate.getFullYear(), shabbatDate.getMonth(), shabbatDate.getDate() - 1);
+
+  const friTz = getLocationTimezone(activeLocationKey, fridayDate);
+  const shabTz = getLocationTimezone(activeLocationKey, shabbatDate);
+
+  const friSolar = getNASA_SunDeclinationAndEoT(fridayDate, 720, friTz);
+  const shabSolar = getNASA_SunDeclinationAndEoT(shabbatDate, 720, shabTz);
+
+  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
+  const elevDipDeg = (useElevationForSunriseSunset && elevationMeters > 0)
+    ? 0.0353 * Math.sqrt(elevationMeters)
+    : 0;
+
+  const friSunset = calculateTimeForAltitude(loc.lat, loc.lon, friSolar.dec, friSolar.eot, -0.833 - elevDipDeg, false, friTz);
+  const shabSunset = calculateTimeForAltitude(loc.lat, loc.lon, shabSolar.dec, shabSolar.eot, -0.833 - elevDipDeg, false, shabTz);
+  const shabTzait8_5 = calculateTimeForAltitude(loc.lat, loc.lon, shabSolar.dec, shabSolar.eot, -8.5, false, shabTz);
+  const shabTzaitRT = shabSunset !== null ? shabSunset + 72 : null;
+
+  // מנהג הדלקת נרות: 40 דק' בירושלים, 20 דק' בשאר הארץ, 18 דק' בחו"ל
+  const israelKeys = ["jerusalem", "bneibrak", "modiinilit", "haifa", "beersheba", "safed", "beitar", "tel_aviv", "eilat"];
+  let candleOffset = 18;
+  if (activeLocationKey === "jerusalem") candleOffset = 40;
+  else if (israelKeys.includes(activeLocationKey)) candleOffset = 20;
+
+  const candleLighting = friSunset !== null ? friSunset - candleOffset : null;
+
+  return {
+    fridayDate,
+    shabbatDate,
+    candleOffset,
+    candleLighting,
+    shabTzait8_5,
+    shabTzaitRT
+  };
+}
+
+// סימולטור ראיית הלבנה החדשה (קידוש החודש) לפי קריטריון עודה (Odeh) ולפי המיקום הפעיל
+function calculateCrescentVisibility(astroNewMoonUtcMs) {
+  const loc = LOCATIONS[activeLocationKey];
+  if (!loc || !astroNewMoonUtcMs) return null;
+
+  const baseTz = getLocationTimezone(activeLocationKey, new Date(astroNewMoonUtcMs));
+  const nmLocal = new Date(astroNewMoonUtcMs + baseTz * 3600000);
+  const startDate = new Date(nmLocal.getUTCFullYear(), nmLocal.getUTCMonth(), nmLocal.getUTCDate());
+
+  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
+  const elevDipDeg = (useElevationForSunriseSunset && elevationMeters > 0)
+    ? 0.0353 * Math.sqrt(elevationMeters)
+    : 0;
+
+  const evenings = [];
+
+  for (let dOffset = 0; dOffset <= 3 && evenings.length < 2; dOffset++) {
+    const candDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + dOffset);
+    const tz = getLocationTimezone(activeLocationKey, candDate);
+    const solar = getNASA_SunDeclinationAndEoT(candDate, 1080, tz);
+    const sunsetMin = calculateTimeForAltitude(loc.lat, loc.lon, solar.dec, solar.eot, -0.833 - elevDipDeg, false, tz);
+    if (sunsetMin === null) continue;
+
+    const sunsetUtcMs = Date.UTC(candDate.getFullYear(), candDate.getMonth(), candDate.getDate(), 0, 0, 0) + (sunsetMin - tz * 60) * 60000;
+    if (sunsetUtcMs <= astroNewMoonUtcMs) continue; // המולד עוד לא התרחש עד השקיעה
+
+    const ageHours = (sunsetUtcMs - astroNewMoonUtcMs) / 3600000;
+    const sunAtSunset = calculateAltitudeAndAzimuth(loc.lat, loc.lon, solar.dec, solar.eot, sunsetMin, tz);
+    const moonAtSunset = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, sunsetMin, tz);
+
+    // הפרש זוויתי (ARCL) בין הירח לשמש בשקיעה
+    const sAlt = sunAtSunset.altitude * DEG_TO_RAD;
+    const mAlt = moonAtSunset.altitude * DEG_TO_RAD;
+    const dAz = (moonAtSunset.azimuth - sunAtSunset.azimuth) * DEG_TO_RAD;
+    const cosArc = Math.sin(sAlt) * Math.sin(mAlt) + Math.cos(sAlt) * Math.cos(mAlt) * Math.cos(dAz);
+    const arclDeg = Math.acos(Math.max(-1, Math.min(1, cosArc))) * RAD_TO_DEG;
+
+    // חישוב זמן שהייה (Lag Time) בדקות מהשקיעה ועד שקיעת הירח
+    let lagMinutes = 0;
+    if (moonAtSunset.altitude > 0) {
+      let prevAlt = moonAtSunset.altitude;
+      for (let dt = 2; dt <= 180; dt += 2) {
+        const mc = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, sunsetMin + dt, tz);
+        if (mc.altitude <= 0) {
+          const frac = prevAlt / (prevAlt - mc.altitude);
+          lagMinutes = (dt - 2) + frac * 2;
+          break;
+        }
+        prevAlt = mc.altitude;
+        lagMinutes = dt;
+      }
+    }
+
+    // חישוב קריטריון עודה (Odeh) ברגע הצפייה המיטבי (שקיעה + 4/9 מזמן השהייה)
+    const bestMin = sunsetMin + (4 / 9) * lagMinutes;
+    const sunBest = calculateAltitudeAndAzimuth(loc.lat, loc.lon, solar.dec, solar.eot, bestMin, tz);
+    const moonBest = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, bestMin, tz);
+    const arcvBest = moonBest.altitude - sunBest.altitude;
+    const widthArcmin = 15.5 * (1 - Math.cos(arclDeg * DEG_TO_RAD));
+    const V = arcvBest - (-0.1018 * widthArcmin ** 3 + 0.7319 * widthArcmin ** 2 - 6.3226 * widthArcmin + 7.1651);
+
+    let status = "not_visible";
+    let statusLabel = "לא ניתן לראייה";
+    let badgeClass = "bg-rose-950 text-rose-300 border border-rose-600/50";
+
+    if (moonAtSunset.altitude > 0 && lagMinutes > 0) {
+      if (V >= 5.65) {
+        status = "visible";
+        statusLabel = "נראה בעין";
+        badgeClass = "bg-emerald-950 text-emerald-300 border border-emerald-600/50";
+      } else if (V >= 2.0) {
+        status = "marginal";
+        statusLabel = "גבולי (ראות מצוינת)";
+        badgeClass = "bg-amber-950 text-amber-300 border border-amber-600/50";
+      } else if (V >= -0.96) {
+        status = "optical";
+        statusLabel = "בטלסקופ בלבד";
+        badgeClass = "bg-orange-950 text-orange-300 border border-orange-600/50";
+      }
+    }
+
+    // רגע צפייה מומלץ למבט אופק 3D (כ-15 דק' אחרי השקיעה, או מוקדם יותר אם הירח שוקע לפני)
+    const viewOffset = lagMinutes > 0 ? Math.min(15, Math.max(4, lagMinutes * 0.45)) : 10;
+    const viewMin = sunsetMin + viewOffset;
+    const moonAtView = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, viewMin, tz);
+
+    evenings.push({
+      date: candDate,
+      sunsetMin,
+      viewMin,
+      ageHours,
+      moonAltAtSunset: moonAtSunset.altitude,
+      arclDeg,
+      lagMinutes,
+      status,
+      statusLabel,
+      badgeClass,
+      moonViewAz: moonAtView.azimuth,
+      moonViewAlt: moonAtView.altitude
+    });
+  }
+
+  return evenings;
+}
