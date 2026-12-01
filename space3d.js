@@ -1128,6 +1128,7 @@ function animate3D() {
         threeControls.target.lerp(controlsTargetPos, 0.05);
       }
       threeControls.update();
+      updateEarthZoomLabels();
     }
 
     threeRenderer.render(threeScene, threeCamera);
@@ -2033,52 +2034,46 @@ function bindEarthGlobeClick() {
   isEarthCityClickBound = true;
 }
 
-// עדכון נראות תוויות הערים לפי מרחק המצלמה מכדור הארץ
-const _origAnimate3D = typeof animate3D === "function" ? animate3D : null;
-(function hookEarthZoomLabels() {
-  const prevTick = () => {
-    if (!isGroundMode && threeEarthMesh && threeCamera) {
-      buildEarthCitiesOverlay();
-      bindEarthGlobeClick();
+// עדכון נראות תוויות הערים והמדינות לפי מרחק המצלמה מכדור הארץ
+function updateEarthZoomLabels() {
+  if (isGroundMode || !threeEarthMesh || !threeCamera) return;
 
-      const hideAll = isHorizonCleanSky && false;
-      const earthPos = new THREE.Vector3();
-      threeEarthMesh.getWorldPosition(earthPos);
-      const camDist = threeCamera.position.distanceTo(earthPos);
-      const showCityLabels = camDist < 18.0 && !hideAll;
+  buildEarthCitiesOverlay();
+  bindEarthGlobeClick();
 
-      if (earthCitiesGroup) earthCitiesGroup.visible = camDist < 34.0;
-      const distFromSurface = Math.max(0.35, camDist - 3.2);
-      const labelW = Math.min(0.62, Math.max(0.11, distFromSurface * 0.11));
-      const labelH = labelW * 0.38;
+  const earthPos = new THREE.Vector3();
+  threeEarthMesh.getWorldPosition(earthPos);
+  const camDist = threeCamera.position.distanceTo(earthPos);
+  const showCityLabels = camDist < 18.0;
 
-      cityPickMarkers.forEach(({ label }) => {
-        label.visible = showCityLabels;
-        if (showCityLabels) {
-          label.scale.set(labelW, labelH, 1);
-        }
-      });
+  if (earthCitiesGroup) earthCitiesGroup.visible = camDist < 34.0;
+  const distFromSurface = Math.max(0.35, camDist - 3.2);
+  const labelW = Math.min(0.62, Math.max(0.11, distFromSurface * 0.11));
+  const labelH = labelW * 0.38;
 
-      const showCountryLabels = camDist < 26.0 && !hideAll;
-      const countryW = Math.min(0.75, Math.max(0.16, distFromSurface * 0.13));
-      const countryH = countryW * 0.25;
-      countryLabelSprites.forEach(sprite => {
-        sprite.visible = showCountryLabels;
-        if (showCountryLabels) {
-          sprite.scale.set(countryW, countryH, 1);
-        }
-      });
-      if (countryBordersMesh) {
-        const showBorders = camDist < 18.0 && !hideAll;
-        countryBordersMesh.visible = showBorders;
-        if (showBorders) {
-          // הופעה הדרגתית: מ-0 במרחק 18 ועד 0.24 מקרוב
-          const t = Math.min(1, Math.max(0, (18.0 - camDist) / 10.0));
-          countryBordersMesh.material.opacity = t * 0.24;
-        }
-      }
+  cityPickMarkers.forEach(({ label }) => {
+    label.visible = showCityLabels;
+    if (showCityLabels) {
+      label.scale.set(labelW, labelH, 1);
     }
-    requestAnimationFrame(prevTick);
-  };
-  requestAnimationFrame(prevTick);
-})();
+  });
+
+  const showCountryLabels = camDist < 26.0;
+  const countryW = Math.min(0.75, Math.max(0.16, distFromSurface * 0.13));
+  const countryH = countryW * 0.25;
+  countryLabelSprites.forEach(sprite => {
+    sprite.visible = showCountryLabels;
+    if (showCountryLabels) {
+      sprite.scale.set(countryW, countryH, 1);
+    }
+  });
+
+  if (countryBordersMesh) {
+    const showBorders = camDist < 18.0;
+    countryBordersMesh.visible = showBorders;
+    if (showBorders) {
+      const t = Math.min(1, Math.max(0, (18.0 - camDist) / 10.0));
+      countryBordersMesh.material.opacity = t * 0.24;
+    }
+  }
+}

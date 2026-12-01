@@ -178,15 +178,6 @@ function getNASA_SunOrbit(T) {
    חישובי שמש וזמני היום בהלכה (שיטת עיתים לבינה)
    ========================================================================= */
 
-function calculateDeclination(dayOfYear) {
-  return 23.44 * Math.sin(DEG_TO_RAD * ((360 / 365) * (dayOfYear - 81)));
-}
-
-function calculateEquationOfTime(dayOfYear) {
-  const B = (360 / 365) * (dayOfYear - 81) * DEG_TO_RAD;
-  return 9.87 * Math.sin(2 * B) - 7.53 * Math.cos(B) - 1.5 * Math.sin(B);
-}
-
 function calculateAltitudeAndAzimuth(lat, lon, declination, eot, minuteOfDay, tz) {
   const solarNoon = 720 - eot - (lon - tz * 15) * 4;
   const hourAngleDeg = (minuteOfDay - solarNoon) / 4;
