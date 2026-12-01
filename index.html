@@ -316,63 +316,79 @@
 
     <div class="flex-1 overflow-y-auto p-4 space-y-4">
       <!-- 1. LOCATION & DATE PICKER -->
-      <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 flex flex-col gap-3 shadow">
+      <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 flex flex-col gap-3 shadow text-xs">
         <h4 class="text-xs font-bold text-sky-300 flex items-center gap-1.5">
           <span>⚙️</span>
           <span>בחירת מיקום ותאריך</span>
         </h4>
-        <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
-          <div class="flex flex-col gap-1">
-            <span class="text-slate-400">📍 עיר ואופק:</span>
-            <select id="selectLocation" class="bg-slate-950 text-sky-300 font-semibold p-2 rounded-lg border border-slate-700 focus:outline-none">
-              <option value="jerusalem">ירושלים (31.78°N, 35.21°E)</option>
-              <option value="bneibrak" selected>בני ברק / תל אביב (32.08°N, 34.83°E)</option>
-              <option value="modiinilit">מודיעין עילית (31.93°N, 35.04°E)</option>
-              <option value="haifa">חיפה (32.79°N, 34.98°E)</option>
-              <option value="beersheba">באר שבע (31.25°N, 34.79°E)</option>
-              <option value="safed">צפת (32.96°N, 35.49°E)</option>
-              <option value="beitar">ביתר עילית (31.70°N, 35.12°E)</option>
-              <option value="uman">אומן, אוקראינה (48.74°N, 30.22°E)</option>
-              <option value="newyork">ניו יורק (40.71°N, -74.00°W)</option>
-            </select>
-          </div>
-          <div class="flex flex-col gap-1">
-            <span class="text-slate-400">📅 תאריך לועזי:</span>
-            <input id="inputDate" type="date" style="color-scheme: dark;" onclick="this.showPicker?.()" class="bg-slate-950 text-amber-300 font-sci-fi p-1.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer" />
-          </div>
-          <!-- לוח עברי, חגים ומולד -->
-          <div class="mt-2 pt-2 border-t border-slate-800/80 space-y-2">
-            <div class="flex items-center gap-1.5">
+
+        <!-- שורה 1: עיר ואופק -->
+        <div class="flex flex-col gap-1">
+          <span class="text-slate-400">📍 עיר ואופק:</span>
+          <select id="selectLocation" class="w-full bg-slate-950 text-sky-300 font-semibold p-2 rounded-lg border border-slate-700 focus:outline-none">
+            <option value="jerusalem">ירושלים (31.78°N, 35.21°E)</option>
+            <option value="bneibrak" selected>בני ברק / תל אביב (32.08°N, 34.83°E)</option>
+            <option value="modiinilit">מודיעין עילית (31.93°N, 35.04°E)</option>
+            <option value="haifa">חיפה (32.79°N, 34.98°E)</option>
+            <option value="beersheba">באר שבע (31.25°N, 34.79°E)</option>
+            <option value="safed">צפת (32.96°N, 35.49°E)</option>
+            <option value="beitar">ביתר עילית (31.70°N, 35.12°E)</option>
+            <option value="uman">אומן, אוקראינה (48.74°N, 30.22°E)</option>
+            <option value="newyork">ניו יורק (40.71°N, -74.00°W)</option>
+          </select>
+        </div>
+
+        <!-- שורה 2: תאריך עברי + תאריך לועזי באותה שורה -->
+        <div class="grid grid-cols-1 sm:grid-cols-12 gap-2 items-end">
+          <div class="sm:col-span-7 flex flex-col gap-1">
+            <span class="text-slate-400">🗓️ תאריך עברי:</span>
+            <div class="flex items-center gap-1">
               <select id="selectHebDay" class="bg-slate-950 text-emerald-300 text-xs p-1.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer"></select>
-              <select id="selectHebMonth" class="flex-1 bg-slate-950 text-emerald-300 text-xs p-1.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer"></select>
+              <select id="selectHebMonth" class="flex-1 min-w-0 bg-slate-950 text-emerald-300 text-xs p-1.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer"></select>
               <select id="selectHebYear" class="bg-slate-950 text-emerald-300 text-xs p-1.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer"></select>
             </div>
-
-            <!-- תגית חגים וראש חודש (מופיעה רק כשיש מועד) -->
-            <div id="hebrewHolidayBox" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold text-center"></div>
-
-            <!-- שורת מולד הלבנה (לחיצה מקפיצה לרגע המולד) -->
-            <button id="btnHebrewMolad" type="button" title="לחץ לקפיצה לזמן המולד" class="w-full text-right px-2.5 py-1.5 rounded-lg bg-indigo-950/50 hover:bg-indigo-900/60 border border-indigo-500/30 text-indigo-200 text-[11px] transition flex items-center justify-between gap-2 cursor-pointer">
-              <span id="textHebrewMolad">🌙 מולד: טוען...</span>
-              <span class="text-[10px] text-indigo-400 whitespace-nowrap">קפוץ ↵</span>
-            </button>
-
-            <!-- שורת מולד אסטרונומי אמיתי -->
-            <button id="btnAstroMolad" type="button" title="לחץ לקפיצה למולד האסטרונומי האמיתי (התיישרות שמש-ירח)" class="w-full text-right px-2.5 py-1.5 rounded-lg bg-sky-950/50 hover:bg-sky-900/60 border border-sky-500/30 text-sky-200 text-[11px] transition flex items-center justify-between gap-2 cursor-pointer">
-              <span id="textAstroMolad">🌑 מולד אסטרונומי: טוען...</span>
-              <span class="text-[10px] text-sky-400 whitespace-nowrap">קפוץ ↵</span>
-            </button>
-
-            <!-- חלון זמני קידוש לבנה -->
-            <div id="kiddushLevanaBox" class="px-2.5 py-2 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
-              <div class="flex items-center justify-between gap-2">
-                <span class="font-bold text-emerald-300">✨ קידוש לבנה:</span>
-                <span id="klStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">טוען...</span>
-              </div>
-              <div id="klTimesText" class="text-[10px] text-slate-300 leading-relaxed">--</div>
-            </div>
+          </div>
+          <div class="sm:col-span-5 flex flex-col gap-1">
+            <span class="text-slate-400">📅 תאריך לועזי:</span>
+            <input id="inputDate" type="date" style="color-scheme: dark;" onclick="this.showPicker?.()" class="w-full bg-slate-950 text-amber-300 font-sci-fi p-1.5 rounded-lg border border-slate-700 focus:outline-none cursor-pointer" />
           </div>
         </div>
+
+        <!-- תגית חגים וראש חודש (מופיעה רק כשיש מועד) -->
+        <div id="hebrewHolidayBox" class="hidden px-2.5 py-1.5 rounded-lg bg-amber-500/15 border border-amber-500/40 text-amber-300 text-xs font-semibold text-center"></div>
+
+        <!-- שורה 3: מולד הלבנה (נפתח כלפי מטה באותו כרטיס — 2 המולדות בשורה אחת) -->
+        <details class="group border-t border-slate-800/80 pt-2">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-indigo-200 hover:text-white font-semibold transition">
+            <span class="flex items-center gap-1.5">
+              <span>🌙</span>
+              <span>מולד הלבנה (הלכתי ואסטרונומי)</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 pt-2">
+            <button id="btnHebrewMolad" type="button" title="לחץ לקפיצה לזמן המולד ההלכתי" class="text-right px-2.5 py-2 rounded-lg bg-indigo-950/40 hover:bg-indigo-900/60 border border-indigo-500/30 text-indigo-200 text-[11px] leading-snug transition flex flex-col justify-between gap-1 cursor-pointer">
+              <span id="textHebrewMolad">🌙 מולד: טוען...</span>
+              <span class="text-[10px] text-indigo-400 self-end">קפוץ ↵</span>
+            </button>
+            <button id="btnAstroMolad" type="button" title="לחץ לקפיצה למולד האסטרונומי האמיתי (התיישרות שמש-ירח)" class="text-right px-2.5 py-2 rounded-lg bg-sky-950/40 hover:bg-sky-900/60 border border-sky-500/30 text-sky-200 text-[11px] leading-snug transition flex flex-col justify-between gap-1 cursor-pointer">
+              <span id="textAstroMolad">🌑 מולד אסטרונומי: טוען...</span>
+              <span class="text-[10px] text-sky-400 self-end">קפוץ ↵</span>
+            </button>
+          </div>
+        </details>
+
+        <!-- שורה 4: קידוש לבנה (נפתח כלפי מטה באותו כרטיס) -->
+        <details id="kiddushLevanaBox" class="group border-t border-slate-800/80 pt-2">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-emerald-300 hover:text-white font-semibold transition">
+            <span class="flex items-center gap-2">
+              <span>✨ קידוש לבנה</span>
+              <span id="klStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">טוען...</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div id="klTimesText" class="pt-2 text-[11px] text-slate-300 leading-relaxed">--</div>
+        </details>
       </div>
 
       <!-- 2. FULL HALACHIC ZMANIM TABLE -->
@@ -403,107 +419,133 @@
         </table>
       </div>
 
-      <!-- Four Halachic Tekufot -->
-        <div class="flex flex-col gap-1.5 pt-1 border-t border-slate-800/80">
-          <span class="text-[11px] text-slate-400">מעבר לארבע התקופות ההלכתיות:</span>
-          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5">
+      <!-- 3. ACCORDION SECTIONS (Tekufot, Eclipses, Metrics, Explanations) -->
+      <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 flex flex-col gap-2.5 shadow text-xs">
+
+        <!-- ארבע התקופות ההלכתיות -->
+        <details class="group">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-sky-300 hover:text-white font-bold transition">
+            <span class="flex items-center gap-1.5">
+              <span>🍂</span>
+              <span>ארבע התקופות ההלכתיות</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2">
             <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-emerald-300 text-center font-semibold" data-m="3" data-d="21">תקופת ניסן</button>
             <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-amber-300 text-center font-semibold" data-m="6" data-d="21">תקופת תמוז</button>
             <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-sky-300 text-center font-semibold" data-m="9" data-d="23">תקופת תשרי</button>
             <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-indigo-300 text-center font-semibold" data-m="12" data-d="21">תקופת טבת</button>
           </div>
-        </div>
+        </details>
 
-        <!-- Solar & Lunar Eclipses Locator -->
-        <div class="flex flex-col gap-2 pt-2 border-t border-slate-800/80">
-          <span class="text-[11px] text-amber-300 font-bold flex items-center justify-between">
-            <span>🌑 ליקויי חמה (קפיצה לשיא + לעיר הצפייה):</span>
-            <span class="text-[10px] text-slate-400 font-normal">מכויל לפי UTC</span>
-          </span>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2024" data-m="4" data-d="8" data-utc="1097" data-city="mexico_city">
-              🌑 8 באפריל 2024 (מלא) — מקסיקו, ארה״ב וקנדה
-            </button>
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2026" data-m="2" data-d="17" data-utc="732" data-city="johannesburg">
-              🌑 17 בפברואר 2026 (טבעתי) — אנטארקטיקה ודרום אפריקה
-            </button>
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2027" data-m="8" data-d="2" data-utc="607" data-city="cairo">
-              🌑 2 באוגוסט 2027 (מלא) — מצרים, ספרד (ובישראל חלקי עמוק)
-            </button>
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2028" data-m="7" data-d="22" data-utc="176" data-city="sydney">
-              🌑 22 ביולי 2028 (מלא) — אוסטרליה (סידני) וניו זילנד
-            </button>
-          </div>
+        <!-- ליקויי חמה ולבנה -->
+        <details class="group border-t border-slate-800/80 pt-2">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-bold transition">
+            <span class="flex items-center gap-1.5">
+              <span>🌑</span>
+              <span>ליקויי חמה ולבנה</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div class="flex flex-col gap-2 pt-2">
+            <span class="text-[11px] text-amber-300 font-bold flex items-center justify-between">
+              <span>🌑 ליקויי חמה (קפיצה לשיא + לעיר הצפייה):</span>
+              <span class="text-[10px] text-slate-400 font-normal">מכויל לפי UTC</span>
+            </span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2024" data-m="4" data-d="8" data-utc="1097" data-city="mexico_city">
+                🌑 8 באפריל 2024 (מלא) — מקסיקו, ארה״ב וקנדה
+              </button>
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2026" data-m="2" data-d="17" data-utc="732" data-city="johannesburg">
+                🌑 17 בפברואר 2026 (טבעתי) — אנטארקטיקה ודרום אפריקה
+              </button>
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2027" data-m="8" data-d="2" data-utc="607" data-city="cairo">
+                🌑 2 באוגוסט 2027 (מלא) — מצרים, ספרד (ובישראל חלקי עמוק)
+              </button>
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2028" data-m="7" data-d="22" data-utc="176" data-city="sydney">
+                🌑 22 ביולי 2028 (מלא) — אוסטרליה (סידני) וניו זילנד
+              </button>
+            </div>
 
-          <span class="text-[11px] text-rose-300 font-bold mt-1">
-            🌕 ליקויי לבנה (קפיצה לשיא + לעיר הצפייה):
-          </span>
-          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2025" data-m="3" data-d="14" data-utc="418" data-city="newyork">
-              🌕 14 במרץ 2025 (מלא) — אמריקה (ניו יורק)
-            </button>
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2025" data-m="9" data-d="7" data-utc="1092" data-city="jerusalem">
-              🌕 7 בספטמבר 2025 (מלא) — ישראל, אירופה ואסיה
-            </button>
-            <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2026" data-m="3" data-d="3" data-utc="694" data-city="tokyo">
-              🌕 3 במרץ 2026 (מלא) — מזרח אסיה (טוקיו) ואוסטרליה
-            </button>
+            <span class="text-[11px] text-rose-300 font-bold mt-1">
+              🌕 ליקויי לבנה (קפיצה לשיא + לעיר הצפייה):
+            </span>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2025" data-m="3" data-d="14" data-utc="418" data-city="newyork">
+                🌕 14 במרץ 2025 (מלא) — אמריקה (ניו יורק)
+              </button>
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2025" data-m="9" data-d="7" data-utc="1092" data-city="jerusalem">
+                🌕 7 בספטמבר 2025 (מלא) — ישראל, אירופה ואסיה
+              </button>
+              <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2026" data-m="3" data-d="3" data-utc="694" data-city="tokyo">
+                🌕 3 במרץ 2026 (מלא) — מזרח אסיה (טוקיו) ואוסטרליה
+              </button>
+            </div>
           </div>
-        </div>
+        </details>
 
-      <!-- 3. REAL-TIME ASTRONOMICAL METRICS -->
-      <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800 flex flex-col gap-2.5 text-xs shadow">
-        <h4 class="text-xs font-bold text-sky-300 flex items-center gap-1.5">
-          <span>🔬</span>
-          <span>פרמטרים אסטרונומיים יומיים</span>
-        </h4>
-        <div class="grid grid-cols-2 gap-2">
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">נטיית השמש (δ):</span>
-            <span id="statDeclination" class="font-sci-fi text-amber-300 font-bold">+0.0°</span>
+        <!-- פרמטרים אסטרונומיים יומיים -->
+        <details class="group border-t border-slate-800/80 pt-2">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-sky-300 hover:text-white font-bold transition">
+            <span class="flex items-center gap-1.5">
+              <span>🔬</span>
+              <span>פרמטרים אסטרונומיים יומיים</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">נטיית השמש (δ):</span>
+              <span id="statDeclination" class="font-sci-fi text-amber-300 font-bold">+0.0°</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">משוואת הזמן (EoT):</span>
+              <span id="statEoT" class="font-sci-fi text-slate-100 font-bold">0.0 דק'</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">אורך היום (הנץ-שקיעה):</span>
+              <span id="statDayLength" class="font-sci-fi text-slate-100 font-bold">12:00 ש'</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">גובה מקסימלי בחצות:</span>
+              <span id="statMaxAlt" class="font-sci-fi text-emerald-300 font-bold">58.2°</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">שעה זמנית (גר"א):</span>
+              <span id="statShaaGra" class="font-sci-fi text-emerald-300 font-bold">60.0 דק'</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">שעה זמנית (מג"א):</span>
+              <span id="statShaaMga" class="font-sci-fi text-purple-300 font-bold">72.0 דק'</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">מופע הירח (הארה):</span>
+              <span id="statMoonPhase" class="font-sci-fi text-sky-300 font-bold">--%</span>
+            </div>
+            <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+              <span class="text-slate-400 block text-[10px]">גיל הירח (מהמולד):</span>
+              <span id="statMoonAge" class="font-sci-fi text-indigo-300 font-bold">-- ימים</span>
+            </div>
           </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">משוואת הזמן (EoT):</span>
-            <span id="statEoT" class="font-sci-fi text-slate-100 font-bold">0.0 דק'</span>
-          </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">אורך היום (הנץ-שקיעה):</span>
-            <span id="statDayLength" class="font-sci-fi text-slate-100 font-bold">12:00 ש'</span>
-          </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">גובה מקסימלי בחצות:</span>
-            <span id="statMaxAlt" class="font-sci-fi text-emerald-300 font-bold">58.2°</span>
-          </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">שעה זמנית (גר"א):</span>
-            <span id="statShaaGra" class="font-sci-fi text-emerald-300 font-bold">60.0 דק'</span>
-          </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">שעה זמנית (מג"א):</span>
-            <span id="statShaaMga" class="font-sci-fi text-purple-300 font-bold">72.0 דק'</span>
-          </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">מופע הירח (הארה):</span>
-            <span id="statMoonPhase" class="font-sci-fi text-sky-300 font-bold">--%</span>
-          </div>
-          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
-            <span class="text-slate-400 block text-[10px]">גיל הירח (מהמולד):</span>
-            <span id="statMoonAge" class="font-sci-fi text-indigo-300 font-bold">-- ימים</span>
-          </div>
-        </div>
-      </div>
+        </details>
 
-      <!-- 4. HALACHIC EXPLANATIONS -->
-      <div class="bg-slate-900/90 p-3 rounded-xl border border-slate-800 flex flex-col gap-2 text-xs text-slate-300 leading-relaxed shadow">
-        <h4 class="text-xs font-bold text-amber-300 flex items-center gap-1.5">
-          <span>📖</span>
-          <span>מפתח מעלות עיתים לבינה</span>
-        </h4>
-        <div class="space-y-1.5 text-[11px]">
-          <p><strong class="text-amber-400">16.1° מתחת לאופק:</strong> עלות השחר המדויקת ביותר. מותאם למרחק שהשמש צריכה לרדת כדי שקרניה יאירו את האטמוספרה העליונה.</p>
-          <p><strong class="text-cyan-400">11.5° מתחת לאופק:</strong> משיכיר (זמן ציצית ותפילין בברכה) לפי שיטת הגרי"ש אלישיב זצ"ל ולוח עיתים לבינה.</p>
-          <p><strong class="text-purple-400">8.5° מתחת לאופק:</strong> צאת הכוכבים לדעת הגאונים (ראיית שלושה כוכבים בינוניים ברקיע).</p>
-        </div>
+        <!-- מפתח מעלות עיתים לבינה -->
+        <details class="group border-t border-slate-800/80 pt-2">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-bold transition">
+            <span class="flex items-center gap-1.5">
+              <span>📖</span>
+              <span>מפתח מעלות עיתים לבינה</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div class="space-y-1.5 text-[11px] text-slate-300 leading-relaxed pt-2">
+            <p><strong class="text-amber-400">16.1° מתחת לאופק:</strong> עלות השחר המדויקת ביותר. מותאם למרחק שהשמש צריכה לרדת כדי שקרניה יאירו את האטמוספרה העליונה.</p>
+            <p><strong class="text-cyan-400">11.5° מתחת לאופק:</strong> משיכיר (זמן ציצית ותפילין בברכה) לפי שיטת הגרי"ש אלישיב זצ"ל ולוח עיתים לבינה.</p>
+            <p><strong class="text-purple-400">8.5° מתחת לאופק:</strong> צאת הכוכבים לדעת הגאונים (ראיית שלושה כוכבים בינוניים ברקיע).</p>
+          </div>
+        </details>
+
       </div>
     </div>
   </aside>
@@ -1542,7 +1584,12 @@
           const fmtLocalKl = (utcMs) => {
             const tz = typeof getLocationTimezone === "function" ? getLocationTimezone(activeLocationKey, new Date(utcMs)) : 2;
             const d = new Date(utcMs + tz * 3600000);
-            return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+            const localDateObj = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
+            const dayIdx = localDateObj.getDay();
+            const dayLabel = dayIdx === 6 ? "שבת" : `יום ${dowNames[dayIdx]}`;
+            const hebStr = new HDate(localDateObj).renderGematriya(true);
+            const timeStr = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+            return `${dayLabel}, ${hebStr} (${timeStr})`;
           };
 
           if (currentUtcMs >= start7Ms && currentUtcMs <= endMs) {
@@ -1556,7 +1603,10 @@
             klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400";
           }
 
-          klTimesEl.innerHTML = `תחילה: <span class="text-amber-300">${fmtLocalKl(start3Ms)}</span> (3י׳) / <span class="text-emerald-300">${fmtLocalKl(start7Ms)}</span> (7י׳)<br>סוף זמן: <span class="text-rose-300">${fmtLocalKl(endMs)}</span>`;
+          klTimesEl.innerHTML =
+            `תחילה (3 ימים): <span class="text-amber-300">${fmtLocalKl(start3Ms)}</span><br>` +
+            `תחילה (7 ימים): <span class="text-emerald-300">${fmtLocalKl(start7Ms)}</span><br>` +
+            `סוף זמן: <span class="text-rose-300">${fmtLocalKl(endMs)}</span>`;
         }
       }
     }

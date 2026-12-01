@@ -351,7 +351,7 @@ function initSolarSystem3D() {
 
     // 2 נקודות הצמתים (הקשר העולה והיורד) — יושבות בדיוק על המסלול האליפטי
     if (p.inc > 0) {
-      const pNodeGeo = new THREE.SphereGeometry(0.55, 12, 12);
+      const pNodeGeo = new THREE.SphereGeometry(0.16, 16, 16);
       const pNodeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
       const rAsc = (p.dist * (1 - ecc * ecc)) / (1 + ecc * Math.cos(omegaRad - varpiRad));
