@@ -110,6 +110,157 @@
       opacity: 0;
       pointer-events: none;
     }
+
+    /* === התאמה אוניברסלית לכל גדלי הסמארטפונים === */
+    html, body {
+      max-width: 100vw;
+      overflow-x: hidden;
+      height: 100dvh;
+      overscroll-behavior: none;
+    }
+
+    /* מונע קפיצות של מספרים ושעון שמתעדכנים בזמן אמת */
+    .font-sci-fi, #textClock {
+      font-variant-numeric: tabular-nums;
+      white-space: nowrap;
+    }
+
+    /* נועל את מגע האצבע על ה-3D כדי שלא יגרור/ירענן את הדף */
+    canvas {
+      touch-action: none;
+    }
+
+    /* התאמות למסכי מובייל (עד 640px — מתאים לכל האייפונים והגלקסי) */
+    @media (max-width: 640px) {
+      /* 1. סרגל עליון: נשבר בצורה מסודרת ל-2 שורות בלי שום חפיפה */
+      header {
+        flex-wrap: wrap !important;
+        justify-content: center !important;
+        align-items: center !important;
+        gap: 0.4rem !important;
+        padding: 0.45rem 0.5rem !important;
+        height: auto !important;
+      }
+
+      /* מסתיר את הטקסט הארוך של הכותרת במובייל (משאיר את האייקון נקי) */
+      header h1, header p {
+        display: none !important;
+      }
+
+      /* מונע מכפתורים להימעך או לעלות אחד על השני */
+      header button, header a {
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        font-size: 11px !important;
+        padding: 0.35rem 0.55rem !important;
+      }
+
+      /* פס התצוגות (מערכת השמש / כדור הארץ / אופק / אזימוטלי) נגלל חלק אם צפוף */
+      header > div {
+        max-width: 100% !important;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+      header > div::-webkit-scrollbar {
+        display: none;
+      }
+
+      /* 2. סרגל הזמן: מתאים בדיוק לרוחב המסך בלי לברוח שמאלה */
+      select {
+        max-width: 100% !important;
+        font-size: 12px !important;
+      }
+
+      /* 3. לוח הבקרה הנפתח: מכסה את כל המסך נקי מלמעלה עד למטה */
+      aside {
+        top: 0 !important;
+        bottom: 0 !important;
+        width: 100vw !important;
+        max-width: 100vw !important;
+        height: 100dvh !important;
+        z-index: 60 !important;
+        padding-bottom: 3rem !important;
+      }
+
+      /* הקטנת ריווחים קלה בכרטיסים כדי שייכנס יותר תוכן */
+      aside .p-3\.5, aside .p-4 {
+        padding: 0.65rem !important;
+      }
+    }
+
+    /* התאמה עדינה למסכים צרים במיוחד (iPhone SE ודומיו — עד 420px) */
+    @media (max-width: 420px) {
+      /* מצופף מעט את 4 כפתורי התצוגה כדי שכולם ייכנסו בלי חיתוך */
+      header button {
+        font-size: 10px !important;
+        padding: 0.3rem 0.4rem !important;
+      }
+
+      /* מונע מהטקסט "מעבר ימים אוטומטי" להישבר ל-2 שורות ולדחוק את מספרי השעות */
+      label {
+        white-space: nowrap !important;
+        font-size: 11px !important;
+      }
+
+      /* מוודא שסרגל הזמן הפתוח לא חותך את שורת המספרים שמתחת לסליידר */
+      header + [class*="max-h-"]:not(.max-h-0) {
+        max-height: 520px !important;
+      }
+    }
+
+    /* החלקה חלקה למטה של סרגל הכפתורים התחתון (מערכת השמש + מבט אופק) */
+    #solarOverlayControls, #horizonOverlayControls {
+      transition: transform 0.3s ease, opacity 0.25s ease;
+    }
+    #solarOverlayControls.bottom-hud-collapsed,
+    #horizonOverlayControls.bottom-hud-collapsed {
+      transform: translateY(calc(100% + 2.5rem));
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    /* התאמה למצב לרוחב בסמארטפונים (גובה מסך נמוך — עד 500px) */
+    @media (max-height: 500px) {
+      header {
+        padding: 0.25rem 0.4rem !important;
+        gap: 0.25rem !important;
+        flex-wrap: nowrap !important;
+        justify-content: space-between !important;
+        overflow-x: auto !important;
+        scrollbar-width: none;
+        max-width: 100vw !important;
+      }
+      header::-webkit-scrollbar {
+        display: none;
+      }
+      /* מסתיר את הכותרת הארוכה כדי לפנות מקום לכל הכפתורים בשורה אחת */
+      header h1, header p {
+        display: none !important;
+      }
+      /* משאיר רק אייקונים בכפתורי המשנה (סרגל זמן, מדריך, שתף) */
+      #btnToggleRibbon span:last-child,
+      #btnOpenGuide span:last-child,
+      #btnShareMoment span:last-child {
+        display: none !important;
+      }
+      header button, header a {
+        flex-shrink: 0 !important;
+        white-space: nowrap !important;
+        font-size: 10px !important;
+        padding: 0.25rem 0.4rem !important;
+        min-width: 0 !important;
+      }
+      #btnToggleDrawer {
+        min-width: 0 !important;
+        padding: 0.25rem 0.55rem !important;
+      }
+      #timeRibbonBar {
+        padding-top: 0.2rem !important;
+        padding-bottom: 0.2rem !important;
+        gap: 0.25rem !important;
+        font-size: 11px !important;
+      }
+    }
   </style>
 </head>
 <body class="w-screen h-screen flex flex-col relative bg-[#02040a]">
@@ -298,6 +449,12 @@
       <span id="earthZoomStatus" class="glass-panel px-2.5 py-1 rounded-xl border border-slate-800 text-[11px] text-sky-300"></span>
       </div>
     </div>
+
+    <button id="btnToggleBottomHud" type="button" class="absolute bottom-24 left-4 z-40 px-2.5 py-1 rounded-full bg-slate-900/90 hover:bg-slate-800 text-sky-300 hover:text-white border border-slate-700/80 text-[11px] font-semibold shadow-lg backdrop-blur transition-all duration-300 flex items-center gap-1 cursor-pointer" title="הסתר / הצג כפתורים תחתונים">
+      <span id="iconToggleBottomHud">▾</span>
+      <span id="labelToggleBottomHud" class="hidden">כלים</span>
+    </button>
+
     <!-- Overlay Controls for 3D Ground / Horizon Mode -->
     <div id="horizonOverlayControls" class="absolute bottom-4 left-4 z-20 flex flex-col gap-2 hidden">
       <div class="glass-panel px-3 py-2 rounded-xl border border-slate-800 text-[11px] text-slate-200 shadow-lg flex flex-col gap-1">
@@ -1946,6 +2103,27 @@
         }
       });
     });
+
+    // --- קיפול ופתיחה חלקה של הסרגל התחתון (מערכת השמש + מבט אופק) ---
+    const btnToggleBottomHud = document.getElementById("btnToggleBottomHud");
+    const solarHudBar = document.getElementById("solarOverlayControls");
+    const horizonHudBar = document.getElementById("horizonOverlayControls");
+    const iconToggleBottomHud = document.getElementById("iconToggleBottomHud");
+    const labelToggleBottomHud = document.getElementById("labelToggleBottomHud");
+    let isBottomHudCollapsed = false;
+
+    if (btnToggleBottomHud) {
+      btnToggleBottomHud.addEventListener("click", () => {
+        isBottomHudCollapsed = !isBottomHudCollapsed;
+        if (solarHudBar) solarHudBar.classList.toggle("bottom-hud-collapsed", isBottomHudCollapsed);
+        if (horizonHudBar) horizonHudBar.classList.toggle("bottom-hud-collapsed", isBottomHudCollapsed);
+        if (iconToggleBottomHud) iconToggleBottomHud.textContent = isBottomHudCollapsed ? "▴" : "▾";
+        if (labelToggleBottomHud) labelToggleBottomHud.classList.toggle("hidden", !isBottomHudCollapsed);
+
+        btnToggleBottomHud.classList.toggle("bottom-24", !isBottomHudCollapsed);
+        btnToggleBottomHud.classList.toggle("bottom-2", isBottomHudCollapsed);
+      });
+    }
 
     // --- מתגי קו התאריך ההלכתי (3D) ---
     document.getElementById("chkDateLineChazonIsh")?.addEventListener("change", (e) => {
