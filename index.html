@@ -215,6 +215,10 @@
       <span id="headerCityName" class="text-[11px] text-slate-300 bg-slate-900 px-2 py-0.5 rounded border border-slate-800 hidden md:inline">
         ירושלים
       </span>
+      <button id="btnMyLocation" type="button" title="אתר את המיקום הנוכחי שלי (GPS)" class="px-2 py-0.5 rounded bg-sky-950/80 hover:bg-sky-800 text-sky-300 hover:text-white border border-sky-700/70 text-[11px] font-semibold transition flex items-center gap-1 whitespace-nowrap cursor-pointer">
+        <span>📍</span>
+        <span id="labelMyLocation">המיקום שלי</span>
+      </button>
     </div>
 
     <div dir="ltr" class="flex-1 min-w-[280px] max-w-2xl mx-1 flex flex-col justify-center">
@@ -358,18 +362,33 @@
               <span id="textAstroMolad">🌑 מולד אסטרונומי: טוען...</span>
               <span class="text-[10px] text-sky-400 whitespace-nowrap">קפוץ ↵</span>
             </button>
+
+            <!-- חלון זמני קידוש לבנה -->
+            <div id="kiddushLevanaBox" class="px-2.5 py-2 rounded-lg bg-slate-950/80 border border-slate-800 text-[11px] space-y-1">
+              <div class="flex items-center justify-between gap-2">
+                <span class="font-bold text-emerald-300">✨ קידוש לבנה:</span>
+                <span id="klStatusBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">טוען...</span>
+              </div>
+              <div id="klTimesText" class="text-[10px] text-slate-300 leading-relaxed">--</div>
+            </div>
           </div>
         </div>
       </div>
 
       <!-- 2. FULL HALACHIC ZMANIM TABLE -->
       <div class="bg-slate-900/90 rounded-xl border border-slate-800 overflow-hidden flex flex-col shadow">
-        <div class="p-3 border-b border-slate-800 flex items-center justify-between bg-slate-950/60">
+        <div class="p-3 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap bg-slate-950/60">
           <div>
             <h4 class="text-xs font-bold text-amber-300">לוח זמני היום (שיטת עיתים לבינה)</h4>
             <p class="text-[10px] text-slate-400">מחושב לפי מעלות עומק השמש וזמן מישורי</p>
           </div>
-          <span id="badgeCurrentCityTable" class="text-xs px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800 font-semibold">ירושלים</span>
+          <div class="flex items-center gap-2">
+            <label class="flex items-center gap-1.5 cursor-pointer bg-slate-900 px-2 py-0.5 rounded border border-slate-700 text-[11px] text-slate-200 hover:border-sky-500/50 transition" title="משפיע על הנץ והשקיעה בלבד (ללא שינוי שעות זמניות)">
+              <input id="chkUseElevation" type="checkbox" class="accent-amber-400 cursor-pointer">
+              <span id="labelElevationToggle">גובה (0 מ')</span>
+            </label>
+            <span id="badgeCurrentCityTable" class="text-xs px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800 font-semibold">ירושלים</span>
+          </div>
         </div>
 
         <table class="w-full text-right text-xs">
@@ -462,6 +481,14 @@
           <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
             <span class="text-slate-400 block text-[10px]">שעה זמנית (מג"א):</span>
             <span id="statShaaMga" class="font-sci-fi text-purple-300 font-bold">72.0 דק'</span>
+          </div>
+          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+            <span class="text-slate-400 block text-[10px]">מופע הירח (הארה):</span>
+            <span id="statMoonPhase" class="font-sci-fi text-sky-300 font-bold">--%</span>
+          </div>
+          <div class="bg-slate-950 p-2 rounded-lg border border-slate-800">
+            <span class="text-slate-400 block text-[10px]">גיל הירח (מהמולד):</span>
+            <span id="statMoonAge" class="font-sci-fi text-indigo-300 font-bold">-- ימים</span>
           </div>
         </div>
       </div>
@@ -970,22 +997,40 @@
       const height = container.node().getBoundingClientRect().height || window.innerHeight;
       const cx = width / 2;
       const cy = height / 2;
-      const radius = Math.min(width, height) * 0.38;
+      const radius = Math.min(width, height) * 0.37;
 
       const svg = container.append("svg").attr("width", width).attr("height", height);
+
+      // ראש חץ לכיוון ירושלים
+      const defs = svg.append("defs");
+      defs.append("marker")
+        .attr("id", "jerusalem-arrow")
+        .attr("viewBox", "0 0 10 10")
+        .attr("refX", 8)
+        .attr("refY", 5)
+        .attr("markerWidth", 7)
+        .attr("markerHeight", 7)
+        .attr("orient", "auto-start-reverse")
+        .append("path")
+        .attr("d", "M 0 1 L 10 5 L 0 9 z")
+        .attr("fill", "#10b981");
 
       const loc = LOCATIONS[activeLocationKey];
       const zmanim = getHalachicTimes();
       const coord = calculateAltitudeAndAzimuth(loc.lat, loc.lon, zmanim.dec, zmanim.eot, activeMinuteOfDay, zmanim.effectiveTz);
+      const moonCoord = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, activeDate, activeMinuteOfDay, zmanim.effectiveTz);
+      const jerusalemDir = calculateJerusalemDirection(loc.lat, loc.lon);
 
       const g = svg.append("g").attr("transform", `translate(${cx}, ${cy})`);
 
+      // מעגל האופק החיצוני (0°)
       g.append("circle")
         .attr("r", radius)
         .attr("fill", "#050b16")
         .attr("stroke", "#38bdf8")
         .attr("stroke-width", 2);
 
+      // מעגלי גובה (30°, 60°)
       [30, 60].forEach(alt => {
         const r = radius * (1 - alt / 90);
         g.append("circle")
@@ -1000,6 +1045,7 @@
           .text(`${alt}°`);
       });
 
+      // רוחות השמיים
       const directions = [
         { label: "צפון (N)", angle: 0, yOffset: -radius - 10, align: "middle" },
         { label: "מזרח (E)", angle: 90, xOffset: radius + 25, yOffset: 4, align: "start" },
@@ -1025,24 +1071,81 @@
           .attr("stroke-width", 1);
       });
 
+      // 1. כיוון התפילה לירושלים (המעגל הגדול)
+      if (!jerusalemDir.isInJerusalem && jerusalemDir.bearing !== null) {
+        const jRad = jerusalemDir.bearing * DEG_TO_RAD;
+        const jx = radius * 0.94 * Math.sin(jRad);
+        const jy = -radius * 0.94 * Math.cos(jRad);
+
+        g.append("line")
+          .attr("x1", 0).attr("y1", 0)
+          .attr("x2", jx).attr("y2", jy)
+          .attr("stroke", "#10b981")
+          .attr("stroke-width", 2.4)
+          .attr("stroke-dasharray", "6,3")
+          .attr("marker-end", "url(#jerusalem-arrow)");
+
+        const lblX = (radius * 0.72) * Math.sin(jRad);
+        const lblY = -(radius * 0.72) * Math.cos(jRad);
+        g.append("text")
+          .attr("x", lblX)
+          .attr("y", lblY - 8)
+          .attr("text-anchor", "middle")
+          .attr("fill", "#34d399")
+          .attr("font-size", "11px")
+          .attr("font-weight", "bold")
+          .text(`🕍 ירושלים (${Math.round(jerusalemDir.bearing)}°)`);
+      }
+
+      // נקודת זניט במרכז
       g.append("circle").attr("r", 3).attr("fill", "#94a3b8");
       g.append("text").attr("y", 15).attr("text-anchor", "middle").attr("fill", "#94a3b8").attr("font-size", "9px").text("זניט");
 
-      const pathPoints = [];
-      for (let m = zmanim.sunrise; m <= zmanim.sunset; m += 15) {
-        const c = calculateAltitudeAndAzimuth(loc.lat, loc.lon, zmanim.dec, zmanim.eot, m, zmanim.effectiveTz);
-        const r = radius * (1 - Math.max(0, c.altitude) / 90);
-        const aRad = c.azimuth * DEG_TO_RAD;
-        pathPoints.push({ x: r * Math.sin(aRad), y: -r * Math.cos(aRad) });
+      // 2. מסלול השמש היומי
+      if (zmanim.sunrise !== null && zmanim.sunset !== null) {
+        const sunPathPoints = [];
+        for (let m = zmanim.sunrise; m <= zmanim.sunset; m += 15) {
+          const c = calculateAltitudeAndAzimuth(loc.lat, loc.lon, zmanim.dec, zmanim.eot, m, zmanim.effectiveTz);
+          const r = radius * (1 - Math.max(0, c.altitude) / 90);
+          const aRad = c.azimuth * DEG_TO_RAD;
+          sunPathPoints.push({ x: r * Math.sin(aRad), y: -r * Math.cos(aRad) });
+        }
+        g.append("path")
+          .datum(sunPathPoints)
+          .attr("d", d3.line().x(d => d.x).y(d => d.y).curve(d3.curveBasis))
+          .attr("fill", "none")
+          .attr("stroke", "rgba(251, 191, 36, 0.45)")
+          .attr("stroke-width", 2);
       }
 
-      g.append("path")
-        .datum(pathPoints)
-        .attr("d", d3.line().x(d => d.x).y(d => d.y).curve(d3.curveBasis))
-        .attr("fill", "none")
-        .attr("stroke", "rgba(251, 191, 36, 0.4)")
-        .attr("stroke-width", 2);
+      // 3. מסלול הירח היומי (מחולק למקטעים למקרה שהירח חוצה את חצות הלילה)
+      const moonSegments = [];
+      let currentSeg = [];
+      for (let m = 0; m <= 1440; m += 20) {
+        const mc = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, activeDate, m, zmanim.effectiveTz);
+        if (mc.altitude >= 0) {
+          const r = radius * (1 - mc.altitude / 90);
+          const aRad = mc.azimuth * DEG_TO_RAD;
+          currentSeg.push({ x: r * Math.sin(aRad), y: -r * Math.cos(aRad) });
+        } else if (currentSeg.length > 0) {
+          moonSegments.push(currentSeg);
+          currentSeg = [];
+        }
+      }
+      if (currentSeg.length > 0) moonSegments.push(currentSeg);
 
+      moonSegments.forEach(seg => {
+        if (seg.length < 2) return;
+        g.append("path")
+          .datum(seg)
+          .attr("d", d3.line().x(d => d.x).y(d => d.y).curve(d3.curveBasis))
+          .attr("fill", "none")
+          .attr("stroke", "rgba(199, 210, 254, 0.45)")
+          .attr("stroke-width", 1.8)
+          .attr("stroke-dasharray", "4,4");
+      });
+
+      // 4. השמש הנוכחית
       if (coord.altitude >= 0) {
         const sunR = radius * (1 - coord.altitude / 90);
         const sunRad = coord.azimuth * DEG_TO_RAD;
@@ -1053,20 +1156,49 @@
         sunG.append("circle").attr("r", 12).attr("fill", "#f59e0b").attr("class", "sun-glow");
         sunG.append("circle").attr("r", 7).attr("fill", "#fef08a");
         sunG.append("text")
-          .attr("y", -14)
+          .attr("y", -15)
           .attr("text-anchor", "middle")
           .attr("fill", "#fef08a")
           .attr("font-size", "10px")
           .attr("font-weight", "bold")
-          .text(`שמש (${coord.azimuth.toFixed(0)}°)`);
-      } else {
-        g.append("text")
-          .attr("y", radius + 40)
-          .attr("text-anchor", "middle")
-          .attr("fill", "#94a3b8")
-          .attr("font-size", "11px")
-          .text("השמש נמצאת מתחת לאופק כעת");
+          .text(`☀️ שמש (${coord.azimuth.toFixed(0)}° | גובה ${coord.altitude.toFixed(0)}°)`);
       }
+
+      // 5. הירח הנוכחי
+      if (moonCoord.altitude >= 0) {
+        const moonR = radius * (1 - moonCoord.altitude / 90);
+        const moonRad = moonCoord.azimuth * DEG_TO_RAD;
+        const moonX = moonR * Math.sin(moonRad);
+        const moonY = -moonR * Math.cos(moonRad);
+
+        const moonG = g.append("g").attr("transform", `translate(${moonX}, ${moonY})`);
+        moonG.append("circle").attr("r", 9).attr("fill", "#e2e8f0").attr("stroke", "#818cf8").attr("stroke-width", 1.8);
+        moonG.append("text")
+          .attr("y", -14)
+          .attr("text-anchor", "middle")
+          .attr("fill", "#e0e7ff")
+          .attr("font-size", "10px")
+          .attr("font-weight", "bold")
+          .text(`🌙 ירח (${moonCoord.azimuth.toFixed(0)}° | גובה ${moonCoord.altitude.toFixed(0)}°)`);
+      }
+
+      // 6. שורת סטטוס תחתונה (כיוון ירושלים + מצב שמש וירח)
+      const statusParts = [];
+      if (jerusalemDir.isInJerusalem) {
+        statusParts.push("🕍 נמצא בירושלים");
+      } else {
+        statusParts.push(`🕍 כיוון לירושלים: ${Math.round(jerusalemDir.bearing)}° (${Math.round(jerusalemDir.distanceKm).toLocaleString()} ק"מ)`);
+      }
+      if (coord.altitude < 0) statusParts.push("☀️ השמש מתחת לאופק");
+      if (moonCoord.altitude < 0) statusParts.push("🌙 הירח מתחת לאופק");
+
+      g.append("text")
+        .attr("y", radius + 42)
+        .attr("text-anchor", "middle")
+        .attr("fill", "#cbd5e1")
+        .attr("font-size", "11px")
+        .attr("font-weight", "bold")
+        .text(statusParts.join("  •  "));
     }
 
     /* =========================================================================
@@ -1076,29 +1208,33 @@
 
     function updateHalachicTable() {
       const zmanim = getHalachicTimes();
-      const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}`;
+      const elevLabelEl = document.getElementById("labelElevationToggle");
+      if (elevLabelEl) elevLabelEl.textContent = `גובה (${zmanim.elevationMeters} מ')`;
+
+      const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${useElevationForSunriseSunset}_${zmanim.elevationMeters}`;
 
       if (tableKey !== lastZmanimTableKey) {
         lastZmanimTableKey = tableKey;
         const tbody = document.getElementById("tableZmanimBody");
         tbody.innerHTML = "";
 
+      const eT = zmanim.elevTimes;
       const rows = [
         { name: "עלות השחר (מעלות)", method: "16.1° מתחת לאופק (עיתים לבינה)", time: zmanim.alot16, hl: false },
-        { name: "עלות השחר (דקות)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, hl: false },
+        { name: "עלות השחר (דקות)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: false },
         { name: "זמן משיכיר", method: "11.5° (ציצית ותפילין בברכה)", time: zmanim.misheyakir11_5, hl: true },
-        { name: "הנץ החמה", method: "מישורי / גיאומטרי (0.833°-)", time: zmanim.sunrise, hl: true },
-        { name: "סוף זמן ק\"ש (מג\"א)", method: "3 שעות זמניות (מעלות השחר)", time: zmanim.shemaMga, hl: false },
-        { name: "סוף זמן ק\"ש (גר\"א)", method: "3 שעות זמניות (מהנץ החמה)", time: zmanim.shemaGra, hl: true },
-        { name: "סוף זמן תפילה (גר\"א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.tefillahGra, hl: false },
+        { name: "הנץ החמה", method: (useElevationForSunriseSunset && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורי / גיאומטרי (0.833°-)", time: zmanim.displaySunrise, hl: true },
+        { name: "סוף זמן ק\"ש (מג\"א)", method: "3 שעות זמניות (מעלות השחר)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: false },
+        { name: "סוף זמן ק\"ש (גר\"א)", method: "3 שעות זמניות (מהנץ החמה)", time: zmanim.shemaGra, elevTime: eT?.shemaGra, hl: true },
+        { name: "סוף זמן תפילה (גר\"א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.tefillahGra, elevTime: eT?.tefillahGra, hl: false },
         { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
-        { name: "מנחה גדולה", method: "חצי שעה זמנית אחר חצות", time: zmanim.minchaGedola, hl: false },
-        { name: "מנחה קטנה", method: "9.5 שעות זמניות מהנץ", time: zmanim.minchaKetana, hl: false },
-        { name: "פלג המנחה", method: "10.75 שעות זמניות מהנץ", time: zmanim.plagHaMincha, hl: false },
-        { name: "שקיעת החמה", method: "מישורית / 0.833° מתחת לאופק", time: zmanim.sunset, hl: true },
+        { name: "מנחה גדולה", method: "חצי שעה זמנית אחר חצות", time: zmanim.minchaGedola, elevTime: eT?.minchaGedola, hl: false },
+        { name: "מנחה קטנה", method: "9.5 שעות זמניות מהנץ", time: zmanim.minchaKetana, elevTime: eT?.minchaKetana, hl: false },
+        { name: "פלג המנחה", method: "10.75 שעות זמניות מהנץ", time: zmanim.plagHaMincha, elevTime: eT?.plagHaMincha, hl: false },
+        { name: "שקיעת החמה", method: (useElevationForSunriseSunset && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורית / 0.833° מתחת לאופק", time: zmanim.displaySunset, hl: true },
         { name: "בין השמשות", method: "משקיעה עד 8.5° מתחת לאופק", time: zmanim.sunset, isRange: true, end: zmanim.tzait8_5 },
         { name: "צאת הכוכבים (גאונים)", method: "8.5° (עיתים לבינה / 3 כוכבים)", time: zmanim.tzait8_5, hl: true },
-        { name: "צאת הכוכבים (ר\"ת)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, hl: false }
+        { name: "צאת הכוכבים (ר\"ת)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: false }
       ];
 
       rows.forEach(r => {
@@ -1137,7 +1273,13 @@
 
         const tdTime = document.createElement("td");
         tdTime.className = "p-2 text-left font-sci-fi font-bold text-amber-300";
-        tdTime.textContent = r.isRange ? `${formatTime(r.time)} - ${formatTime(r.end)}` : formatTime(r.time);
+        if (r.isRange) {
+          tdTime.textContent = `${formatTime(r.time)} - ${formatTime(r.end)}`;
+        } else if (r.elevTime !== null && r.elevTime !== undefined) {
+          tdTime.innerHTML = `<span class="text-cyan-300 text-[10px] font-normal ml-1.5" title="חישוב אסטרונומי לפי גובה">(${formatTime(r.elevTime)})</span><span>${formatTime(r.time)}</span>`;
+        } else {
+          tdTime.textContent = formatTime(r.time);
+        }
 
         tr.appendChild(tdName);
         tr.appendChild(tdMethod);
@@ -1154,6 +1296,8 @@
       d3.select("#statMaxAlt").text(`${zmanim.maxAlt.toFixed(1)}°`);
       d3.select("#statShaaGra").text(`${zmanim.shaaGra.toFixed(1)} דק'`);
       d3.select("#statShaaMga").text(`${zmanim.shaaMga.toFixed(1)} דק'`);
+      d3.select("#statMoonPhase").text(`${Math.round(zmanim.moonFraction * 100)}% (${zmanim.moonPhaseLabel})`);
+      d3.select("#statMoonAge").text(`${zmanim.moonAge.toFixed(1)} ימים`);
 
       const locName = LOCATIONS[activeLocationKey].name;
       d3.select("#headerCityName").text(locName);
@@ -1733,6 +1877,36 @@
           const tStr = `${String(astroLocal.getUTCHours()).padStart(2, "0")}:${String(astroLocal.getUTCMinutes()).padStart(2, "0")}`;
           astroMoladEl.textContent = `🌑 מולד אסטרונומי (${monthName}): יום ${dowNames[astroDateObj.getDay()]}, ${aHebStr} (${aGregStr}), ${tStr}`;
         }
+
+        // ג. חישוב חלון זמני קידוש לבנה (לפי המולד ההלכתי של החודש הנוכחי)
+        const klStatusEl = document.getElementById("klStatusBadge");
+        const klTimesEl = document.getElementById("klTimesText");
+        if (klStatusEl && klTimesEl) {
+          const curMonthMolad = computeMoladInfo(hYear, hMonth);
+          const mMs = curMonthMolad.moladUtcMs;
+          const start3Ms = mMs + 3 * 86400000;                                      // תחילה: 3 ימים (שו"ע / ספרדים)
+          const start7Ms = mMs + 7 * 86400000;                                      // תחילה: 7 ימים (רמ"א / אשכנזים)
+          const endMs = mMs + (14 * 86400000) + (18 * 3600000) + (22 * 60000);      // סוף זמן: 14 יום, 18 שעות ו-22 דקות
+
+          const fmtLocalKl = (utcMs) => {
+            const tz = typeof getLocationTimezone === "function" ? getLocationTimezone(activeLocationKey, new Date(utcMs)) : 2;
+            const d = new Date(utcMs + tz * 3600000);
+            return `${String(d.getUTCDate()).padStart(2, "0")}/${String(d.getUTCMonth() + 1).padStart(2, "0")} ${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
+          };
+
+          if (currentUtcMs >= start7Ms && currentUtcMs <= endMs) {
+            klStatusEl.textContent = "בזמן (לכל הדעות)";
+            klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-950 text-emerald-300 border border-emerald-600/50";
+          } else if (currentUtcMs >= start3Ms && currentUtcMs < start7Ms) {
+            klStatusEl.textContent = "בזמן (למנהג 3 ימים)";
+            klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-950 text-amber-300 border border-amber-600/50";
+          } else {
+            klStatusEl.textContent = "לא בזמן";
+            klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400";
+          }
+
+          klTimesEl.innerHTML = `תחילה: <span class="text-amber-300">${fmtLocalKl(start3Ms)}</span> (3י׳) / <span class="text-emerald-300">${fmtLocalKl(start7Ms)}</span> (7י׳)<br>סוף זמן: <span class="text-rose-300">${fmtLocalKl(endMs)}</span>`;
+        }
       }
     }
 
@@ -1898,6 +2072,63 @@
           onWindowResize3D();
           refreshActiveView();
         }
+      });
+    }
+
+    // --- מתג התחשבות בגובה מעל פני הים (הנץ ושקיעה בלבד) ---
+    const chkUseElevation = document.getElementById("chkUseElevation");
+    if (chkUseElevation) {
+      chkUseElevation.addEventListener("change", (e) => {
+        useElevationForSunriseSunset = e.target.checked;
+        if (typeof fetchElevationForLocation === "function") {
+          fetchElevationForLocation(activeLocationKey);
+        }
+        updateHalachicTable();
+      });
+    }
+
+    // --- כפתור איתור מיקום נוכחי (GPS) ---
+    const btnMyLocation = document.getElementById("btnMyLocation");
+    const labelMyLocation = document.getElementById("labelMyLocation");
+    if (btnMyLocation) {
+      btnMyLocation.addEventListener("click", () => {
+        if (!navigator.geolocation) {
+          if (labelMyLocation) labelMyLocation.textContent = "לא נתמך";
+          return;
+        }
+
+        if (labelMyLocation) labelMyLocation.textContent = "מאתר...";
+        btnMyLocation.disabled = true;
+
+        navigator.geolocation.getCurrentPosition(
+          (pos) => {
+            const lat = Number(pos.coords.latitude.toFixed(4));
+            const lon = Number(pos.coords.longitude.toFixed(4));
+
+            // עדכון המיקום ואיפוס הגובה כדי שיישלף מחדש מ-Open-Meteo
+            LOCATIONS.my_gps = {
+              name: "המיקום שלי (GPS)",
+              lat,
+              lon,
+              tz: Math.round(lon / 15)
+            };
+
+            if (typeof selectCityAndDive === "function") {
+              selectCityAndDive({ id: "my_gps", name: "המיקום שלי", country: "GPS", lat, lon }, false);
+            }
+
+            if (labelMyLocation) labelMyLocation.textContent = "המיקום שלי";
+            btnMyLocation.disabled = false;
+          },
+          () => {
+            if (labelMyLocation) labelMyLocation.textContent = "אין גישה";
+            setTimeout(() => {
+              if (labelMyLocation) labelMyLocation.textContent = "המיקום שלי";
+              btnMyLocation.disabled = false;
+            }, 2500);
+          },
+          { enableHighAccuracy: true, timeout: 10000 }
+        );
       });
     }
 

@@ -26,6 +26,27 @@ let playTimer = null;
 let autoDayProgression = true;
 let isRealTimeClock = true;
 let simSpeedMultiplier = 1;
+let useElevationForSunriseSunset = false;
+
+// שליפת גובה מעל פני הים (במטרים) לכל נ.צ. בעולם דרך Open-Meteo (חינמי וללא מפתח)
+function fetchElevationForLocation(locKey) {
+  const loc = LOCATIONS[locKey];
+  if (!loc) return;
+  if (typeof loc.elevation === "number" && locKey !== "custom_pin") return;
+
+  const url = `https://api.open-meteo.com/v1/elevation?latitude=${loc.lat.toFixed(4)}&longitude=${loc.lon.toFixed(4)}`;
+  fetch(url)
+    .then(res => res.json())
+    .then(data => {
+      if (data && Array.isArray(data.elevation) && typeof data.elevation[0] === "number") {
+        loc.elevation = Math.max(0, Math.round(data.elevation[0]));
+        if (typeof updateHalachicTable === "function") updateHalachicTable();
+      }
+    })
+    .catch(() => {
+      if (typeof loc.elevation !== "number") loc.elevation = 0;
+    });
+}
 
 // בדיקה דינמית של שעון קיץ בישראל
 function isIsraelDaylightSaving(date) {
@@ -183,9 +204,7 @@ function calculateAltitudeAndAzimuth(lat, lon, declination, eot, minuteOfDay, tz
                 (Math.cos(latRad) * Math.cos(altRad));
   let azDeg = Math.acos(Math.max(-1, Math.min(1, cosAz))) * RAD_TO_DEG;
   if (Math.sin(haRad) > 0) azDeg = 360 - azDeg;
-  const azFromNorth = (azDeg + 180) % 360;
-
-  return { altitude: altDeg, azimuth: azFromNorth };
+  return { altitude: altDeg, azimuth: azDeg };
 }
 
 function calculateTimeForAltitude(lat, lon, declination, eot, targetAltDeg, isMorning, tz) {
@@ -235,6 +254,53 @@ function getNASA_SunDeclinationAndEoT(date, minuteOfDay, tz) {
   return { dec, eot };
 }
 
+// חישוב מדויק של מופע הירח, אחוז ההארה וגיל הירח (בימים מאז המולד האסטרונומי) לפי Meeus
+function getNASA_MoonPhaseData(date, minuteOfDay, tz) {
+  const { jd, T } = getUtcJulianData(date, minuteOfDay, tz);
+  const currentUtcMs = (jd - 2440587.5) * 86400000.0;
+
+  const D = ((297.8501921 + 445267.1114034 * T - 0.0018819 * T * T) % 360 + 360) % 360;
+  const M = ((357.5291092 + 35999.0502909 * T - 0.0001536 * T * T) % 360 + 360) % 360;
+  const Mprime = ((134.9633964 + 477198.8675055 * T + 0.0087414 * T * T) % 360 + 360) % 360;
+  const F = ((93.2720950 + 483202.0175233 * T - 0.0036539 * T * T) % 360 + 360) % 360;
+
+  const D_rad = D * DEG_TO_RAD;
+  const M_rad = M * DEG_TO_RAD;
+  const Mp_rad = Mprime * DEG_TO_RAD;
+  const F_rad = F * DEG_TO_RAD;
+
+  const moonLongCorrectionDeg =
+    6.288774 * Math.sin(Mp_rad) +
+    1.274027 * Math.sin(2 * D_rad - Mp_rad) +
+    0.658309 * Math.sin(2 * D_rad) +
+    0.213618 * Math.sin(2 * Mp_rad) -
+    0.185116 * Math.sin(M_rad) -
+    0.114332 * Math.sin(2 * F_rad) +
+    0.058793 * Math.sin(2 * D_rad - 2 * Mp_rad) +
+    0.057066 * Math.sin(2 * D_rad - M_rad - Mp_rad) +
+    0.053322 * Math.sin(2 * D_rad + Mp_rad);
+
+  const sunEquationOfCenter = (1.914602 - 0.004817 * T) * Math.sin(M_rad) + 0.019993 * Math.sin(2 * M_rad);
+  const elongationDeg = ((D + moonLongCorrectionDeg - sunEquationOfCenter) % 360 + 360) % 360;
+
+  const moonFraction = 0.5 * (1 - Math.cos(elongationDeg * DEG_TO_RAD));
+  const isWaxing = elongationDeg < 180;
+
+  // חישוב גיל הירח המדויק בימים מאז המולד האסטרונומי האחרון
+  const approxPrevNewMoonMs = currentUtcMs - (elongationDeg / 360) * 29.530588853 * 86400000;
+  const exactPrevNewMoonMs = findAstronomicalNewMoon(approxPrevNewMoonMs);
+  let moonAge = (currentUtcMs - exactPrevNewMoonMs) / 86400000;
+  if (moonAge < 0 || moonAge > 29.7) {
+    moonAge = (elongationDeg / 360) * 29.530588853;
+  }
+
+  let moonPhaseLabel = isWaxing ? "מתמלא" : "מתמעט";
+  if (elongationDeg < 8 || elongationDeg > 352) moonPhaseLabel = "מולד";
+  else if (Math.abs(elongationDeg - 180) < 8) moonPhaseLabel = "ירח מלא";
+
+  return { moonAge, moonFraction, moonPhaseLabel, elongationDeg, isWaxing };
+}
+
 function getHalachicTimes() {
   const loc = LOCATIONS[activeLocationKey];
   const doy = getDayOfYear(activeDate);
@@ -244,6 +310,16 @@ function getHalachicTimes() {
   const chatzot = 720 - eot - (loc.lon - effectiveTz * 15) * 4;
   const sunrise = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833, true, effectiveTz);
   const sunset = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833, false, effectiveTz);
+  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
+  const elevDipDeg = (useElevationForSunriseSunset && elevationMeters > 0)
+    ? 0.0353 * Math.sqrt(elevationMeters)
+    : 0;
+  const displaySunrise = elevDipDeg > 0
+    ? calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833 - elevDipDeg, true, effectiveTz)
+    : sunrise;
+  const displaySunset = elevDipDeg > 0
+    ? calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833 - elevDipDeg, false, effectiveTz)
+    : sunset;
 
   const alot16 = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -16.1, true, effectiveTz);
   const alot72min = sunrise - 72;
@@ -263,19 +339,35 @@ function getHalachicTimes() {
   const minchaKetana = sunrise + (shaaGra * 9.5);
   const plagHaMincha = sunrise + (shaaGra * 10.75);
 
+  let elevTimes = null;
+  if (elevDipDeg > 0 && displaySunrise !== null && displaySunset !== null) {
+    const elevShaaGra = (displaySunset - displaySunrise) / 12;
+    const elevAlot72 = displaySunrise - 72;
+    const elevShaaMga = ((displaySunset + 72) - elevAlot72) / 12;
+
+    elevTimes = {
+      alot72min: elevAlot72,
+      shemaMga: elevAlot72 + elevShaaMga * 3,
+      shemaGra: displaySunrise + elevShaaGra * 3,
+      tefillahGra: displaySunrise + elevShaaGra * 4,
+      minchaGedola: chatzot + (elevShaaGra * 0.5),
+      minchaKetana: displaySunrise + (elevShaaGra * 9.5),
+      plagHaMincha: displaySunrise + (elevShaaGra * 10.75),
+      tzaitRT: displaySunset + 72
+    };
+  }
+
   const maxAlt = 90 - loc.lat + dec;
 
-  const refNewMoon = new Date(2024, 0, 11, 11, 57);
-  const daysSinceNew = (activeDate - refNewMoon) / (1000 * 60 * 60 * 24);
-  const moonAge = (daysSinceNew % 29.53 + 29.53) % 29.53;
-  const moonFraction = 0.5 * (1 - Math.cos((moonAge / 29.53) * 2 * Math.PI));
+  const { moonAge, moonFraction, moonPhaseLabel } = getNASA_MoonPhaseData(activeDate, activeMinuteOfDay, effectiveTz);
 
   return {
     doy, dec, eot, chatzot, sunrise, sunset,
+    displaySunrise, displaySunset, elevationMeters, elevTimes,
     alot16, alot72min, misheyakir11_5, tzait8_5, tzaitRT,
     dayGra, shaaGra, shaaMga, shemaGra, shemaMga, tefillahGra,
     minchaGedola, minchaKetana, plagHaMincha, maxAlt,
-    moonAge, moonFraction, effectiveTz
+    moonAge, moonFraction, moonPhaseLabel, effectiveTz
   };
 }
 
@@ -315,4 +407,92 @@ function findAstronomicalNewMoon(approxUtcMs) {
   }
 
   return (jd - 2440587.5) * 86400000.0; // מחזיר זמן מדויק ב-UTC (מילישניות)
+}
+
+// חישוב כיוון התפילה לירושלים (הכותל המערבי) ומרחק בק"מ לפי נוסחת המעגל הגדול (Great Circle)
+function calculateJerusalemDirection(latDeg, lonDeg) {
+  const KOTEL_LAT = 31.7781;
+  const KOTEL_LON = 35.2354;
+
+  const lat1 = latDeg * DEG_TO_RAD;
+  const lon1 = lonDeg * DEG_TO_RAD;
+  const lat2 = KOTEL_LAT * DEG_TO_RAD;
+  const lon2 = KOTEL_LON * DEG_TO_RAD;
+  const dLat = lat2 - lat1;
+  const dLon = lon2 - lon1;
+
+  // מרחק אווירי בק"מ (Haversine)
+  const a = Math.sin(dLat / 2) ** 2 + Math.cos(lat1) * Math.cos(lat2) * Math.sin(dLon / 2) ** 2;
+  const distanceKm = 6371 * 2 * Math.atan2(Math.sqrt(a), Math.sqrt(1 - a));
+
+  if (distanceKm < 15) {
+    return { isInJerusalem: true, bearing: null, distanceKm };
+  }
+
+  // זווית כיוון מהצפון (0° צפון, 90° מזרח, 180° דרום, 270° מערב)
+  const y = Math.sin(dLon) * Math.cos(lat2);
+  const x = Math.cos(lat1) * Math.sin(lat2) - Math.sin(lat1) * Math.cos(lat2) * Math.cos(dLon);
+  const bearing = ((Math.atan2(y, x) * RAD_TO_DEG) % 360 + 360) % 360;
+
+  return { isInJerusalem: false, bearing, distanceKm };
+}
+
+// חישוב גובה ואזימוט מדויקים של הירח בשמיים (Meeus + GMST + תיקון פרלקסה)
+function calculateMoonAltitudeAndAzimuth(latDeg, lonDeg, date, minuteOfDay, tz) {
+  const { daysFromJ2000, T } = getUtcJulianData(date, minuteOfDay, tz);
+
+  const Lprime = ((218.3164477 + 481267.88123421 * T) % 360 + 360) % 360;
+  const D = ((297.8501921 + 445267.1114034 * T) % 360 + 360) % 360;
+  const M = ((357.5291092 + 35999.0502909 * T) % 360 + 360) % 360;
+  const Mprime = ((134.9633964 + 477198.8675055 * T) % 360 + 360) % 360;
+  const F = ((93.2720950 + 483202.0175233 * T) % 360 + 360) % 360;
+
+  const D_rad = D * DEG_TO_RAD;
+  const M_rad = M * DEG_TO_RAD;
+  const Mp_rad = Mprime * DEG_TO_RAD;
+  const F_rad = F * DEG_TO_RAD;
+
+  const lonCorr =
+    6.288774 * Math.sin(Mp_rad) +
+    1.274027 * Math.sin(2 * D_rad - Mp_rad) +
+    0.658309 * Math.sin(2 * D_rad) +
+    0.213618 * Math.sin(2 * Mp_rad) -
+    0.185116 * Math.sin(M_rad) -
+    0.114332 * Math.sin(2 * F_rad);
+
+  const latMoonDeg =
+    5.128122 * Math.sin(F_rad) +
+    0.280602 * Math.sin(Mp_rad + F_rad) +
+    0.277693 * Math.sin(Mp_rad - F_rad) +
+    0.173237 * Math.sin(2 * D_rad - F_rad);
+
+  const lamRad = (Lprime + lonCorr) * DEG_TO_RAD;
+  const betRad = latMoonDeg * DEG_TO_RAD;
+  const epsRad = (23.439291 - 0.0130042 * T) * DEG_TO_RAD;
+
+  // המרה מאקליפטי למשווני (RA / Dec)
+  const sinDec = Math.sin(betRad) * Math.cos(epsRad) + Math.cos(betRad) * Math.sin(epsRad) * Math.sin(lamRad);
+  const decRad = Math.asin(Math.max(-1, Math.min(1, sinDec)));
+  const raRad = Math.atan2(
+    Math.sin(lamRad) * Math.cos(epsRad) - Math.tan(betRad) * Math.sin(epsRad),
+    Math.cos(lamRad)
+  );
+
+  // זמן כוכבים מקומי (LST) וזווית שעה (HA)
+  const lstRad = getNASA_GMST(daysFromJ2000) + (lonDeg * DEG_TO_RAD);
+  const haRad = lstRad - raRad;
+  const latRad = latDeg * DEG_TO_RAD;
+
+  const sinAlt = Math.sin(latRad) * Math.sin(decRad) + Math.cos(latRad) * Math.cos(decRad) * Math.cos(haRad);
+  const altRad = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+  // תיקון פרלקסה אופקית של הירח (~0.95° באופק)
+  const altDeg = (altRad * RAD_TO_DEG) - (0.95 * Math.cos(altRad));
+
+  const azRad = Math.atan2(
+    -Math.sin(haRad) * Math.cos(decRad),
+    Math.sin(decRad) * Math.cos(latRad) - Math.cos(decRad) * Math.sin(latRad) * Math.cos(haRad)
+  );
+  const azDeg = ((azRad * RAD_TO_DEG) % 360 + 360) % 360;
+
+  return { altitude: altDeg, azimuth: azDeg };
 }

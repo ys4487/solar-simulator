@@ -59,7 +59,7 @@ let threeAmbientLight;
 const PLANET_3D_DATA = [
   { id: "mercury", name: "כוכב חמה", dist: 38, radius: 1.5, color: 0xa8a29e, emissive: 0x1c1917, L0: 252.2509, n: 4.09233445, varpi: 77.4561, e: 0.20563, inc: 7.0049, Omega: 48.3313 },
   { id: "venus",   name: "נוגה",      dist: 52, radius: 2.4, color: 0xfde047, emissive: 0x422006, L0: 181.9798, n: 1.60213034, varpi: 131.5637, e: 0.00677, inc: 3.3947, Omega: 76.6807 },
-  { id: "earth",   name: "כדור הארץ והירח", dist: 72, radius: 3.2, color: 0x38bdf8, isEarth: true, emissive: 0x0369a1, inc: 0, Omega: 0 },
+  { id: "earth",   name: "כדור הארץ והירח", dist: 72, radius: 3.2, color: 0x38bdf8, isEarth: true, emissive: 0x0369a1, varpi: 102.9372, e: 0.01671, inc: 0, Omega: 0 },
   { id: "mars",    name: "מאדים",     dist: 94, radius: 2.0, color: 0xef4444, emissive: 0x450a0a, L0: 355.4330, n: 0.52403295, varpi: 336.0602, e: 0.09340, inc: 1.8506, Omega: 49.5574 },
   { id: "jupiter", name: "צדק",       dist: 135, radius: 6.8, color: 0xfb923c, bands: true, emissive: 0x7c2d12, L0: 34.3515, n: 0.08309121, varpi: 14.3312, e: 0.04849, inc: 1.3053, Omega: 100.4542 },
   { id: "saturn",  name: "שבתאי",     dist: 180, radius: 5.6, color: 0xfef08a, rings: true, emissive: 0x713f12, L0: 50.0774, n: 0.03345965, varpi: 93.0572, e: 0.05551, inc: 2.4845, Omega: 113.6634 },
@@ -330,11 +330,16 @@ function initSolarSystem3D() {
     const orbitPoints = [];
     const incRad = (p.inc || 0) * DEG_TO_RAD;
     const omegaRad = (p.Omega || 0) * DEG_TO_RAD;
+    const varpiRad = (p.varpi || 0) * DEG_TO_RAD;
+    const ecc = p.e || 0;
+
     for (let i = 0; i <= 128; i++) {
       const u = (i / 128) * Math.PI * 2;
-      const ox = p.dist * (Math.cos(omegaRad) * Math.cos(u) - Math.sin(omegaRad) * Math.sin(u) * Math.cos(incRad));
-      const oy = p.dist * (Math.sin(u) * Math.sin(incRad));
-      const oz = -p.dist * (Math.sin(omegaRad) * Math.cos(u) + Math.cos(omegaRad) * Math.sin(u) * Math.cos(incRad));
+      const trueAnom = (u + omegaRad) - varpiRad;
+      const rDist = (p.dist * (1 - ecc * ecc)) / (1 + ecc * Math.cos(trueAnom));
+      const ox = rDist * (Math.cos(omegaRad) * Math.cos(u) - Math.sin(omegaRad) * Math.sin(u) * Math.cos(incRad));
+      const oy = rDist * (Math.sin(u) * Math.sin(incRad));
+      const oz = -rDist * (Math.sin(omegaRad) * Math.cos(u) + Math.cos(omegaRad) * Math.sin(u) * Math.cos(incRad));
       orbitPoints.push(new THREE.Vector3(ox, oy, oz));
     }
     const orbitGeo = new THREE.BufferGeometry().setFromPoints(orbitPoints);
@@ -344,19 +349,21 @@ function initSolarSystem3D() {
     threeOrbitLines.push(orbitLine);
     registerOrbitLayer(p.id, orbitLine);
 
-    // 2 נקודות הצמתים (הקשר העולה והיורד) — איפה שהמסלול חוצה את מישור המילקה
+    // 2 נקודות הצמתים (הקשר העולה והיורד) — יושבות בדיוק על המסלול האליפטי
     if (p.inc > 0) {
       const pNodeGeo = new THREE.SphereGeometry(0.55, 12, 12);
       const pNodeMat = new THREE.MeshBasicMaterial({ color: 0xef4444 });
 
+      const rAsc = (p.dist * (1 - ecc * ecc)) / (1 + ecc * Math.cos(omegaRad - varpiRad));
       const ascNode = new THREE.Mesh(pNodeGeo, pNodeMat);
-      ascNode.position.set(Math.cos(omegaRad) * p.dist, 0, -Math.sin(omegaRad) * p.dist);
+      ascNode.position.set(Math.cos(omegaRad) * rAsc, 0, -Math.sin(omegaRad) * rAsc);
       threeScene.add(ascNode);
       threeOrbitLines.push(ascNode);
       registerOrbitLayer(p.id, ascNode);
 
+      const rDesc = (p.dist * (1 - ecc * ecc)) / (1 - ecc * Math.cos(omegaRad - varpiRad));
       const descNode = new THREE.Mesh(pNodeGeo, pNodeMat);
-      descNode.position.set(-Math.cos(omegaRad) * p.dist, 0, Math.sin(omegaRad) * p.dist);
+      descNode.position.set(-Math.cos(omegaRad) * rDesc, 0, Math.sin(omegaRad) * rDesc);
       threeScene.add(descNode);
       threeOrbitLines.push(descNode);
       registerOrbitLayer(p.id, descNode);
@@ -1156,13 +1163,16 @@ function updatePlanetaryPositions3D() {
       angle = trueLonDeg * DEG_TO_RAD;
     }
 
-    // מיקום תלת-ממדי אמיתי כולל נטיית המסלול (inc) ואורך הקשר העולה (Omega)
+    // מיקום תלת-ממדי אמיתי כולל אליפטיות (e, varpi), נטיית המסלול (inc) ואורך הקשר העולה (Omega)
     const incRad = (p.inc || 0) * DEG_TO_RAD;
     const omegaRad = (p.Omega || 0) * DEG_TO_RAD;
+    const varpiRad = (p.varpi || 0) * DEG_TO_RAD;
+    const ecc = p.e || 0;
+    const rDist = (p.dist * (1 - ecc * ecc)) / (1 + ecc * Math.cos(angle - varpiRad));
     const u = angle - omegaRad;
-    const px = p.dist * (Math.cos(omegaRad) * Math.cos(u) - Math.sin(omegaRad) * Math.sin(u) * Math.cos(incRad));
-    const py = p.dist * (Math.sin(u) * Math.sin(incRad));
-    const pz = -p.dist * (Math.sin(omegaRad) * Math.cos(u) + Math.cos(omegaRad) * Math.sin(u) * Math.cos(incRad));
+    const px = rDist * (Math.cos(omegaRad) * Math.cos(u) - Math.sin(omegaRad) * Math.sin(u) * Math.cos(incRad));
+    const py = rDist * (Math.sin(u) * Math.sin(incRad));
+    const pz = -rDist * (Math.sin(omegaRad) * Math.cos(u) + Math.cos(omegaRad) * Math.sin(u) * Math.cos(incRad));
     pObj.group.position.set(px, py, pz);
 
     if (p.isEarth) {
@@ -1918,6 +1928,9 @@ function selectCityAndDive(cityOrId, diveImmediately = false) {
   }
 
   activeLocationKey = city.id;
+  if (typeof fetchElevationForLocation === "function") {
+    fetchElevationForLocation(city.id);
+  }
   const newTz = typeof getLocationTimezone === "function"
     ? getLocationTimezone(activeLocationKey, activeDate)
     : 2;
