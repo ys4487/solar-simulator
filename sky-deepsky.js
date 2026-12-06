@@ -667,6 +667,7 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
       uGalL90: { value: gL90 },
       uLocalUp: { value: new THREE.Vector3(0, 1, 0) },
       uIsGround: { value: 0.0 },
+      uGroundMask: { value: 1.0 },
       uOpacity: { value: 0.35 }
     },
     vertexShader: `
@@ -687,6 +688,7 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
       uniform vec3 uGalL90;
       uniform vec3 uLocalUp;
       uniform float uIsGround;
+      uniform float uGroundMask;
       uniform float uOpacity;
       varying vec3 vLocalDir;
 
@@ -730,7 +732,7 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
         vec3 d = normalize(vLocalDir);
 
         float horizonFade = 1.0;
-        if (uIsGround > 0.5) {
+        if (uIsGround > 0.5 && uGroundMask > 0.5) {
           float sinAlt = dot(d, normalize(uLocalUp));
           if (sinAlt < -0.02) discard;
           horizonFade = smoothstep(-0.01, 0.16, sinAlt);
@@ -994,10 +996,15 @@ function resetDeepSkyForSpaceMode() {
   clearDsoLabelsCanvas();
 }
 
-function updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp) {
+function updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp, moonSkyGlow = 0.0) {
   if (!milkyWayMat || !threeZodiacGroup) return;
 
+  const gndOn = (typeof showGroundHorizon === "undefined") ? true : showGroundHorizon;
+  const atmoOn = (typeof showAtmosphere === "undefined") ? true : showAtmosphere;
+  const bortleF = (typeof getBortleSkyGlowFactor === "function") ? getBortleSkyGlowFactor() : 0.35;
+
   const nightFactor = Math.max(0, Math.min(1, 1.0 - effectiveDaylight * 1.45));
+  const mwContrast = atmoOn ? Math.max(0.18, 1.0 - bortleF * 0.72 - moonSkyGlow * 0.42) : 1.0;
   const invZQuat = threeZodiacGroup.quaternion.clone().invert();
   const localUp = worldUp.clone().applyQuaternion(invZQuat).normalize();
   const activeTz = getLocationTimezone(activeLocationKey, activeDate);
@@ -1008,12 +1015,16 @@ function updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp) {
   lastDeepSkyFov = fovNow;
   lastDeepSkyJd = currentJd;
 
-  // 1. עדכון שביל החלב
+  // 1. עדכון שביל החלב (מגיב לזיהום אור ולאור ירח!)
   if (milkyWayMesh) {
     milkyWayMesh.visible = showMilkyWayLayer && nightFactor > 0.02;
     milkyWayMat.uniforms.uIsGround.value = 1.0;
+    if (milkyWayMat.uniforms.uGroundMask) milkyWayMat.uniforms.uGroundMask.value = gndOn ? 1.0 : 0.0;
     milkyWayMat.uniforms.uLocalUp.value.copy(localUp);
-    milkyWayMat.uniforms.uOpacity.value = nightFactor * 0.85;
+    milkyWayMat.uniforms.uOpacity.value = nightFactor * 0.88 * mwContrast;
+  }
+  if (typeof updateConstellationExtras3D === "function") {
+    updateConstellationExtras3D(nightFactor, localUp);
   }
 
   // 2. עדכון שכבת 674 צילומי האסטרו-צילום האמיתיים של סטלריום
@@ -1039,12 +1050,12 @@ function updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp) {
           continue;
         }
         const sinAlt = dso.dir.dot(localUp);
-        if (sinAlt < -0.02) {
+        if (gndOn && sinAlt < -0.02) {
           if (dso.mesh) dso.mesh.visible = false;
           dso.pickableNow = false;
           continue;
         }
-        const horizonFade = Math.min(1, Math.max(0, (sinAlt + 0.01) / 0.14));
+        const horizonFade = gndOn ? Math.min(1, Math.max(0, (sinAlt + 0.01) / 0.14)) : 1.0;
         const magCutoff = 6.2 + zoomBoost * 7.8;
         const magVis = Math.max(0, Math.min(1, (magCutoff - dso.mag) / 2.6));
         const fovZoomT = Math.max(0, Math.min(1, Math.log2(60 / Math.max(1.2, fovNow)) / 4.2));
@@ -1211,7 +1222,12 @@ const DSO_LABEL_STYLES = {
   planetary: { stroke: "#2dd4bf", text: "#99f6e4" },
   globular:  { stroke: "#fbbf24", text: "#fef08a" },
   open:      { stroke: "#fde047", text: "#fef9c3" },
-  meteor:    { stroke: "#22d3ee", text: "#a5f3fc" }
+  meteor:    { stroke: "#22d3ee", text: "#a5f3fc" },
+  planet:        { stroke: "#38bdf8", text: "#7dd3fc" },
+  moon:          { stroke: "#a5b4fc", text: "#c7d2fe" },
+  star:          { stroke: "#e2e8f0", text: "#e2e8f0" },
+  constellation: { stroke: "#93c5fd", text: "#93c5fd" },
+  constZodiac:   { stroke: "#fbbf24", text: "#fde68a" }
 };
 
 function drawDsoMarkerIcon(ctx, type, x, y, r, color) {
@@ -1274,13 +1290,20 @@ function renderDeepSkyLabelsOverlay() {
   const canvas = ensureDsoLabelsCanvas();
   if (!canvas || !dsoLabelsCtx) return;
 
+  const hasPlanetOrStarLabels = (typeof showPlanetLabelsLayer !== "undefined" && showPlanetLabelsLayer)
+    || (typeof showStarLabelsLayer !== "undefined" && showStarLabelsLayer);
+  const hasOpticalTool = (typeof activeOcularPreset !== "undefined" && activeOcularPreset !== "off")
+    || (typeof isAngleRulerMode !== "undefined" && isAngleRulerMode)
+    || (typeof showConstellationNames88 !== "undefined" && showConstellationNames88)
+    || (typeof showSatellitesLayer !== "undefined" && showSatellitesLayer)
+    || (typeof showSolarAnalemma !== "undefined" && showSolarAnalemma);
+  const hasDsoLbls = showDsoLabelsLayer && (showDeepSkyLayer || showMeteorShowersLayer) && lastDeepSkyNightFactor > 0.04;
+
   const active = Boolean(
     isGroundMode &&
     activeView === "horizon" &&
     groundDiveProgress >= 0.92 &&
-    showDsoLabelsLayer &&
-    (showDeepSkyLayer || showMeteorShowersLayer) &&
-    lastDeepSkyNightFactor > 0.04 &&
+    (hasDsoLbls || hasPlanetOrStarLabels || hasOpticalTool) &&
     threeCamera &&
     threeRenderer &&
     threeZodiacGroup
@@ -1326,8 +1349,16 @@ function renderDeepSkyLabelsOverlay() {
 
   const candidates = [];
 
+  // 0. איסוף תוויות כוכבי לכת, ירחים וכוכבים בהירים (בסגנון סטלריום)
+  if (typeof collectBrightStarAndPlanetLabelCandidates === "function") {
+    collectBrightStarAndPlanetLabelCandidates(camPos, localUp, localCamFwd, zQuat, cosViewCone, fovNow, nightFactor, cssW, cssH, candidates);
+  }
+  if (typeof collectAdvancedSkyLabelCandidates === "function") {
+    collectAdvancedSkyLabelCandidates(camPos, localUp, localCamFwd, zQuat, cosViewCone, fovNow, nightFactor, cssW, cssH, candidates);
+  }
+
   // 1. איסוף עצמי DSO מועמדים לתווית
-  if (showDeepSkyLayer && dsoObjectsList.length) {
+  if (hasDsoLbls && showDeepSkyLayer && dsoObjectsList.length) {
     for (let i = 0; i < dsoObjectsList.length; i++) {
       const dso = dsoObjectsList[i];
       const isSelected = (groundSelectedStar === dso);
@@ -1389,7 +1420,7 @@ function renderDeepSkyLabelsOverlay() {
   }
 
   // 2. איסוף מוקדי מטרות מטאורים פעילים מעל האופק
-  if (showMeteorShowersLayer && meteorRadiantObjects.length) {
+  if (hasDsoLbls && showMeteorShowersLayer && meteorRadiantObjects.length) {
     for (let i = 0; i < meteorRadiantObjects.length; i++) {
       const m = meteorRadiantObjects[i];
       if (!m.isActiveNow || !m.sprite || !m.sprite.visible) continue;
@@ -1427,11 +1458,10 @@ function renderDeepSkyLabelsOverlay() {
   }
 
   // 3. איסוף תוויות שביטים פעילים, כוכבי לכת ננסיים ואסטרואידים
-  if (typeof collectMinorBodyLabelCandidates === "function") {
+  if (hasDsoLbls && typeof collectMinorBodyLabelCandidates === "function") {
     collectMinorBodyLabelCandidates(camPos, localUp, localCamFwd, zQuat, cosViewCone, fovNow, nightFactor, cssW, cssH, candidates);
   }
 
-  if (!candidates.length) return;
   candidates.sort((a, b) => b.priority - a.priority);
 
   ctx.font = "600 11.5px 'Assistant', sans-serif";
@@ -1487,5 +1517,13 @@ function renderDeepSkyLabelsOverlay() {
     ctx.restore();
 
     drawn++;
+  }
+
+  // ציור תוויות חודשי האנלמה, עינית טלסקופ (Oculars) ומד זווית (Ruler)
+  if (typeof renderAnalemmaOverlay2D === "function") {
+    renderAnalemmaOverlay2D(ctx, cssW, cssH);
+  }
+  if (typeof renderStellariumToolsOverlay2D === "function") {
+    renderStellariumToolsOverlay2D(ctx, cssW, cssH, camPos, fovNow);
   }
 }

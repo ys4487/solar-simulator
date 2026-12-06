@@ -242,7 +242,11 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           uMagLimit: { value: 5.8 },
           uIsGround: { value: 0.0 },
           uZoomScale: { value: 1.0 },
-          uLocalUp: { value: new THREE.Vector3(0, 1, 0) }
+          uLocalUp: { value: new THREE.Vector3(0, 1, 0) },
+          uGroundMask: { value: 1.0 },
+          uAtmoExt: { value: 0.85 },
+          uTime: { value: 0.0 },
+          uTwinkle: { value: 0.0 }
         },
         vertexShader: `
           #include <common>
@@ -256,6 +260,10 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           uniform float uIsGround;
           uniform float uZoomScale;
           uniform vec3 uLocalUp;
+          uniform float uGroundMask;
+          uniform float uAtmoExt;
+          uniform float uTime;
+          uniform float uTwinkle;
           varying vec3 vColor;
           varying float vVis;
           varying float vDeltaMag;
@@ -263,18 +271,30 @@ function loadRealStarCatalog3D(parentGroup, radius) {
             vColor = aColor;
             float effMag = aMag;
             float horizonMask = 1.0;
+            float twMult = 1.0;
             if (uIsGround > 0.5) {
-              float sinAlt = dot(normalize(position), normalize(uLocalUp));
-              horizonMask = smoothstep(-0.02, 0.01, sinAlt);
-              float airmassExt = (1.0 - smoothstep(0.0, 0.26, max(0.0, sinAlt))) * 0.85;
+              vec3 nPos = normalize(position);
+              float sinAlt = dot(nPos, normalize(uLocalUp));
+              horizonMask = mix(1.0, smoothstep(-0.02, 0.01, sinAlt), uGroundMask);
+              float airmassExt = (1.0 - smoothstep(0.0, 0.26, max(0.0, sinAlt))) * uAtmoExt;
               effMag += airmassExt;
+
+              // נצנוץ פיזיקלי (Scintillation) — מתחזק ליד האופק ונחלש בזניט
+              if (uTwinkle > 0.05) {
+                float seed = fract(dot(nPos, vec3(127.1, 311.7, 74.7)) * 437.5453);
+                float airT = 1.0 - smoothstep(0.02, 0.72, max(0.0, sinAlt));
+                float wave = sin(uTime * (3.2 + seed * 5.4) + seed * 62.83) * 0.65
+                           + sin(uTime * (7.1 + seed * 8.3) + seed * 19.3) * 0.35;
+                float amp = (0.045 + 0.19 * airT) * uTwinkle;
+                twMult = 1.0 + wave * amp;
+              }
             }
             float deltaMag = uMagLimit - effMag;
             vDeltaMag = deltaMag;
-            vVis = smoothstep(-0.30, 0.85, deltaMag) * horizonMask;
+            vVis = smoothstep(-0.30, 0.85, deltaMag) * horizonMask * clamp(twMult, 0.72, 1.24);
 
             // מנוע גלים בסגנון סטלריום: ככל ש-deltaMag גדל עם הזום, הכוכב גדל ומקבל הילה
-            float rawSize = 1.65 + pow(max(0.0, deltaMag + 0.30), 1.55) * 1.15;
+            float rawSize = (1.65 + pow(max(0.0, deltaMag + 0.30), 1.55) * 1.15) * (0.94 + 0.06 * twMult);
             float modeMult = (uIsGround > 0.5) ? uZoomScale : 0.55;
             float finalSize = clamp(rawSize * modeMult * uPixelRatio, 1.45, 64.0);
 
@@ -452,7 +472,7 @@ function loadConstellationLines3D(parentGroup, radius) {
           ? f.geometry.coordinates
           : [f.geometry.coordinates];
 
-        const centerSum = isZodiac ? new THREE.Vector3() : null;
+        const centerSum = new THREE.Vector3();
         let pointCount = 0;
 
         lines.forEach(line => {
@@ -462,13 +482,18 @@ function loadConstellationLines3D(parentGroup, radius) {
             toEclipticVec(ra1, dec1, v1);
             toEclipticVec(ra2, dec2, v2);
             targetArr.push(v1.x, v1.y, v1.z, v2.x, v2.y, v2.z);
-
-            if (isZodiac) {
-              centerSum.add(v1).add(v2);
-              pointCount += 2;
-            }
+            centerSum.add(v1).add(v2);
+            pointCount += 2;
           }
         });
+
+        if (pointCount > 0 && typeof constellationCentroids88 !== "undefined") {
+          constellationCentroids88.push({
+            id: f.id,
+            dir: centerSum.clone().normalize(),
+            isZodiac
+          });
+        }
 
         // תווית במרכז קבוצת הכוכבים האמיתית (בזהב, בגודל הרגיל של כל התוויות)
         if (isZodiac && pointCount > 0) {
@@ -555,6 +580,12 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     }
   }
 
+  // בדיקת לוויינים חיים (ISS, האבל, טיאנגונג)
+  if (isGroundMode && typeof findNearestSatelliteInHorizon === "function") {
+    const pickedSat = findNearestSatelliteInHorizon(rayWorldDir, fovDeg);
+    if (pickedSat) return pickedSat;
+  }
+
   // בדיקת כוכבי לכת ננסיים (פלוטו+כארון, קרס...), אסטרואידים ושביטים גלויים במבט האופק
   if (isGroundMode && typeof findNearestMinorBodyInHorizon === "function") {
     const pickedMinor = findNearestMinorBodyInHorizon(rayWorldDir, fovDeg);
@@ -568,16 +599,18 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
   let bestStar = null;
   let bestScore = -Infinity;
 
+  const gndMaskPick = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
+  const atmoExtPick = (typeof showAtmosphere === "undefined" || showAtmosphere) ? 0.85 : 0.0;
   for (let i = 0; i < realStarCatalogList.length; i++) {
     const s = realStarCatalogList[i];
     if (s.mag > currentStarMagLimit + 0.15) break;
     const sinAlt = s.dir.dot(localUp);
-    if (sinAlt < -0.005) continue;
+    if (gndMaskPick && sinAlt < -0.005) continue;
 
     // אותו סינון בהירות והחלשה ליד האופק כמו בשיידר — מונע תוויות על כוכבים בלתי נראים
-    const tAlt = Math.max(0, Math.min(1, sinAlt / 0.26));
+    const tAlt = Math.max(0, Math.min(1, Math.max(0, sinAlt) / 0.26));
     const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
-    const effMag = s.mag + (1.0 - smoothAlt) * 0.85;
+    const effMag = s.mag + (1.0 - smoothAlt) * atmoExtPick;
     if (effMag > currentStarMagLimit + 0.15) continue;
 
     const dot = localRayDir.dot(s.dir);
@@ -699,8 +732,11 @@ function bindSkyHoverTooltip() {
 
     let labelText = null;
     const hits = hoverRaycaster.intersectObjects(bodyTargets, false);
-    if (hits.length > 0) {
-      const obj = hits[0].object;
+    const nearSunMoonHover = (hits.length === 0 && isGroundMode && typeof findNearestSunMoonInHorizon === "function")
+      ? findNearestSunMoonInHorizon(hoverRaycaster.ray.direction, threeCamera ? threeCamera.fov : 60)
+      : null;
+    if (hits.length > 0 || nearSunMoonHover) {
+      const obj = hits.length > 0 ? hits[0].object : nearSunMoonHover;
       const ud = obj.userData || {};
       const name = ud.name || null;
       if (name) {

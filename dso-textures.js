@@ -170,9 +170,10 @@
           continue;
         }
 
+        const gndMask = (typeof showGroundHorizon === "undefined") ? true : showGroundHorizon;
         const sinAlt = e.center.dot(localUp);
         const minSinAlt = -Math.sin((e.radDeg + 1.5) * DEG_TO_RAD);
-        if (sinAlt < minSinAlt) {
+        if (gndMask && sinAlt < minSinAlt) {
           if (e.mesh) e.mesh.visible = false;
           continue;
         }
@@ -190,7 +191,7 @@
         }
         if (e.state !== 2 || !e.mesh) continue;
 
-        const horizonFade = Math.min(1.0, Math.max(0.0, (sinAlt - minSinAlt) / 0.16));
+        const horizonFade = gndMask ? Math.min(1.0, Math.max(0.0, (sinAlt - minSinAlt) / 0.16)) : 1.0;
         // עקומת חשיפה עדינה בסגנון סטלריום: חלשה ורכה ללא זום, ומתבהרת בהדרגה ככל שמעמיקים את הזום
         const fovZoomT = Math.max(0.0, Math.min(1.0, Math.log2(60.0 / Math.max(1.2, fovDeg)) / 4.2));
         const fovEnvelope = 0.20 + 0.80 * Math.pow(fovZoomT, 0.90);

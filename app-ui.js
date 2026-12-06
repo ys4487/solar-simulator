@@ -332,9 +332,7 @@ function startPlayTimer() {
       activeMinuteOfDay = nextMinute;
     }
 
-    if (activeView === "solar" || activeView === "horizon") {
-      updatePlanetaryPositions3D();
-    } else if (activeView === "azimuth" && (now - lastAzimuthMs) >= 60) {
+    if (activeView === "azimuth" && (now - lastAzimuthMs) >= 60) {
       lastAzimuthMs = now;
       initAzimuthViewD3();
     }
@@ -515,7 +513,12 @@ if (btnResetCam) {
 }
 
 function refreshActiveView() {
-  if (activeView === "solar" || activeView === "horizon") updatePlanetaryPositions3D();
+  if (activeView === "solar" || activeView === "horizon") {
+    updatePlanetaryPositions3D();
+    if (isGroundMode && typeof updateGroundHorizonCamera === "function") {
+      updateGroundHorizonCamera();
+    }
+  }
   if (activeView === "azimuth") initAzimuthViewD3();
 }
 
@@ -604,6 +607,8 @@ if (btnOrbitMenu && orbitMenuPanel) {
     e.stopPropagation();
     const skySearchP = document.getElementById("skySearchPanel");
     if (skySearchP) skySearchP.classList.add("hidden");
+    const obsToolsP = document.getElementById("obsToolsPanel");
+    if (obsToolsP) obsToolsP.classList.add("hidden");
     const opening = orbitMenuPanel.classList.contains("hidden");
     orbitMenuPanel.classList.toggle("hidden", !opening);
     if (opening && typeof fitUpwardPopupPanel === "function") {
@@ -624,6 +629,8 @@ if (chkToggleAllOrbits) {
     orbitItemCheckboxes.forEach(cb => { cb.checked = checked; });
     const chkMinorOrbitsEl = document.getElementById("chkMinorOrbits");
     if (chkMinorOrbitsEl) chkMinorOrbitsEl.checked = checked;
+    const chkSatOrbitsEl = document.getElementById("chkSatelliteOrbits");
+    if (chkSatOrbitsEl) chkSatOrbitsEl.checked = checked;
     if (typeof setAllOrbitLayersVisible === "function") {
       setAllOrbitLayersVisible(checked);
     }
@@ -1010,6 +1017,12 @@ if ("serviceWorker" in navigator) {
 // הפעלת תפריט חיפוש הכוכבים במבט האופק
 if (typeof initSkySearchUI === "function") {
   initSkySearchUI();
+}
+if (typeof initStellariumToolsUI === "function") {
+  initStellariumToolsUI();
+}
+if (typeof initSkyAdvancedUI === "function") {
+  initSkyAdvancedUI();
 }
 
 // הפעלה בטוחה במקרה שמודול hebcal סיים להיטען לפני app-ui.js

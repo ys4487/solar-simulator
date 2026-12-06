@@ -75,6 +75,7 @@ function setAllOrbitLayersVisible(visible) {
   });
   applyOrbitLayersVisibility();
   if (typeof setMinorOrbitsVisible === "function") setMinorOrbitsVisible(visible);
+  if (typeof setSatelliteOrbitsVisible === "function") setSatelliteOrbitsVisible(visible);
 }
 let isHorizonCleanSky = true; // ברירת מחדל: שמיים נקיים (רק שמש, ירח ומזלות)
 let lastRealMoonDistER = 60.268;
@@ -675,6 +676,80 @@ function initSolarSystem3D() {
         roughness: 0.92,
         metalness: 0.0
       });
+
+      // שיידר הטלת צל פיזיקלי בזמן אמת של 4 ירחי גלילאו על ענני צדק (Shadow Transits)
+      if (p.id === "jupiter") {
+        const jupShadowUniforms = {
+          uJupSunDirW: { value: new THREE.Vector3(1, 0, 0) },
+          uJupCenterW: { value: new THREE.Vector3(0, 0, 0) },
+          uJupMoonRelW: { value: [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()] },
+          uJupMoonRadW: { value: [0, 0, 0, 0] },
+          uJupShadowOn: { value: 0.0 }
+        };
+        pMat.jupShadowUniforms = jupShadowUniforms;
+        pMat.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, jupShadowUniforms);
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+               varying vec3 vJupWorldPos;
+               varying vec3 vJupWorldNorm;`
+            )
+            .replace(
+              "#include <beginnormal_vertex>",
+              `#include <beginnormal_vertex>
+               vJupWorldNorm = normalize(mat3(modelMatrix) * objectNormal);`
+            )
+            .replace(
+              "#include <project_vertex>",
+              `vJupWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+               #include <project_vertex>`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+               uniform vec3 uJupSunDirW;
+               uniform vec3 uJupCenterW;
+               uniform vec3 uJupMoonRelW[4];
+               uniform float uJupMoonRadW[4];
+               uniform float uJupShadowOn;
+               varying vec3 vJupWorldPos;
+               varying vec3 vJupWorldNorm;`
+            )
+            .replace(
+              "#include <tonemapping_fragment>",
+              `if (uJupShadowOn > 0.5) {
+                 vec3 N = normalize(vJupWorldNorm);
+                 vec3 L = normalize(uJupSunDirW);
+                 float ndl = dot(N, L);
+                 if (ndl > 0.01) {
+                   vec3 fragRel = vJupWorldPos - uJupCenterW;
+                   float shadowFactor = 1.0;
+                   for (int i = 0; i < 4; i++) {
+                     float mRad = uJupMoonRadW[i];
+                     if (mRad > 0.0) {
+                       vec3 toMoon = uJupMoonRelW[i] - fragRel;
+                       float tSun = dot(toMoon, L);
+                       if (tSun > 0.0) {
+                         float rPerp = length(toMoon - L * tSun);
+                         // חרוט צל פיזיקלי (רדיוס זוויתי של השמש מצדק ~0.00089 rad)
+                         float pen = tSun * 0.00095;
+                         float rUmbra = max(mRad * 0.25, mRad - pen);
+                         float rPenumbra = mRad + pen * 1.15;
+                         float s = smoothstep(rUmbra, rPenumbra, rPerp);
+                         shadowFactor = min(shadowFactor, mix(0.06, 1.0, s));
+                       }
+                     }
+                   }
+                   gl_FragColor.rgb *= shadowFactor;
+                 }
+               }
+               #include <tonemapping_fragment>`
+            );
+        };
+      }
     }
 
     const pMesh = new THREE.Mesh(pGeo, pMat);
@@ -1499,8 +1574,18 @@ function updatePlanetaryPositions3D() {
       }
     } else {
       if (typeof p.Wdot === "number") {
-        const spinDeg = ((p.W0 || 0) + p.Wdot * daysFromJ2000) % 360;
-        pObj.mesh.rotation.y = spinDeg * DEG_TO_RAD;
+        if (p.id === "jupiter") {
+          const earthObjForSpin = threePlanets.find(x => x.data.isEarth);
+          const jDistAU = (isGroundMode && pObj.helioAU && earthObjForSpin && earthObjForSpin.helioAU)
+            ? pObj.helioAU.distanceTo(earthObjForSpin.helioAU) : 0;
+          const ltDays = (jDistAU * 499.004784) / 86400.0;
+          // סיבוב מדויק לפי מערכת System II של צדק (מסונכרן לכתם האדום הגדול)
+          const spinDeg = (43.3 + 870.27003539 * (daysFromJ2000 - ltDays)) % 360;
+          pObj.mesh.rotation.y = spinDeg * DEG_TO_RAD;
+        } else {
+          const spinDeg = ((p.W0 || 0) + p.Wdot * daysFromJ2000) % 360;
+          pObj.mesh.rotation.y = spinDeg * DEG_TO_RAD;
+        }
       }
       if (pObj.jupiterMoons && pObj.jupiterMoons.length) {
         const useRealMoonScale = isRealScaleSpace || isGroundMode;
@@ -1677,7 +1762,8 @@ function updatePlanetaryPositions3D() {
 
       const sunAltRad = (groundSkyMat && groundSkyMat.uniforms) ? groundSkyMat.uniforms.uSunAlt.value : -0.5;
       const eclipseDark = (groundSkyMat && groundSkyMat.uniforms) ? groundSkyMat.uniforms.uEclipseDarkness.value : 0.0;
-      const rawDayDim = Math.min(1, Math.max(0, (sunAltRad + 0.08) / 0.25)) * (1.0 - eclipseDark * 0.9);
+      const atmoActiveP = (typeof showAtmosphere === 'undefined') ? true : showAtmosphere;
+      const rawDayDim = atmoActiveP ? (Math.min(1, Math.max(0, (sunAltRad + 0.08) / 0.25)) * (1.0 - eclipseDark * 0.9)) : 0.0;
       const dayDim = 1.0 - 0.88 * rawDayDim;
 
       threePlanets.forEach(pObj => {
@@ -1758,6 +1844,10 @@ function updatePlanetaryPositions3D() {
       earthObjForMinor ? earthObjForMinor.group.position : null
     );
   }
+  if (typeof updateSatellites3D === "function") {
+    updateSatellites3D(utcDate);
+  }
+
 }
 
 

@@ -259,6 +259,16 @@ function updateAstroInfoPanel(force = false) {
       extraRows.push(["אקסצנטריות / נטייה", `e=${md.e.toFixed(4)} • i=${md.inc.toFixed(1)}°`, true]);
       if (md.discovery) extraRows.push(["גילוי", md.discovery, false]);
       if (md.note) extraRows.push(["מאפיין", md.note, false]);
+    } else if (s.isSatellite && s.satData) {
+      subtitle = `${s.satData.eng} (NORAD #${s.satData.norad})`;
+      typeLabel = "לוויין מלאכותי במסלול נמוך (LEO)";
+      magVal = s.mag;
+      extraRows.push(["גובה מעל פני הקרקע", `${Math.round(s.altKm).toLocaleString()} ק״מ`, false]);
+      extraRows.push(["מרחק אלכסוני מהצופה", `${Math.round(s.rangeKm).toLocaleString()} ק״מ`, false]);
+      extraRows.push(["מהירות מסלולית", `${s.speedKmS.toFixed(2)} ק״מ לשנייה (~${Math.round(s.speedKmS * 3600).toLocaleString()} קמ״ש)`, false]);
+      extraRows.push(["נקודה קרקעית כרגע", `${s.latDeg.toFixed(2)}°, ${s.lonDeg.toFixed(2)}°`, true]);
+      extraRows.push(["מצב הארה", s.isSunlit ? "☀️ מואר באור שמש (גלוי)" : "🌑 בצל כדור הארץ (מוחשך)", false]);
+      extraRows.push(["מקור נתוני TLE", s.tleSource || "אפמריס מובנה", false]);
     } else if (s.isDSO && s.dsoData) {
       subtitle = `${s.dsoData.id} • ${s.dsoData.eng}`;
       typeLabel = s.dsoData.typeLabel;
@@ -409,6 +419,11 @@ function updateAstroInfoPanel(force = false) {
       extraRows.push(["מרחק מכדור הארץ", bodyName === "Moon" ? `${Math.round(distKm).toLocaleString()} ק״מ (${distAU.toFixed(5)} AU)` : `${distAU.toFixed(5)} AU (${Math.round(distKm / 1e6).toLocaleString()}M ק״מ)`, true]);
       extraRows.push(["זמן הגעת האור", lightStr, false]);
       extraRows.push(["גודל זוויתי נראה", angDiamStr, true]);
+      if (bodyName === "Jupiter" && typeof getJupiterSystemIIInfo === "function") {
+        const jInfo = getJupiterSystemIIInfo(jd, lightSec / 86400.0);
+        extraRows.push(["קו אורך מרכזי (CM II)", `${jInfo.cm2Deg.toFixed(1)}°`, true]);
+        extraRows.push(["הכתם האדום הגדול (GRS)", jInfo.statusHeb, false]);
+      }
 
       const rts = getCachedBodyRiseTransitSet(bodyName, observer, activeLocationKey, activeDate, activeTz);
       riseStr = rts.rise;

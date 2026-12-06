@@ -296,7 +296,8 @@ function refreshSaturnMoonsVisuals() {
 
   const sunAltRad = (groundSkyMat && groundSkyMat.uniforms) ? groundSkyMat.uniforms.uSunAlt.value : -0.5;
   const eclipseDark = (groundSkyMat && groundSkyMat.uniforms) ? groundSkyMat.uniforms.uEclipseDarkness.value : 0.0;
-  const rawDay = Math.min(1, Math.max(0, (sunAltRad + 0.09) / 0.22)) * (1.0 - Math.pow(eclipseDark, 1.5) * 0.65);
+  const atmoActiveM = (typeof showAtmosphere === 'undefined') ? true : showAtmosphere;
+  const rawDay = atmoActiveM ? (Math.min(1, Math.max(0, (sunAltRad + 0.09) / 0.22)) * (1.0 - Math.pow(eclipseDark, 1.5) * 0.65)) : 0.0;
   const nightMult = 1.0 - rawDay * 0.92;
   const moonMagLimit = 8.6 + Math.max(0, Math.log2(6.0 / Math.max(0.00003, fovNow))) * 1.55 - rawDay * 5.5;
 
@@ -472,6 +473,7 @@ function updateSaturnMoons3D(daysFromJ2000, utcDate, useAstroEngine) {
   });
 
   refreshSaturnMoonsVisuals();
+  updateJupiterShadowTransitsAndEclipses();
 }
 
 function getPlanetMoonsInteractiveMeshes() {
@@ -481,4 +483,71 @@ function getPlanetMoonsInteractiveMeshes() {
     if (sm.mesh && sm.mesh.visible) out.push(sm.mesh);
   }
   return out;
+}
+
+function updateJupiterShadowTransitsAndEclipses() {
+  const jupObj = threePlanets.find(p => p.data.id === "jupiter");
+  if (!jupObj || !jupObj.mesh) return;
+  const u = jupObj.mesh.material && jupObj.mesh.material.jupShadowUniforms;
+
+  jupObj.group.updateWorldMatrix(true, true);
+  const jupPosW = new THREE.Vector3();
+  jupObj.mesh.getWorldPosition(jupPosW);
+  const jupRadW = jupObj.data.radius * (jupObj.mesh.scale.x || 1.0);
+
+  // כיוון מהצדק אל השמש (במבט אופק צדק מוזז סביב כדוה״א, לכן משתמשים ב-helioAU המדויק!)
+  const sunDirW = (jupObj.helioAU && jupObj.helioAU.lengthSq() > 1e-6)
+    ? jupObj.helioAU.clone().negate().normalize()
+    : jupPosW.clone().negate().normalize();
+
+  const galKeys = ["io", "europa", "ganymede", "callisto"];
+  const mPosW = new THREE.Vector3();
+  const relW = new THREE.Vector3();
+
+  if (u) {
+    u.uJupSunDirW.value.copy(sunDirW);
+    u.uJupCenterW.value.copy(jupPosW);
+    u.uJupShadowOn.value = (isGroundMode || isRealScaleSpace) ? 1.0 : 0.0;
+  }
+
+  for (let i = 0; i < 4; i++) {
+    const sm = saturnMoonsList.find(x => x.planetId === "jupiter" && x.data.id === galKeys[i]);
+    if (!sm || !sm.mesh) {
+      if (u) u.uJupMoonRadW.value[i] = 0;
+      continue;
+    }
+
+    sm.mesh.getWorldPosition(mPosW);
+    relW.copy(mPosW).sub(jupPosW);
+    const moonRadW = sm.baseR * sm.data.radR * (jupObj.mesh.scale.x || 1.0) * (sm.mesh.scale.x || 1.0);
+
+    if (u) {
+      u.uJupMoonRelW.value[i].copy(relW);
+      u.uJupMoonRadW.value[i] = moonRadW;
+    }
+
+    // בדיקת ליקוי ירח צדקי (כשהירח נכנס מאחורי צדק לתוך חרוט הצל של צדק)
+    const projSun = relW.dot(sunDirW);
+    let eclipseFactor = 1.0;
+    if (projSun < 0 && (isGroundMode || isRealScaleSpace)) {
+      const rPerp = relW.clone().addScaledVector(sunDirW, -projSun).length();
+      const penEdge = jupRadW + moonRadW * 1.15;
+      const umbEdge = Math.max(0, jupRadW - moonRadW * 1.05);
+      if (rPerp < penEdge) {
+        const t = Math.max(0, Math.min(1, (rPerp - umbEdge) / Math.max(1e-9, penEdge - umbEdge)));
+        eclipseFactor = 0.05 + 0.95 * t;
+      }
+    }
+
+    if (sm.mesh.material && sm.mesh.material.color) {
+      // גוון נחושת-אדמדם עדין בקצה חצי-הצל של צדק
+      const rC = Math.min(1, eclipseFactor * 1.0 + (1 - eclipseFactor) * 0.14);
+      const gC = eclipseFactor * 0.96 + (1 - eclipseFactor) * 0.04;
+      const bC = eclipseFactor * 0.94 + (1 - eclipseFactor) * 0.02;
+      sm.mesh.material.color.setRGB(rC, gC, bC);
+    }
+    if (sm.spMat && sm.glowSprite && sm.glowSprite.visible) {
+      sm.spMat.opacity *= eclipseFactor;
+    }
+  }
 }

@@ -160,6 +160,23 @@ function collectSkySearchCatalog(queryRaw, catFilter) {
     planetEntries.forEach(e => { if (matches(e.search)) results.push(e); });
   }
 
+  // 1ב. לוויינים ותחנת החלל הבינלאומית (ISS, האבל, טיאנגונג)
+  if ((catFilter === "all" || catFilter === "planets") && typeof satellitesRuntime !== "undefined" && satellitesRuntime.length) {
+    satellitesRuntime.forEach((st, idx) => {
+      const sd = st.data;
+      const searchStr = `לוויין תחנת החלל ${sd.heb} ${sd.shortHeb} ${sd.eng} ${sd.norad} iss hubble tiangong`.toLowerCase();
+      if (matches(searchStr)) {
+        results.push({
+          id: `sat_${sd.id}`, cat: "planets", icon: "🛰️",
+          title: sd.heb, sub: `${sd.eng} • גובה ${Math.round(st.pickObj.altKm)} ק״מ`,
+          search: searchStr,
+          kind: "selected", pickObj: st.pickObj, localDir: st.pickObj.dir,
+          isSatellite: true, order: 15 + idx
+        });
+      }
+    });
+  }
+
   // 2. כוכבי לכת ננסיים, אסטרואידים ושביטים
   if ((catFilter === "all" || catFilter === "minor") && typeof minorBodiesList !== "undefined" && minorBodiesList.length) {
     minorBodiesList.forEach((item, idx) => {
@@ -541,6 +558,8 @@ function initSkySearchUI() {
     e.stopPropagation();
     const orbitPanel = document.getElementById("orbitMenuPanel");
     if (orbitPanel) orbitPanel.classList.add("hidden");
+    const obsPanel = document.getElementById("obsToolsPanel");
+    if (obsPanel) obsPanel.classList.add("hidden");
 
     const opening = panel.classList.contains("hidden");
     panel.classList.toggle("hidden", !opening);

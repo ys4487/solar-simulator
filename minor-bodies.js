@@ -821,7 +821,8 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
   if (isGroundMode) {
     const sunAltRad = (groundSkyMat && groundSkyMat.uniforms) ? groundSkyMat.uniforms.uSunAlt.value : -0.5;
     const eclipseDark = (groundSkyMat && groundSkyMat.uniforms) ? groundSkyMat.uniforms.uEclipseDarkness.value : 0.0;
-    const rawDay = Math.min(1, Math.max(0, (sunAltRad + 0.09) / 0.22)) * (1.0 - Math.pow(eclipseDark, 1.5) * 0.65);
+    const atmoActiveMB = (typeof showAtmosphere === 'undefined') ? true : showAtmosphere;
+    const rawDay = atmoActiveMB ? (Math.min(1, Math.max(0, (sunAltRad + 0.09) / 0.22)) * (1.0 - Math.pow(eclipseDark, 1.5) * 0.65)) : 0.0;
     nightMult = 1.0 - rawDay * 0.90;
     const zoomSteps = Math.max(0, Math.log2(60 / Math.max(0.0002, fovNow)));
     magLimit = Math.min(18.8, 5.8 + zoomSteps * 1.35) - rawDay * 5.5;

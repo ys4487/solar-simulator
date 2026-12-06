@@ -227,3 +227,8 @@ canvas {
     font-size: 11px !important;
   }
 }
+
+/* === מצב ראיית לילה אדום (Night Mode — בסגנון סטלריום) === */
+body.night-red-mode {
+  filter: sepia(100%) hue-rotate(-52deg) saturate(380%) brightness(0.76) contrast(1.06);
+}

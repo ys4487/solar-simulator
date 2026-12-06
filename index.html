@@ -17,6 +17,8 @@
   <script src="https://cdn.jsdelivr.net/npm/tz-lookup@6.1.25/tz.js"></script>
   <!-- Astronomy Engine (VSOP87 / ELP2000 — דיוק ברמת סטלריום) -->
   <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
+  <!-- Satellite.js (SGP4 — מעקב חי אחר תחנת החלל הבינלאומית ISS ולוויינים) -->
+  <script src="https://cdn.jsdelivr.net/npm/satellite.js@5.0.0/dist/satellite.min.js"></script>
   <!-- Hebrew Calendar & Molad (Hebcal) -->
   <script type="module">
     import * as hebcal from "https://cdn.jsdelivr.net/npm/@hebcal/core/+esm";
@@ -226,6 +228,22 @@
                 <input id="chkOtherConstellations" type="checkbox" class="accent-sky-400 cursor-pointer">
                 <span>הצג את שאר 76 קבוצות הכוכבים</span>
               </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-indigo-200">
+                <input id="chkConstNames88" type="checkbox" class="accent-indigo-400 cursor-pointer">
+                <span>שמות כל 88 קבוצות הכוכבים</span>
+              </label>
+              <div class="grid grid-cols-2 gap-1.5">
+                <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-fuchsia-300"><input id="chkConstBounds" type="checkbox" class="accent-fuchsia-400 cursor-pointer"><span>גבולות IAU (B)</span></label>
+                <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-sky-200"><input id="chkConstArt" type="checkbox" class="accent-sky-400 cursor-pointer"><span>איורי קבוצות (R)</span></label>
+              </div>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-cyan-200">
+                <input id="chkSatellites" type="checkbox" checked class="accent-cyan-400 cursor-pointer">
+                <span>🛰️ תחנת החלל (ISS) ולוויינים</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300">
+                <input id="chkSatelliteOrbits" type="checkbox" class="accent-cyan-400 cursor-pointer">
+                <span>הצג קווי מסלול (חישוקים) ללוויינים</span>
+              </label>
               <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-indigo-300">
                 <input id="chkMilkyWay" type="checkbox" checked class="accent-indigo-400 cursor-pointer">
                 <span>שביל החלב (מישור הגלקסיה)</span>
@@ -246,6 +264,41 @@
                 <input id="chkGaiaDeepStars" type="checkbox" checked class="accent-sky-400 cursor-pointer">
                 <span>כוכבי עומק בזום (Gaia DR3)</span>
               </label>
+            </div>
+            <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-1.5 text-[11px]">
+              <div class="text-[10px] font-bold text-slate-400">🏷️ תוויות ורשתות שמימיות (מצב אופק):</div>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-sky-300">
+                <input id="chkPlanetLabels" type="checkbox" checked class="accent-sky-400 cursor-pointer">
+                <span>תוויות כוכבי לכת וירחים</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-200">
+                <input id="chkStarLabels" type="checkbox" class="accent-sky-400 cursor-pointer">
+                <span>תוויות כוכבים בהירים (סיריוס, וגה...)</span>
+              </label>
+              <div class="grid grid-cols-2 gap-1.5 pt-1">
+                <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-sky-300"><input id="chkEqGrid" type="checkbox" class="accent-sky-400 cursor-pointer"><span>רשת משוונית (E)</span></label>
+                <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-emerald-300"><input id="chkAzGrid" type="checkbox" class="accent-emerald-400 cursor-pointer"><span>רשת אזימוטלית (Z)</span></label>
+                <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-amber-300"><input id="chkMeridianLine" type="checkbox" class="accent-amber-400 cursor-pointer"><span>קו מרידיאן (;)</span></label>
+                <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-blue-300"><input id="chkCelEquator" type="checkbox" class="accent-blue-400 cursor-pointer"><span>משווה שמיימי (.)</span></label>
+              </div>
+            </div>
+            <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-2 text-[11px]">
+              <div class="text-[10px] font-bold text-slate-400">🌃 אטמוספירה ונוף אופק:</div>
+              <div>
+                <div class="flex items-center justify-between text-[10px] mb-1">
+                  <span class="text-slate-300">זיהום אור (Bortle):</span>
+                  <span id="labelBortleValue" class="text-amber-300 font-semibold">4 — מעבר כפרי-פרברי</span>
+                </div>
+                <input id="rangeBortleScale" type="range" min="1" max="9" step="1" value="4" class="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-400 cursor-pointer">
+              </div>
+              <div class="flex items-center justify-between gap-2">
+                <span class="text-[10px] text-slate-300 shrink-0">קו רקיע:</span>
+                <select id="selectHorizonLandscape" class="flex-1 bg-slate-900 text-sky-300 text-[11px] rounded border border-slate-700 px-1.5 py-0.5 cursor-pointer">
+                  <option value="clean" selected>קו אופק נקי (0°)</option>
+                  <option value="desert">מדבר ונגב (360°)</option>
+                  <option value="jerusalem">הרי ירושלים (360°)</option>
+                </select>
+              </div>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-1.5 text-[11px]">
               <div class="text-[10px] font-bold text-slate-400">☄️ גופים קטנים במערכת השמש:</div>
@@ -318,6 +371,78 @@
               </div>
             </div>
             <div id="skySearchResults" class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-800/60"></div>
+          </div>
+        </div>
+        <!-- קפסולת אייקונים קומפקטית בסגנון סטלריום: אטמוספירה | קרקע | לילה אדום | כלי תצפית -->
+        <div id="stellariumCapsuleWrapper" class="relative">
+          <div class="glass-panel rounded-xl border border-slate-700/90 p-0.5 flex items-center gap-0.5 shadow-lg">
+            <button id="btnCapAtmo" type="button" class="w-7 h-7 rounded-lg flex items-center justify-center text-sm transition hover:bg-slate-800 text-sky-300 bg-sky-500/20 cursor-pointer" title="אטמוספירה (A)">🌤️</button>
+            <button id="btnCapGround" type="button" class="w-7 h-7 rounded-lg flex items-center justify-center text-sm transition hover:bg-slate-800 text-emerald-300 bg-emerald-500/20 cursor-pointer" title="קרקע ואופק (G)">🏔️</button>
+            <button id="btnCapNightRed" type="button" class="w-7 h-7 rounded-lg flex items-center justify-center text-sm transition hover:bg-slate-800 text-slate-400 cursor-pointer" title="מצב לילה אדום (N)">🔴</button>
+            <div class="w-px h-4 bg-slate-700/80 mx-0.5"></div>
+            <button id="btnCapObsTools" type="button" class="w-7 h-7 rounded-lg flex items-center justify-center text-sm transition hover:bg-slate-800 text-slate-200 cursor-pointer" title="כלי תצפית: מה לראות הלילה, עינית טלסקופ, מד זווית ומצפן">🧰</button>
+          </div>
+          <div id="obsToolsPanel" class="hidden absolute bottom-full left-0 mb-2 w-72 sm:w-80 max-h-[62vh] glass-panel rounded-xl border border-sky-500/35 shadow-2xl z-40 flex flex-col overflow-hidden text-xs text-slate-200">
+            <div class="p-2 border-b border-slate-800/90 bg-slate-950/85 flex items-center gap-1 text-[11px] shrink-0">
+              <button type="button" class="obs-tab-btn flex-1 px-2 py-1 rounded-lg border bg-sky-600 text-white border-sky-400 font-bold transition cursor-pointer" data-tab="tonight">✨ הלילה</button>
+              <button type="button" class="obs-tab-btn flex-1 px-2 py-1 rounded-lg border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-tab="optics">🔭 עינית ומד</button>
+              <button type="button" class="obs-tab-btn flex-1 px-2 py-1 rounded-lg border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-tab="compass">🧭 מצפן</button>
+            </div>
+            <div id="obsTab_tonight" class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-800/60">
+              <div id="obsTonightList" class="divide-y divide-slate-800/60"></div>
+            </div>
+            <div id="obsTab_optics" class="hidden p-3 space-y-2.5 overflow-y-auto overscroll-contain">
+              <div>
+                <div class="text-[10px] font-bold text-amber-300 mb-1.5">🔭 סימולטור עינית טלסקופ / מצלמה (Oculars):</div>
+                <div class="grid grid-cols-1 gap-1.5 text-[11px]">
+                  <button type="button" class="ocular-preset-btn text-right px-2.5 py-1.5 rounded-lg border bg-amber-600/80 text-white border-amber-400 font-semibold transition cursor-pointer" data-preset="off">ללא מסגרת עינית</button>
+                  <button type="button" class="ocular-preset-btn text-right px-2.5 py-1.5 rounded-lg border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-preset="bino_10x50">משקפת 10×50 (שדה 6.5°)</button>
+                  <button type="button" class="ocular-preset-btn text-right px-2.5 py-1.5 rounded-lg border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-preset="scope_8_25">טלסקופ 8″ • עינית 25mm (0.65°)</button>
+                  <button type="button" class="ocular-preset-btn text-right px-2.5 py-1.5 rounded-lg border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-preset="scope_8_10">טלסקופ 8″ • עינית 10mm (0.26°)</button>
+                  <button type="button" class="ocular-preset-btn text-right px-2.5 py-1.5 rounded-lg border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-preset="dslr_200">מצלמת Full-Frame • עדשת 200mm</button>
+                </div>
+              </div>
+              <div class="pt-2 border-t border-slate-800/80">
+                <div class="text-[10px] font-bold text-cyan-300 mb-1.5">📐 מדידת מרחק זוויתי בין שני עצמים:</div>
+                <button id="btnToggleAngleRuler" type="button" class="w-full text-center px-2.5 py-2 rounded-lg border bg-slate-900/90 border-cyan-500/40 text-cyan-200 hover:text-white hover:bg-cyan-950/70 text-[11px] font-bold transition cursor-pointer">
+                  📐 הפעל מד זווית (מדידת מרחק בשמיים)
+                </button>
+              </div>
+              <div class="pt-2 border-t border-slate-800/80 space-y-1.5">
+                <div class="text-[10px] font-bold text-amber-300">➰ שובלי תנועה (נסיגה) ואנלמה שנתית:</div>
+                <button id="btnToggleMotionTrails" type="button" class="w-full text-center px-2.5 py-1.5 rounded-lg border bg-slate-900/90 border-amber-500/40 text-amber-200 hover:text-white hover:bg-amber-950/70 text-[11px] font-bold transition cursor-pointer">
+                  ➰ הפעל שובל תנועה לעצם (T)
+                </button>
+                <button id="btnToggleAnalemma" type="button" class="w-full text-center px-2.5 py-1.5 rounded-lg border bg-slate-900/90 border-orange-500/40 text-orange-200 hover:text-white hover:bg-orange-950/70 text-[11px] font-bold transition cursor-pointer">
+                  ♾️ הצג עקומת אנלמה שנתית לשמש
+                </button>
+              </div>
+            </div>
+            <div id="obsTab_compass" class="hidden p-3 space-y-2.5 overflow-y-auto overscroll-contain text-[11px]">
+              <div>
+                <div class="text-[10px] font-bold text-emerald-300 mb-1.5">📱 מצב מצפן חי בנייד (Gyroscope):</div>
+                <button id="btnToggleGyro" type="button" class="w-full text-center px-2.5 py-2 rounded-lg border bg-slate-900/90 border-emerald-500/40 text-emerald-200 hover:text-white hover:bg-emerald-950/70 font-bold transition cursor-pointer">
+                  🧭 הפעל מצפן חי (כוון טלפון לשמיים)
+                </button>
+                <div id="gyroStatusText" class="text-[10px] text-slate-400 mt-1.5 leading-snug">כבוי — זמין במכשירים ניידים עם חיישן מצפן וג׳ירוסקופ.</div>
+              </div>
+              <div class="pt-2 border-t border-slate-800/80 space-y-1 text-[10px] text-slate-300">
+                <div class="font-bold text-sky-300">⌨️ קיצורי מקלדת מהירים (מצב אופק):</div>
+                <div class="grid grid-cols-2 gap-x-2 gap-y-0.5">
+                  <span><strong class="text-white">A</strong> — אטמוספירה</span>
+                  <span><strong class="text-white">G</strong> — קרקע ואופק</span>
+                  <span><strong class="text-white">E</strong> — רשת משוונית</span>
+                  <span><strong class="text-white">Z</strong> — רשת אזימוטלית</span>
+                  <span><strong class="text-white">;</strong> — קו מרידיאן</span>
+                  <span><strong class="text-white">.</strong> — משווה שמיימי</span>
+                  <span><strong class="text-white">B</strong> — גבולות קבוצות</span>
+                  <span><strong class="text-white">R</strong> — איורי קבוצות</span>
+                  <span><strong class="text-white">T</strong> — שובל תנועה</span>
+                  <span><strong class="text-white">N</strong> — לילה אדום</span>
+                  <span><strong class="text-white">/ \</strong> — זום והרחקה</span>
+                </div>
+              </div>
+            </div>
           </div>
         </div>
       </div>
@@ -783,6 +908,8 @@
   <script src="horizon-mode.js"></script>
   <script src="astro-panel.js"></script>
   <script src="sky-search.js"></script>
+  <script src="stellarium-tools.js"></script>
+  <script src="sky-advanced.js"></script>
 
   <!-- 4. תצוגות D3, לוח עברי וממשק משתמש -->
   <script src="azimuth-d3.js"></script>
