@@ -1,0 +1,229 @@
+* {
+  box-sizing: border-box;
+  user-select: none;
+}
+body {
+  font-family: 'Assistant', sans-serif;
+  background-color: #02040a;
+  color: #f1f5f9;
+  overflow: hidden;
+}
+.font-sci-fi {
+  font-family: 'Orbitron', monospace;
+}
+.glass-panel {
+  background: rgba(10, 15, 30, 0.88);
+  backdrop-filter: blur(18px);
+  -webkit-backdrop-filter: blur(18px);
+  border: 1px solid rgba(255, 255, 255, 0.08);
+}
+.active-nav-btn {
+  background: linear-gradient(135deg, #0284c7, #0369a1);
+  color: #ffffff !important;
+  box-shadow: 0 0 15px rgba(2, 132, 199, 0.45);
+  border-color: #38bdf8 !important;
+}
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  background: #080c16;
+}
+::-webkit-scrollbar-thumb {
+  background: #1e293b;
+  border-radius: 4px;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: #0284c7;
+}
+@keyframes pulseGlow {
+  0%, 100% { filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.8)); }
+  50% { filter: drop-shadow(0 0 32px rgba(239, 68, 68, 0.95)); }
+}
+.sun-glow {
+  animation: pulseGlow 3s infinite ease-in-out;
+}
+@keyframes cityPulse {
+  0% { r: 4px; opacity: 1; }
+  100% { r: 16px; opacity: 0; }
+}
+.city-ping {
+  animation: cityPulse 1.8s cubic-bezier(0, 0.2, 0.8, 1) infinite;
+}
+#infoDrawer {
+  transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s ease;
+}
+#timeRibbonBar {
+  max-height: 220px;
+  overflow: hidden;
+  transition: max-height 1.0s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.85s ease,
+              padding-top 0.85s ease,
+              padding-bottom 0.85s ease,
+              border-bottom-width 0.85s ease;
+}
+#timeRibbonBar.ribbon-collapsed {
+  max-height: 0;
+  opacity: 0;
+  padding-top: 0;
+  padding-bottom: 0;
+  border-bottom-width: 0;
+  pointer-events: none;
+}
+.drawer-hidden {
+  transform: translateX(110%);
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* === התאמה אוניברסלית לכל גדלי הסמארטפונים === */
+html, body {
+  max-width: 100vw;
+  overflow-x: hidden;
+  height: 100dvh;
+  overscroll-behavior: none;
+}
+
+/* מונע קפיצות של מספרים ושעון שמתעדכנים בזמן אמת */
+.font-sci-fi, #textClock {
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+
+/* נועל את מגע האצבע על ה-3D כדי שלא יגרור/ירענן את הדף */
+canvas {
+  touch-action: none;
+}
+
+/* התאמות למסכי מובייל (עד 640px — מתאים לכל האייפונים והגלקסי) */
+@media (max-width: 640px) {
+  /* 1. סרגל עליון: נשבר בצורה מסודרת ל-2 שורות בלי שום חפיפה */
+  header {
+    flex-wrap: wrap !important;
+    justify-content: center !important;
+    align-items: center !important;
+    gap: 0.4rem !important;
+    padding: 0.45rem 0.5rem !important;
+    height: auto !important;
+  }
+
+  /* מסתיר את הטקסט הארוך של הכותרת במובייל (משאיר את האייקון נקי) */
+  header h1, header p {
+    display: none !important;
+  }
+
+  /* מונע מכפתורים להימעך או לעלות אחד על השני */
+  header button, header a {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    font-size: 11px !important;
+    padding: 0.35rem 0.55rem !important;
+  }
+
+  /* פס התצוגות (מערכת השמש / כדור הארץ / אופק / אזימוטלי) נגלל חלק אם צפוף */
+  header > div {
+    max-width: 100% !important;
+    overflow-x: auto;
+    scrollbar-width: none;
+  }
+  header > div::-webkit-scrollbar {
+    display: none;
+  }
+
+  /* 2. סרגל הזמן: מתאים בדיוק לרוחב המסך בלי לברוח שמאלה */
+  select {
+    max-width: 100% !important;
+    font-size: 12px !important;
+  }
+
+  /* 3. לוח הבקרה הנפתח: מכסה את כל המסך נקי מלמעלה עד למטה */
+  aside {
+    top: 0 !important;
+    bottom: 0 !important;
+    width: 100vw !important;
+    max-width: 100vw !important;
+    height: 100dvh !important;
+    z-index: 60 !important;
+    padding-bottom: 3rem !important;
+  }
+
+  /* הקטנת ריווחים קלה בכרטיסים כדי שייכנס יותר תוכן */
+  aside .p-3\.5, aside .p-4 {
+    padding: 0.65rem !important;
+  }
+}
+
+/* התאמה עדינה למסכים צרים במיוחד (iPhone SE ודומיו — עד 420px) */
+@media (max-width: 420px) {
+  /* מצופף מעט את 4 כפתורי התצוגה כדי שכולם ייכנסו בלי חיתוך */
+  header button {
+    font-size: 10px !important;
+    padding: 0.3rem 0.4rem !important;
+  }
+
+  /* מונע מהטקסט "מעבר ימים אוטומטי" להישבר ל-2 שורות ולדחוק את מספרי השעות */
+  label {
+    white-space: nowrap !important;
+    font-size: 11px !important;
+  }
+
+  /* מוודא שסרגל הזמן הפתוח לא חותך את שורת המספרים שמתחת לסליידר */
+  header + [class*="max-h-"]:not(.max-h-0) {
+    max-height: 520px !important;
+  }
+}
+
+/* החלקה חלקה למטה של סרגל הכפתורים התחתון (מערכת השמש + מבט אופק) */
+#solarOverlayControls, #horizonOverlayControls {
+  transition: transform 0.3s ease, opacity 0.25s ease;
+}
+#solarOverlayControls.bottom-hud-collapsed,
+#horizonOverlayControls.bottom-hud-collapsed {
+  transform: translateY(calc(100% + 2.5rem));
+  opacity: 0;
+  pointer-events: none;
+}
+
+/* התאמה למצב לרוחב בסמארטפונים (גובה מסך נמוך — עד 500px) */
+@media (max-height: 500px) {
+  header {
+    padding: 0.25rem 0.4rem !important;
+    gap: 0.25rem !important;
+    flex-wrap: nowrap !important;
+    justify-content: space-between !important;
+    overflow-x: auto !important;
+    scrollbar-width: none;
+    max-width: 100vw !important;
+  }
+  header::-webkit-scrollbar {
+    display: none;
+  }
+  /* מסתיר את הכותרת הארוכה כדי לפנות מקום לכל הכפתורים בשורה אחת */
+  header h1, header p {
+    display: none !important;
+  }
+  /* משאיר רק אייקונים בכפתורי המשנה (סרגל זמן, מדריך, שתף) */
+  #btnToggleRibbon span:last-child,
+  #btnOpenGuide span:last-child,
+  #btnShareMoment span:last-child {
+    display: none !important;
+  }
+  header button, header a {
+    flex-shrink: 0 !important;
+    white-space: nowrap !important;
+    font-size: 10px !important;
+    padding: 0.25rem 0.4rem !important;
+    min-width: 0 !important;
+  }
+  #btnToggleDrawer {
+    min-width: 0 !important;
+    padding: 0.25rem 0.55rem !important;
+  }
+  #timeRibbonBar {
+    padding-top: 0.2rem !important;
+    padding-bottom: 0.2rem !important;
+    gap: 0.25rem !important;
+    font-size: 11px !important;
+  }
+}

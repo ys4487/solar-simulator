@@ -245,36 +245,44 @@ function getNASA_SunDeclinationAndEoT(date, minuteOfDay, tz) {
   return { dec, eot };
 }
 
-// חישוב מדויק של מופע הירח, אחוז ההארה וגיל הירח (בימים מאז המולד האסטרונומי) לפי Meeus
+// חישוב מדויק של מופע הירח, אחוז ההארה וגיל הירח (בימים מאז המולד האסטרונומי)
 function getNASA_MoonPhaseData(date, minuteOfDay, tz) {
   const { jd, T } = getUtcJulianData(date, minuteOfDay, tz);
   const currentUtcMs = (jd - 2440587.5) * 86400000.0;
 
-  const D = ((297.8501921 + 445267.1114034 * T - 0.0018819 * T * T) % 360 + 360) % 360;
-  const M = ((357.5291092 + 35999.0502909 * T - 0.0001536 * T * T) % 360 + 360) % 360;
-  const Mprime = ((134.9633964 + 477198.8675055 * T + 0.0087414 * T * T) % 360 + 360) % 360;
-  const F = ((93.2720950 + 483202.0175233 * T - 0.0036539 * T * T) % 360 + 360) % 360;
+  let elongationDeg, moonFraction;
 
-  const D_rad = D * DEG_TO_RAD;
-  const M_rad = M * DEG_TO_RAD;
-  const Mp_rad = Mprime * DEG_TO_RAD;
-  const F_rad = F * DEG_TO_RAD;
+  if (typeof Astronomy !== "undefined") {
+    const utcDate = new Date(currentUtcMs);
+    elongationDeg = Astronomy.MoonPhase(utcDate);
+    moonFraction = Astronomy.Illumination("Moon", utcDate).phase_fraction;
+  } else {
+    const D = ((297.8501921 + 445267.1114034 * T - 0.0018819 * T * T) % 360 + 360) % 360;
+    const M = ((357.5291092 + 35999.0502909 * T - 0.0001536 * T * T) % 360 + 360) % 360;
+    const Mprime = ((134.9633964 + 477198.8675055 * T + 0.0087414 * T * T) % 360 + 360) % 360;
+    const F = ((93.2720950 + 483202.0175233 * T - 0.0036539 * T * T) % 360 + 360) % 360;
 
-  const moonLongCorrectionDeg =
-    6.288774 * Math.sin(Mp_rad) +
-    1.274027 * Math.sin(2 * D_rad - Mp_rad) +
-    0.658309 * Math.sin(2 * D_rad) +
-    0.213618 * Math.sin(2 * Mp_rad) -
-    0.185116 * Math.sin(M_rad) -
-    0.114332 * Math.sin(2 * F_rad) +
-    0.058793 * Math.sin(2 * D_rad - 2 * Mp_rad) +
-    0.057066 * Math.sin(2 * D_rad - M_rad - Mp_rad) +
-    0.053322 * Math.sin(2 * D_rad + Mp_rad);
+    const D_rad = D * DEG_TO_RAD;
+    const M_rad = M * DEG_TO_RAD;
+    const Mp_rad = Mprime * DEG_TO_RAD;
+    const F_rad = F * DEG_TO_RAD;
 
-  const sunEquationOfCenter = (1.914602 - 0.004817 * T) * Math.sin(M_rad) + 0.019993 * Math.sin(2 * M_rad);
-  const elongationDeg = ((D + moonLongCorrectionDeg - sunEquationOfCenter) % 360 + 360) % 360;
+    const moonLongCorrectionDeg =
+      6.288774 * Math.sin(Mp_rad) +
+      1.274027 * Math.sin(2 * D_rad - Mp_rad) +
+      0.658309 * Math.sin(2 * D_rad) +
+      0.213618 * Math.sin(2 * Mp_rad) -
+      0.185116 * Math.sin(M_rad) -
+      0.114332 * Math.sin(2 * F_rad) +
+      0.058793 * Math.sin(2 * D_rad - 2 * Mp_rad) +
+      0.057066 * Math.sin(2 * D_rad - M_rad - Mp_rad) +
+      0.053322 * Math.sin(2 * D_rad + Mp_rad);
 
-  const moonFraction = 0.5 * (1 - Math.cos(elongationDeg * DEG_TO_RAD));
+    const sunEquationOfCenter = (1.914602 - 0.004817 * T) * Math.sin(M_rad) + 0.019993 * Math.sin(2 * M_rad);
+    elongationDeg = ((D + moonLongCorrectionDeg - sunEquationOfCenter) % 360 + 360) % 360;
+    moonFraction = 0.5 * (1 - Math.cos(elongationDeg * DEG_TO_RAD));
+  }
+
   const isWaxing = elongationDeg < 180;
 
   // חישוב גיל הירח המדויק בימים מאז המולד האסטרונומי האחרון
@@ -364,6 +372,11 @@ function getHalachicTimes() {
 
 // מציאת הרגע המדויק של המולד האסטרונומי (כשהירח והשמש באותו אורך אקליפטי — 0°)
 function findAstronomicalNewMoon(approxUtcMs) {
+  if (typeof Astronomy !== "undefined") {
+    const startSearch = new Date(approxUtcMs - 3 * 86400000);
+    const res = Astronomy.SearchMoonPhase(0, startSearch, 6);
+    if (res && res.date) return res.date.getTime();
+  }
   let jd = (approxUtcMs / 86400000.0) + 2440587.5;
 
   for (let i = 0; i < 6; i++) {
@@ -430,7 +443,15 @@ function calculateJerusalemDirection(latDeg, lonDeg) {
 
 // חישוב גובה ואזימוט מדויקים של הירח בשמיים (Meeus + GMST + תיקון פרלקסה)
 function calculateMoonAltitudeAndAzimuth(latDeg, lonDeg, date, minuteOfDay, tz) {
-  const { daysFromJ2000, T } = getUtcJulianData(date, minuteOfDay, tz);
+  const { jd, daysFromJ2000, T } = getUtcJulianData(date, minuteOfDay, tz);
+
+  if (typeof Astronomy !== "undefined") {
+    const utcDate = new Date((jd - 2440587.5) * 86400000.0);
+    const observer = new Astronomy.Observer(latDeg, lonDeg, 0);
+    const eq = Astronomy.Equator("Moon", utcDate, observer, true, true);
+    const hor = Astronomy.Horizon(utcDate, observer, eq.ra, eq.dec);
+    return { altitude: hor.altitude, azimuth: hor.azimuth };
+  }
 
   const Lprime = ((218.3164477 + 481267.88123421 * T) % 360 + 360) % 360;
   const D = ((297.8501921 + 445267.1114034 * T) % 360 + 360) % 360;

@@ -1,0 +1,1019 @@
+/* =========================================================================
+   horizon-mode.js — צלילה לקרקע, מבט אופק 3D, מסגרת 4 פינות וזום טלסקופי
+   ========================================================================= */
+
+/* =========================================================================
+   מצב צלילה לקרקע ומבט אופק 3D (פלנטריום חי מכל עיר על הגלובוס)
+   ========================================================================= */
+let isGroundMode = false;
+let groundDiveProgress = 1;
+let groundStartCamPos = new THREE.Vector3();
+let groundStartCamUp = new THREE.Vector3(0, 1, 0);
+let groundAzimuthDeg = 250;   // ברירת מחדל: מבט לכיוון מערב-דרום-מערב
+let groundElevationDeg = 18;  // גובה מבט מעל האופק
+let groundTargetFov = 60;
+let groundHorizonGroup = null;
+let groundCardinalSprites = [];
+let groundSkyMat = null;
+let groundPolarisGroup = null;
+let spacePolarisGroup = null;
+let isDraggingGround = false;
+let lastPointerX = 0;
+let lastPointerY = 0;
+let isGroundEventsBound = false;
+let groundTrackedTarget = null;
+let groundSelectedStar = null;
+let groundTargetDir = null;
+let groundDownX = 0;
+let groundDownY = 0;
+
+function buildGroundHorizonRig() {
+  if (groundHorizonGroup) return;
+  groundHorizonGroup = new THREE.Group();
+  groundHorizonGroup.visible = false;
+
+  // 1. משטח קרקע אטום שמסתיר את מה שמתחת לאופק ומדגיש קו אופק חד
+  const groundGeo = new THREE.CircleGeometry(5.2, 72);
+  groundGeo.rotateX(-Math.PI / 2);
+  const groundMat = new THREE.MeshBasicMaterial({
+    color: 0x050a14,
+    side: THREE.DoubleSide
+  });
+  const groundDisc = new THREE.Mesh(groundGeo, groundMat);
+  groundDisc.position.y = -0.025;
+  groundHorizonGroup.add(groundDisc);
+
+  // טבעת אופק זוהרת (0°)
+  const ringPts = [];
+  for (let i = 0; i <= 128; i++) {
+    const a = (i / 128) * Math.PI * 2;
+    ringPts.push(new THREE.Vector3(Math.sin(a) * 5.0, 0.0, -Math.cos(a) * 5.0));
+  }
+  groundHorizonGroup.add(new THREE.Line(
+    new THREE.BufferGeometry().setFromPoints(ringPts),
+    new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 })
+  ));
+
+  // סימוני רוחות השמיים מתחת לקו האופק — לחיצים להפניית המבט
+  const cardinals = [
+    { label: "צפון (N)", az: 0,   el: 20, color: "#38bdf8" },
+    { label: "מזרח (E)", az: 90,  el: 12, color: "#fbbf24" },
+    { label: "דרום (S)", az: 180, el: 28, color: "#38bdf8" },
+    { label: "מערב (W)", az: 270, el: 12, color: "#f97316" }
+  ];
+
+  groundCardinalSprites = [];
+  cardinals.forEach(c => {
+    const canvas = document.createElement("canvas");
+    canvas.width = 256;
+    canvas.height = 64;
+    const ctx = canvas.getContext("2d");
+    ctx.fillStyle = "rgba(2, 6, 23, 0.85)";
+    ctx.roundRect(12, 8, 232, 48, 12);
+    ctx.fill();
+    ctx.strokeStyle = c.color;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    ctx.fillStyle = c.color;
+    ctx.font = "bold 28px 'Assistant', sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText(c.label, 128, 42);
+
+    const sprite = new THREE.Sprite(
+      new THREE.SpriteMaterial({
+        map: new THREE.CanvasTexture(canvas),
+        transparent: true,
+        depthWrite: false,
+        depthTest: false
+      })
+    );
+    const rad = c.az * DEG_TO_RAD;
+    sprite.position.set(Math.sin(rad) * 4.8, -0.34, -Math.cos(rad) * 4.8);
+    sprite.scale.set(1.15, 0.3, 1);
+    sprite.renderOrder = 10;
+    sprite.userData = { isCardinal: true, az: c.az, el: c.el };
+    groundHorizonGroup.add(sprite);
+    groundCardinalSprites.push(sprite);
+  });
+
+  // 2. כיפת שמיים אטמוספרית דינמית (מאחורי כל הכוכבים והמזלות, רדיוס 540)
+  const skyGeo = new THREE.SphereGeometry(540, 36, 24);
+  groundSkyMat = new THREE.ShaderMaterial({
+    side: THREE.BackSide,
+    transparent: true,
+    depthWrite: false,
+    depthTest: false,
+    blending: THREE.AdditiveBlending,
+    uniforms: {
+      uSunLocalDir: { value: new THREE.Vector3(0, 1, 0) },
+      uSunAlt: { value: 0.2 },
+      uEclipseDarkness: { value: 0.0 }
+    },
+    vertexShader: `
+      varying vec3 vLocalDir;
+      void main() {
+        vLocalDir = normalize(position);
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+      }
+    `,
+    fragmentShader: `
+      uniform vec3 uSunLocalDir;
+      uniform float uSunAlt;
+      uniform float uEclipseDarkness;
+      varying vec3 vLocalDir;
+
+      void main() {
+        vec3 dir = normalize(vLocalDir);
+        if (dir.y < 0.0) discard;
+
+        float h = clamp(dir.y, 0.0, 1.0);
+        float sunDot = dot(dir, normalize(uSunLocalDir));
+        float sunGlow = max(0.0, sunDot);
+        float horizonHaze = pow(1.0 - h, 3.2);
+        float eastWestGrad = smoothstep(-0.7, 0.85, sunDot);
+
+        // מעבר טבעי בין לילה (-16°), דמדומים (-12° עד +4°) ויום
+        float dayAmt = smoothstep(-0.03, 0.16, uSunAlt);
+        float twilightAmt = smoothstep(-0.26, -0.02, uSunAlt) * (1.0 - smoothstep(0.0, 0.18, uSunAlt));
+
+        // שמי יום עם פיזור Rayleigh (זניט כחול עמוק, אופק תכלת בהיר)
+        vec3 dayZenith = vec3(0.11, 0.27, 0.62);
+        vec3 dayMid = vec3(0.22, 0.46, 0.82);
+        vec3 dayHorizonSun = vec3(0.62, 0.82, 0.98);
+        vec3 dayHorizonOpp = vec3(0.32, 0.54, 0.82);
+        vec3 dayHorizon = mix(dayHorizonOpp, dayHorizonSun, eastWestGrad);
+        vec3 dayCol = mix(dayMid, dayZenith, pow(h, 0.65));
+        dayCol = mix(dayCol, dayHorizon, horizonHaze);
+
+        // דמדומים (כתום-זהוב בצד השמש + רצועת ונוס סגלגלה עדינה באופק הנגדי)
+        vec3 twiZenith = vec3(0.015, 0.04, 0.14);
+        vec3 twiHorizonSun = vec3(0.88, 0.34, 0.08);
+        vec3 twiHorizonOpp = vec3(0.16, 0.11, 0.26);
+        vec3 twiHorizon = mix(twiHorizonOpp, twiHorizonSun, pow(eastWestGrad, 1.4));
+        vec3 twiCol = mix(twiZenith, twiHorizon, pow(1.0 - h, 2.8));
+
+        // פיזור Mie רך סביב השמש
+        vec3 mieGlow = vec3(1.0, 0.82, 0.52) * (pow(sunGlow, 9.0) * 0.24 + pow(sunGlow, 64.0) * 0.42) * dayAmt
+                     + vec3(1.0, 0.50, 0.16) * pow(sunGlow, 5.0) * 0.65 * twilightAmt;
+
+        vec3 skyColor = dayCol * dayAmt + twiCol * twilightAmt + mieGlow;
+        float alpha = clamp(dayAmt * (0.78 + 0.12 * horizonHaze) + twilightAmt * (0.42 + 0.42 * horizonHaze), 0.0, 0.92);
+
+        // בליקוי מלא: כחול-דמדומים עמוק (כמו חצי שעה אחרי שקיעה) + זוהר כתום על האופק
+        vec3 eclipseSky = mix(vec3(0.075, 0.15, 0.34), vec3(0.55, 0.32, 0.14), pow(1.0 - h, 4.5));
+        skyColor = mix(skyColor, eclipseSky, uEclipseDarkness * 0.82);
+        alpha *= (1.0 - uEclipseDarkness * 0.12);
+
+        gl_FragColor = vec4(skyColor * alpha, 1.0);
+      }
+    `
+  });
+  const skyDome = new THREE.Mesh(skyGeo, groundSkyMat);
+  skyDome.renderOrder = 5;
+  groundHorizonGroup.add(skyDome);
+
+  // 3. כוכב הצפון (Polaris) — הקבוצה נשמרת לחישוב, והתצוגה והתווית מגיעות מהקטלוג האמיתי
+  groundPolarisGroup = new THREE.Group();
+  groundHorizonGroup.add(groundPolarisGroup);
+
+  threeScene.add(groundHorizonGroup);
+}
+
+function bindGroundControls() {
+  if (isGroundEventsBound || !threeRenderer) return;
+  const dom = threeRenderer.domElement;
+
+  dom.addEventListener("pointerdown", (e) => {
+    if (!isGroundMode) return;
+    isDraggingGround = true;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+    groundDownX = e.clientX;
+    groundDownY = e.clientY;
+  });
+
+  window.addEventListener("pointermove", (e) => {
+    if (!isGroundMode || !isDraggingGround) return;
+    const dx = e.clientX - lastPointerX;
+    const dy = e.clientY - lastPointerY;
+    lastPointerX = e.clientX;
+    lastPointerY = e.clientY;
+
+    // אם המשתמש גורר ידנית — שחרר מעקב אוטומטי
+    if (Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) > 4) {
+      isGroundLockActive = false;
+      groundTargetDir = null;
+    }
+
+    const sens = (threeCamera ? threeCamera.fov : 60) / 60;
+    groundAzimuthDeg = ((groundAzimuthDeg - dx * 0.25 * sens) % 360 + 360) % 360;
+    groundElevationDeg = Math.max(-5, Math.min(89, groundElevationDeg + dy * 0.22 * sens));
+  });
+
+  window.addEventListener("pointerup", (e) => {
+    if (!isGroundMode) return;
+    const wasClick = isDraggingGround && Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) <= 5;
+    isDraggingGround = false;
+    if (!wasClick || e.button === 2) return;
+
+    const rect = dom.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, threeCamera);
+
+    // לחיצה על תווית רוח שמיים מתחת לאופק מפנה את המבט אליה
+    const cardinalHits = raycaster.intersectObjects(groundCardinalSprites, false);
+    if (cardinalHits.length > 0) {
+      const cData = cardinalHits[0].object.userData;
+      setGroundLookDirection(cData.az, cData.el);
+      return;
+    }
+
+    // איסוף כל גרמי השמיים והתוויות הגלויים במבט האופק
+    const targets = [];
+    if (threeSunMesh) targets.push(threeSunMesh);
+    if (threeSunLabel && threeSunLabel.visible) {
+      threeSunLabel.userData.targetMesh = threeSunMesh;
+      targets.push(threeSunLabel);
+    }
+    threePlanets.forEach(p => {
+      if (p.data.isEarth) {
+        if (p.moon) targets.push(p.moon);
+        return;
+      }
+      if (!p.group.visible) return;
+      targets.push(p.mesh);
+      if (p.skyGlow && p.skyGlow.visible) {
+        p.skyGlow.userData.targetMesh = p.mesh;
+        targets.push(p.skyGlow);
+      }
+      if (p.label && p.label.visible) {
+        p.label.userData.targetMesh = p.mesh;
+        targets.push(p.label);
+      }
+    });
+
+    const hits = raycaster.intersectObjects(targets, false);
+    if (hits.length > 0) {
+      const hitObj = hits[0].object;
+      groundTrackedTarget = hitObj.userData.targetMesh || hitObj;
+      groundTargetDir = null;
+      groundSelectedStar = null;
+      isGroundLockActive = true;
+    } else {
+      const pickedStar = findNearestCatalogStar(raycaster.ray.direction, threeCamera ? threeCamera.fov : 60);
+      if (pickedStar) {
+        groundSelectedStar = pickedStar;
+        groundTrackedTarget = null;
+        groundTargetDir = null;
+        isGroundLockActive = true;
+      } else {
+        groundSelectedStar = null;
+        groundTrackedTarget = null;
+        groundTargetDir = null;
+        isGroundLockActive = false;
+      }
+    }
+  });
+
+  // לחיצה כפולה בכל מקום בשמיים — סיבוב חלק לנקודה שנבחרה
+  dom.addEventListener("dblclick", (e) => {
+    if (!isGroundMode || !threeCamera) return;
+    const rect = dom.getBoundingClientRect();
+    mouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
+    mouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, threeCamera);
+
+    groundTrackedTarget = null;
+    isGroundLockActive = false;
+    groundTargetDir = raycaster.ray.direction.clone().normalize();
+  });
+
+  dom.addEventListener("wheel", (e) => {
+    if (!isGroundMode || !threeCamera) return;
+    e.preventDefault();
+    // זום עדין ואיטי יותר (~6.5% לכל קליק בגלגלת, מותאם גם למשטח מגע)
+    const step = Math.max(-1, Math.min(1, e.deltaY / 100));
+    const zoomFactor = Math.pow(1.065, step);
+    groundTargetFov = Math.max(0.00003, Math.min(85, groundTargetFov * zoomFactor));
+  }, { passive: false });
+
+  isGroundEventsBound = true;
+}
+
+function enterGroundHorizonMode() {
+  if (!isThreeInitialized) initSolarSystem3D();
+  buildGroundHorizonRig();
+  bindGroundControls();
+
+  isGroundMode = true;
+  groundDiveProgress = 0;
+  groundStartCamPos.copy(threeCamera.position);
+  groundStartCamUp.copy(threeCamera.up);
+
+  if (threeControls) threeControls.enabled = false;
+  threeCamera.fov = 60;
+  groundTargetFov = 60;
+  threeCamera.far = 12000;
+  threeCamera.updateProjectionMatrix();
+  if (threeZodiacGroup) threeZodiacGroup.scale.setScalar(8.35);
+  if (threeSunDirLight) threeSunDirLight.intensity = 0.0;
+
+  applySpaceRealSizes(false);
+  applyHorizonCleanSky();
+
+  if (threeAmbientLight) threeAmbientLight.intensity = 0.0;
+}
+
+function exitGroundHorizonMode() {
+  if (!isGroundMode) return;
+  isGroundMode = false;
+  isDraggingGround = false;
+  isGroundLockActive = false;
+  groundTrackedTarget = null;
+  groundSelectedStar = null;
+  groundTargetDir = null;
+
+  if (groundHorizonGroup) groundHorizonGroup.visible = false;
+  if (groundReticleEl) groundReticleEl.style.display = "none";
+  toggleAstroInfoPanel(false);
+  resetDeepSkyForSpaceMode();
+  if (typeof resetGaiaStarsForSpaceMode === "function") resetGaiaStarsForSpaceMode();
+  if (threeEarthAxialGroup) threeEarthAxialGroup.visible = true;
+  if (threeEarthShadowMesh) threeEarthShadowMesh.visible = true;
+
+
+  threeCamera.up.set(0, 1, 0);
+  threeCamera.fov = 45;
+  threeCamera.far = isRealScaleSpace ? 45000 : 4000;
+  threeCamera.updateProjectionMatrix();
+  if (threeSunDirLight) threeSunDirLight.intensity = 2.0;
+  if (threeSunGlowSprite) threeSunGlowSprite.material.opacity = 0.85;
+  if (threeSunEclipseCoronaSprite) threeSunEclipseCoronaSprite.material.opacity = 0.0;
+  if (realStarsMat) {
+    realStarsMat.uniforms.uMagLimit.value = 5.8;
+    realStarsMat.uniforms.uIsGround.value = 0.0;
+    realStarsMat.uniforms.uZoomScale.value = 1.0;
+  }
+
+  if (threeControls) {
+    threeControls.enabled = true;
+    threeControls.update();
+  }
+
+  if (threeSunMesh) threeSunMesh.scale.setScalar(1);
+  if (threeSunCorona) threeSunCorona.scale.setScalar(1);
+  if (threeMoonMesh) threeMoonMesh.scale.setScalar(1);
+  threePlanets.forEach(pObj => {
+    if (!pObj.data.isEarth) {
+      pObj.mesh.scale.setScalar(1);
+      if (pObj.ringMesh) pObj.ringMesh.scale.setScalar(1);
+      if (pObj.jupiterMoonsGroup) pObj.jupiterMoonsGroup.scale.setScalar(1);
+      if (pObj.skyGlow) pObj.skyGlow.visible = false;
+      if (pObj.label) {
+        pObj.label.position.set(0, pObj.data.radius + 3.6, 0);
+        const labelScale = Math.max(12, pObj.data.radius * 3.2);
+        pObj.label.scale.set(labelScale, labelScale * 0.26, 1);
+      }
+    }
+  });
+  if (threeZodiacGroup) threeZodiacGroup.scale.setScalar(isRealScaleSpace ? 8.35 : 1.0);
+  if (threeZodiacGroup) threeZodiacGroup.position.set(0, 0, 0);
+  threeZodiacStars.forEach(s => s.mesh.scale.setScalar(s.baseScale));
+  if (threeZodiacEdgesMat) threeZodiacEdgesMat.opacity = 0.42;
+  applySpaceRealSizes(isRealScaleSpace);
+  applyHorizonCleanSky();
+
+  if (threeAmbientLight) threeAmbientLight.intensity = 0.18;
+}
+
+function setGroundLookDirection(azDeg, elDeg = 18) {
+  groundTrackedTarget = null;
+  isGroundLockActive = false;
+  groundTargetDir = null;
+  groundAzimuthDeg = ((azDeg % 360) + 360) % 360;
+  groundElevationDeg = Math.max(-5, Math.min(89, elDeg));
+}
+
+// שבירה אטמוספרית (נוסחת Bennett — מרימה גרמי שמיים ליד האופק בכ-~0.5°)
+function getAtmosphericRefractionDeg(trueAltDeg) {
+  if (trueAltDeg < -1.5) return 0;
+  if (typeof Astronomy !== "undefined" && typeof Astronomy.Refraction === "function") {
+    return Math.max(0, Astronomy.Refraction("normal", trueAltDeg));
+  }
+  const h = Math.max(-1.0, trueAltDeg);
+  const rArcmin = 1.02 / Math.tan((h + 10.3 / (h + 5.11)) * DEG_TO_RAD);
+  return Math.max(0, rArcmin / 60);
+}
+
+function getSolarEclipseObscuration(rSun, rMoon, sepDeg) {
+  if (sepDeg >= rSun + rMoon) return 0;
+  if (sepDeg <= Math.abs(rMoon - rSun)) {
+    return rMoon >= rSun ? 1.0 : (rMoon * rMoon) / (rSun * rSun);
+  }
+  const r1 = rSun, r2 = rMoon, d = sepDeg;
+  const c1 = Math.max(-1, Math.min(1, (d * d + r1 * r1 - r2 * r2) / (2 * d * r1)));
+  const c2 = Math.max(-1, Math.min(1, (d * d + r2 * r2 - r1 * r1) / (2 * d * r2)));
+  const term = Math.max(0, (-d + r1 + r2) * (d + r1 - r2) * (d - r1 + r2) * (d + r1 + r2));
+  const overlapArea = r1 * r1 * Math.acos(c1) + r2 * r2 * Math.acos(c2) - 0.5 * Math.sqrt(term);
+  return Math.max(0, Math.min(1, overlapArea / (Math.PI * r1 * r1)));
+}
+
+function ensureGroundReticle() {
+  if (groundReticleEl) return groundReticleEl;
+  const el = document.createElement("div");
+  el.id = "groundSelectionReticle";
+  el.style.cssText = [
+    "position:fixed",
+    "pointer-events:none",
+    "z-index:42",
+    "display:none",
+    "transform:translate(-50%, -50%)"
+  ].join(";");
+
+  const cBase = "position:absolute;width:9px;height:9px;border-color:#7dd3fc;border-style:solid;filter:drop-shadow(0 0 3px rgba(56,189,248,0.7));";
+  el.innerHTML = `
+    <span style="${cBase}top:0;left:0;border-width:2px 0 0 2px;"></span>
+    <span style="${cBase}top:0;right:0;border-width:2px 2px 0 0;"></span>
+    <span style="${cBase}bottom:0;left:0;border-width:0 0 2px 2px;"></span>
+    <span style="${cBase}bottom:0;right:0;border-width:0 2px 2px 0;"></span>
+  `;
+  document.body.appendChild(el);
+  groundReticleEl = el;
+  return el;
+}
+
+function updateGroundReticle(observerWorldPos, sunHalfDeg, moonHalfDeg) {
+  const el = ensureGroundReticle();
+  if (!isGroundMode || !threeCamera || !threeRenderer || activeView !== "horizon" || groundDiveProgress < 0.95) {
+    el.style.display = "none";
+    return;
+  }
+
+  let targetDir = null;
+  let angRadiusDeg = 0;
+
+  if (groundSelectedStar) {
+    if (groundSelectedStar.isPlanetMoon && groundSelectedStar.mesh) {
+      const mPos = new THREE.Vector3();
+      groundSelectedStar.mesh.getWorldPosition(mPos);
+      const dist = Math.max(0.001, mPos.distanceTo(observerWorldPos));
+      targetDir = mPos.clone().sub(observerWorldPos).normalize();
+      const worldR = (groundSelectedStar.moonData.radR || 0.005) * (groundSelectedStar.parentBaseR || 5.6) * (groundSelectedStar.parentScale || 1);
+      angRadiusDeg = Math.atan2(worldR, dist) * RAD_TO_DEG;
+    } else if (threeZodiacGroup) {
+      targetDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+      if (groundSelectedStar.isDSO && groundSelectedStar.dsoData) angRadiusDeg = groundSelectedStar.dsoData.angRadiusDeg;
+      if (groundSelectedStar.isMinorBody && groundSelectedStar.mesh) {
+        const mPos = new THREE.Vector3();
+        groundSelectedStar.mesh.getWorldPosition(mPos);
+        targetDir = mPos.sub(observerWorldPos).normalize();
+        angRadiusDeg = groundSelectedStar.angRadiusDeg || 0.01;
+      }
+    }
+  } else if (groundTrackedTarget) {
+    const tPos = new THREE.Vector3();
+    groundTrackedTarget.getWorldPosition(tPos);
+    const dist = Math.max(0.001, tPos.distanceTo(observerWorldPos));
+    targetDir = tPos.clone().sub(observerWorldPos).normalize();
+
+    if (groundTrackedTarget === threeSunMesh) {
+      angRadiusDeg = sunHalfDeg;
+    } else if (groundTrackedTarget === threeMoonMesh) {
+      angRadiusDeg = moonHalfDeg;
+    } else {
+      const pObj = threePlanets.find(p => p.mesh === groundTrackedTarget);
+      if (pObj) {
+        const worldR = pObj.data.radius * pObj.mesh.scale.x * (pObj.data.rings ? 2.15 : 1.0);
+        angRadiusDeg = Math.atan2(worldR, dist) * RAD_TO_DEG;
+      } else if (groundTrackedTarget.geometry && groundTrackedTarget.geometry.parameters?.radius) {
+        const worldScale = new THREE.Vector3();
+        groundTrackedTarget.getWorldScale(worldScale);
+        const worldR = groundTrackedTarget.geometry.parameters.radius * worldScale.x;
+        angRadiusDeg = Math.atan2(worldR, dist) * RAD_TO_DEG;
+      }
+    }
+  }
+
+  if (!targetDir) {
+    el.style.display = "none";
+    return;
+  }
+
+  threeCamera.updateMatrixWorld();
+  const proj = observerWorldPos.clone().addScaledVector(targetDir, 100).project(threeCamera);
+  if (proj.z > 1.0 || proj.z < -1.0) {
+    el.style.display = "none";
+    return;
+  }
+
+  const rect = threeRenderer.domElement.getBoundingClientRect();
+  const sx = rect.left + (proj.x * 0.5 + 0.5) * rect.width;
+  const sy = rect.top + (-proj.y * 0.5 + 0.5) * rect.height;
+
+  if (sx < rect.left - 40 || sx > rect.right + 40 || sy < rect.top - 40 || sy > rect.bottom + 40) {
+    el.style.display = "none";
+    return;
+  }
+
+  let pxSize = 24;
+  if (angRadiusDeg > 0) {
+    const tanHalfFov = Math.tan((threeCamera.fov * 0.5) * DEG_TO_RAD);
+    const pxRadius = (Math.tan(angRadiusDeg * DEG_TO_RAD) / tanHalfFov) * (rect.height * 0.5);
+    pxSize = Math.max(24, pxRadius * 2.25 + 14);
+  }
+
+  // אם העצם ממלא כבר מעבר לכל המסך — מעלימים את המסגרת בעדינות
+  const maxAllowed = Math.max(rect.width, rect.height) * 1.15;
+  if (pxSize > maxAllowed) {
+    el.style.display = "none";
+    return;
+  }
+
+  // התאמת אורך הקווים של 4 הפינות לפי ההגדלה (ממלבן צמוד לכוכב ועד 4 פינות ארוכות סביב כוכב לכת)
+  const cornerLen = Math.round(Math.max(7, Math.min(24, pxSize * 0.16)));
+  for (let i = 0; i < el.children.length; i++) {
+    el.children[i].style.width = `${cornerLen}px`;
+    el.children[i].style.height = `${cornerLen}px`;
+  }
+
+  el.style.left = `${sx.toFixed(1)}px`;
+  el.style.top = `${sy.toFixed(1)}px`;
+  el.style.width = `${pxSize.toFixed(1)}px`;
+  el.style.height = `${pxSize.toFixed(1)}px`;
+  el.style.display = "block";
+}
+
+
+function getIdealGroundZoomFov() {
+  if (groundSelectedStar) {
+    if (groundSelectedStar.isPlanetMoon && groundSelectedStar.mesh && threeEarthMesh) {
+      const obsPos = new THREE.Vector3();
+      const mPos = new THREE.Vector3();
+      threeEarthMesh.getWorldPosition(obsPos);
+      groundSelectedStar.mesh.getWorldPosition(mPos);
+      const dist = Math.max(0.001, mPos.distanceTo(obsPos));
+      const worldR = (groundSelectedStar.moonData.radR || 0.005) * (groundSelectedStar.parentBaseR || 5.6) * (groundSelectedStar.parentScale || 1);
+      const angDiamDeg = 2 * Math.atan2(worldR, dist) * RAD_TO_DEG;
+      return Math.max(0.00004, Math.min(0.015, angDiamDeg * 3.8));
+    }
+    if (groundSelectedStar.isDSO && groundSelectedStar.dsoData) {
+      return Math.max(0.18, Math.min(10.0, groundSelectedStar.dsoData.angRadiusDeg * 4.5));
+    }
+    if (groundSelectedStar.isMinorBody && groundSelectedStar.minorData) {
+      const md = groundSelectedStar.minorData;
+      if (md.category === "comet") {
+        return Math.max(0.45, Math.min(12.0, (groundSelectedStar.angRadiusDeg || 0.15) * 14.0));
+      }
+      if (md.id === "pluto") return 0.004;
+      return Math.max(0.0004, Math.min(1.2, (groundSelectedStar.angRadiusDeg || 0.005) * 8.0));
+    }
+    return 2.5;
+  }
+
+  if (groundTrackedTarget) {
+    if (groundTrackedTarget === threeSunMesh || groundTrackedTarget === threeMoonMesh) {
+      return 1.85;
+    }
+    const pObj = threePlanets.find(p => p.mesh === groundTrackedTarget);
+    if (pObj) {
+      if (pObj.data.id === "saturn") return 0.022;
+      if (pObj.data.id === "jupiter") return 0.042;
+      if (pObj.data.id === "uranus" || pObj.data.id === "neptune") return 0.0045;
+      if (threeEarthMesh) {
+        const obsPos = new THREE.Vector3();
+        const tPos = new THREE.Vector3();
+        threeEarthMesh.getWorldPosition(obsPos);
+        pObj.mesh.getWorldPosition(tPos);
+        const dist = Math.max(0.001, tPos.distanceTo(obsPos));
+        const worldR = pObj.data.radius * (pObj.mesh.scale.x || 1);
+        const angDiamDeg = 2 * Math.atan2(worldR, dist) * RAD_TO_DEG;
+        return Math.max(0.0015, Math.min(0.12, angDiamDeg * 4.2));
+      }
+      return 0.02;
+    }
+    return 0.0012; // ירח גליליאני של צדק
+  }
+  return 60;
+}
+
+function updateGroundAutoZoomButton() {
+  const lbl = document.getElementById("labelGroundAutoZoom");
+  const btn = document.getElementById("btnGroundAutoZoom");
+  if (!lbl || !btn) return;
+  const hasTarget = Boolean(groundTrackedTarget || groundSelectedStar);
+  const isZoomedIn = groundTargetFov < 25;
+
+  if (isZoomedIn && (!hasTarget || groundTargetFov <= getIdealGroundZoomFov() * 1.35)) {
+    lbl.textContent = "הרחק (\\)";
+    btn.classList.add("active-nav-btn");
+  } else {
+    lbl.textContent = "זום לעצם (/)";
+    btn.classList.remove("active-nav-btn");
+  }
+}
+
+function toggleGroundAutoZoom(mode) {
+  if (!isGroundMode) return;
+  const hasTarget = Boolean(groundTrackedTarget || groundSelectedStar);
+
+  if (mode === "out" || (!mode && (!hasTarget || (groundTargetFov <= getIdealGroundZoomFov() * 1.35 && groundTargetFov < 25)))) {
+    groundTargetFov = 60;
+    updateGroundAutoZoomButton();
+    return;
+  }
+
+  if (!hasTarget) {
+    groundTargetFov = Math.max(0.00003, groundTargetFov * 0.4);
+    updateGroundAutoZoomButton();
+    return;
+  }
+
+  isGroundLockActive = true;
+  groundTargetFov = Math.max(0.00003, Math.min(60, getIdealGroundZoomFov()));
+  updateGroundAutoZoomButton();
+}
+
+// קיצורי מקלדת בסגנון סטלריום במבט האופק: / להגדלה לעצם, \ להרחקה, רווח למרכוז
+document.addEventListener("keydown", (e) => {
+  if (!isGroundMode || activeView !== "horizon") return;
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+
+  if (e.key === "/") {
+    e.preventDefault();
+    toggleGroundAutoZoom("in");
+  } else if (e.key === "\\") {
+    e.preventDefault();
+    toggleGroundAutoZoom("out");
+  } else if (e.code === "Space" && (groundTrackedTarget || groundSelectedStar)) {
+    e.preventDefault();
+    isGroundLockActive = true;
+  }
+});
+
+function updateGroundHorizonCamera() {
+  if (!threeEarthMesh || !groundHorizonGroup) return;
+  if (threeCamera) {
+     const fovEps = Math.max(1e-7, groundTargetFov * 0.0005);
+     if (Math.abs(threeCamera.fov - groundTargetFov) > fovEps) {
+       threeCamera.fov += (groundTargetFov - threeCamera.fov) * 0.18;
+       if (Math.abs(threeCamera.fov - groundTargetFov) <= fovEps) {
+         threeCamera.fov = groundTargetFov;
+       }
+       threeCamera.updateProjectionMatrix();
+     }
+   }
+   updateGroundAutoZoomButton();
+
+  // עדכון מטריצות עולמיות של כדור הארץ גם כשהוא מוסתר
+  threeEarthMesh.updateWorldMatrix(true, false);
+
+  const loc = LOCATIONS[activeLocationKey] || LOCATIONS.jerusalem;
+  const lat = loc.lat * DEG_TO_RAD;
+  const lon = loc.lon * DEG_TO_RAD;
+  const earthR = 3.2;
+
+  // וקטורים מקומיים על כדור הארץ (למעלה = זניט, צפון, מזרח)
+  const uLocal = new THREE.Vector3(Math.cos(lat) * Math.cos(lon), Math.sin(lat), -Math.cos(lat) * Math.sin(lon));
+  const nLocal = new THREE.Vector3(-Math.sin(lat) * Math.cos(lon), Math.cos(lat), Math.sin(lat) * Math.sin(lon));
+  const eLocal = new THREE.Vector3(-Math.sin(lon), 0, -Math.cos(lon));
+
+  const worldQuat = new THREE.Quaternion();
+  threeEarthMesh.getWorldQuaternion(worldQuat);
+
+  const observerWorldPos = new THREE.Vector3();
+  threeEarthMesh.getWorldPosition(observerWorldPos);
+  let worldUp = uLocal.clone().applyQuaternion(worldQuat).normalize();
+  let worldNorth = nLocal.clone().applyQuaternion(worldQuat).normalize();
+  let worldEast = eLocal.clone().applyQuaternion(worldQuat).normalize();
+
+  // שדרוג ברמת סטלריום: מטריצת אופק אמיתית (נקיפה מלאה, נוטציה, ΔT, GAST וגובה מעל פני הים)
+  if (typeof Astronomy !== "undefined") {
+    const activeTz = getLocationTimezone(activeLocationKey, activeDate);
+    const { jd } = getUtcJulianData(activeDate, activeMinuteOfDay, activeTz);
+    const utcDate = new Date((jd - 2440587.5) * 86400000.0);
+    const tAstro = Astronomy.MakeTime(utcDate);
+    const observer = new Astronomy.Observer(loc.lat, loc.lon, Math.max(0, Number(loc.elevation) || 0));
+    const rot = Astronomy.Rotation_HOR_EQJ(tAstro, observer);
+
+    const exactUp = astroEqjToThreeEcliptic(
+      Astronomy.RotateVector(rot, new Astronomy.Vector(0, 0, 1, tAstro))
+    ).normalize();
+    const exactNorth = astroEqjToThreeEcliptic(
+      Astronomy.RotateVector(rot, new Astronomy.Vector(1, 0, 0, tAstro))
+    ).normalize();
+
+    if (exactUp.dot(worldUp) < 0) exactUp.negate();
+    if (exactNorth.dot(worldNorth) < 0) exactNorth.negate();
+
+    worldUp = exactUp;
+    worldNorth = exactNorth;
+    worldEast = exactNorth.clone().cross(exactUp).normalize();
+  }
+
+  // גודל זוויתי אמיתי של השמש לפי המרחק העונתי המדויק מכדור הארץ
+  const earthObjForSun = threePlanets.find(p => p.data.isEarth);
+  const sunDistKm = (earthObjForSun && earthObjForSun.helioAU ? earthObjForSun.helioAU.length() : 1.0) * 149597870.7;
+  const realHalfDeg = Math.asin(696340 / sunDistKm) * RAD_TO_DEG;
+  const displayHalfDeg = Math.max(realHalfDeg, realHalfDeg * (1 + Math.max(0, (threeCamera.fov - 10) / 50) * 1.4));
+  const trueHalfAngleTan = Math.tan(displayHalfDeg * DEG_TO_RAD);
+  if (threeSunMesh) {
+    const distToSun = observerWorldPos.length();
+    const sunScale = (distToSun * trueHalfAngleTan) / 14.0;
+    threeSunMesh.scale.setScalar(sunScale);
+    if (threeSunCorona) threeSunCorona.scale.setScalar(sunScale);
+  }
+  let moonRealHalfDeg = realHalfDeg;
+  let moonDisplayHalfDeg = displayHalfDeg;
+  if (threeMoonMesh) {
+    const moonPos = new THREE.Vector3();
+    threeMoonMesh.getWorldPosition(moonPos);
+    const geoMoonDir = moonPos.clone().sub(observerWorldPos).normalize();
+    const distToMoon = observerWorldPos.distanceTo(moonPos);
+
+    // פרלקסה טופוצנטרית: הזזת נקודת המבט ממרכז כדור הארץ אל פני הקרקע (1 רדיוס כדוה"א בכיוון worldUp)
+    const topoMoonVecER = geoMoonDir.multiplyScalar(lastRealMoonDistER).sub(worldUp);
+    const topoMoonDistKm = topoMoonVecER.length() * 6371;
+    const topoMoonDir = topoMoonVecER.normalize();
+
+    const topoWorldPos = observerWorldPos.clone().addScaledVector(topoMoonDir, distToMoon);
+    if (threeMoonMesh.parent) {
+      threeMoonMesh.parent.updateWorldMatrix(true, false);
+      threeMoonMesh.position.copy(threeMoonMesh.parent.worldToLocal(topoWorldPos.clone()));
+    }
+
+    // גודל זוויתי אמיתי של הירח לפי המרחק הטופוצנטרי (קרוב יותר = גדול יותר, כמו בליקוי 2027)
+    moonRealHalfDeg = Math.asin(1737.4 / topoMoonDistKm) * RAD_TO_DEG;
+    moonDisplayHalfDeg = Math.max(moonRealHalfDeg, moonRealHalfDeg * (1 + Math.max(0, (threeCamera.fov - 10) / 50) * 1.4));
+    const moonScale = (distToMoon * Math.tan(moonDisplayHalfDeg * DEG_TO_RAD)) / 0.85;
+    threeMoonMesh.scale.setScalar(moonScale);
+    if (threeMoonMesh.material && threeMoonMesh.material.bumpMap) {
+      threeMoonMesh.material.bumpScale = (0.85 * moonScale) * 0.0015;
+    }
+  }
+
+  // מיקום וסיבוב מערכת האופק בדיוק על נקודת התצפית (X = מזרח, Y = זניט, -Z = צפון)
+  groundHorizonGroup.position.copy(observerWorldPos);
+  // מרכוז גלגל המזלות על הצופה (ביטול פרלקסה) והתאמת כוכבים/קווים לזום טלסקופי
+  if (threeZodiacGroup) {
+    threeZodiacGroup.position.copy(observerWorldPos);
+    const fovFactor = Math.max(0.08, Math.min(1.0, (threeCamera.fov || 60) / 60));
+    threeZodiacStars.forEach(s => {
+      s.mesh.scale.setScalar(s.baseScale * fovFactor);
+    });
+    if (threeZodiacEdgesMat) {
+      threeZodiacEdgesMat.opacity = 0.42 * Math.min(1.0, Math.max(0.08, (threeCamera.fov || 60) / 25));
+    }
+  }
+  const basisMat = new THREE.Matrix4().makeBasis(worldEast, worldUp, worldNorth.clone().negate());
+  groundHorizonGroup.quaternion.setFromRotationMatrix(basisMat);
+
+  // עדכון מיקום כוכב הצפון (Polaris) לפי קואורדינטות J2000 אמיתיות (מייצר מעגל קטן סביב הקוטב השמיימי)
+  if (groundPolarisGroup) {
+    const activeTz = getLocationTimezone(activeLocationKey, activeDate);
+    const { daysFromJ2000 } = getUtcJulianData(activeDate, activeMinuteOfDay, activeTz);
+    const lstRad = getNASA_GMST(daysFromJ2000) + lon;
+
+    const polarisRA = 37.9545 * DEG_TO_RAD;   // 02h 31m 49s
+    const polarisDec = 89.2641 * DEG_TO_RAD;  // +89° 15' 51"
+    const haRad = lstRad - polarisRA;
+
+    const sinAlt = Math.sin(lat) * Math.sin(polarisDec) + Math.cos(lat) * Math.cos(polarisDec) * Math.cos(haRad);
+    const altRad = Math.asin(Math.max(-1, Math.min(1, sinAlt)));
+
+    if (altRad > 0) {
+      const azRad = Math.atan2(
+        -Math.sin(haRad) * Math.cos(polarisDec),
+        Math.sin(polarisDec) * Math.cos(lat) - Math.cos(polarisDec) * Math.sin(lat) * Math.cos(haRad)
+      );
+      const rPolaris = 340;
+      groundPolarisGroup.visible = true;
+      groundPolarisGroup.position.set(
+        rPolaris * Math.cos(altRad) * Math.sin(azRad),
+        rPolaris * Math.sin(altRad),
+        -rPolaris * Math.cos(altRad) * Math.cos(azRad)
+      );
+    } else {
+      groundPolarisGroup.visible = false;
+    }
+  }
+
+  // חישוב כיוון השמש ביחס לאופק המקומי עבור צבעי השמיים
+  const earthWorldPos = new THREE.Vector3();
+  threeEarthMesh.getWorldPosition(earthWorldPos);
+  const dirToSunWorld = earthWorldPos.clone().negate().normalize();
+  const sunAltRad = Math.asin(Math.max(-1, Math.min(1, worldUp.dot(dirToSunWorld))));
+
+  if (groundSkyMat) {
+    const invRigQuat = groundHorizonGroup.quaternion.clone().invert();
+    const sunLocalDir = dirToSunWorld.clone().applyQuaternion(invRigQuat).normalize();
+    groundSkyMat.uniforms.uSunLocalDir.value.copy(sunLocalDir);
+    groundSkyMat.uniforms.uSunAlt.value = sunAltRad;
+
+    // חישוב החשכת שמיים לוגריתמית לפי שטח הכיסוי האמיתי של השמש (כמו תגובת העין האנושית)
+    let eclipseDark = 0.0;
+    let totalityFactor = 0.0;
+    if (threeMoonMesh) {
+      const moonPos = new THREE.Vector3();
+      threeMoonMesh.getWorldPosition(moonPos);
+      const dirToMoonWorld = moonPos.sub(observerWorldPos).normalize();
+      const sepDeg = dirToSunWorld.angleTo(dirToMoonWorld) * RAD_TO_DEG;
+
+      const obscuration = getSolarEclipseObscuration(realHalfDeg, moonRealHalfDeg, sepDeg);
+      const remainingFlux = Math.max(0.0005, 1.0 - obscuration);
+      const logDrop = -Math.log10(remainingFlux); // ~0.7 ב-80% (ישראל), ~1.3 ב-95%, 3.3 ב-100% (לוקסור)
+      eclipseDark = Math.min(1.0, Math.pow(logDrop / 3.3, 1.55));
+
+      const marginDeg = moonRealHalfDeg - realHalfDeg;
+      if (marginDeg > 0) {
+        totalityFactor = Math.max(0, Math.min(1, 1 - Math.max(0, sepDeg - marginDeg) / 0.025));
+      }
+    }
+    groundSkyMat.uniforms.uEclipseDarkness.value = eclipseDark;
+
+    // תאורת רקע עדינה מאוד (Earthshine / Ashen Light) כדי שיראו ברקע את קווי המתאר של הצד האפל של נוגה והירח
+    // מתעמעמת בזמן ליקוי חמה מלא כדי שהירח יישאר כהה וחד מול עטרת השמש
+    if (threeAmbientLight) {
+      threeAmbientLight.intensity = 0.06 * (1.0 - totalityFactor * 0.85);
+    }
+
+    if (threeSunGlowSprite) {
+      threeSunGlowSprite.material.opacity = 0.85 * (1.0 - totalityFactor * 0.90);
+    }
+    if (threeSunEclipseCoronaSprite) {
+      threeSunEclipseCoronaSprite.material.opacity = totalityFactor * 0.95;
+    }
+
+    if (realStarsMat) {
+      const sunAltDeg = sunAltRad * RAD_TO_DEG;
+      const rawDaylight = Math.min(1, Math.max(0, (sunAltDeg + 14) / 16));
+      const effectiveDaylight = rawDaylight * (1.0 - Math.pow(eclipseDark, 1.7) * 0.42);
+
+      const fovNow = threeCamera ? threeCamera.fov : 60;
+      const zoomSteps = Math.max(0, Math.log2(60 / Math.max(0.005, fovNow)));
+      const zoomMagLimit = Math.min(15.4, 5.6 + zoomSteps * 1.18);
+      const dayMagCap = 9.2 * (1.0 - effectiveDaylight) + (-2.5) * effectiveDaylight;
+      const maxNightBoost = (1.0 - Math.min(1, effectiveDaylight * 4.0)) * 6.5;
+      currentStarMagLimit = Math.min(zoomMagLimit, dayMagCap + maxNightBoost);
+
+      if (threeZodiacGroup) {
+        const invZQuat = threeZodiacGroup.quaternion.clone().invert();
+        currentStarLocalUp.copy(worldUp).applyQuaternion(invZQuat).normalize();
+      }
+
+      realStarsMat.uniforms.uMagLimit.value = currentStarMagLimit;
+      realStarsMat.uniforms.uIsGround.value = 1.0;
+      realStarsMat.uniforms.uZoomScale.value = 1.0 + Math.min(0.75, zoomSteps * 0.085);
+      realStarsMat.uniforms.uLocalUp.value.copy(currentStarLocalUp);
+      updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp);
+      if (typeof updateGaiaDeepStars3D === "function") {
+        updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, currentStarMagLimit);
+      }
+    }
+  }
+
+  // מעקב חלק אחר כוכב נבחר או פנייה לנקודה שנלחצה פעמיים בשמיים
+  let desiredDir = null;
+  if (isGroundLockActive && groundTrackedTarget) {
+  const tPos = new THREE.Vector3();
+  groundTrackedTarget.getWorldPosition(tPos);
+  desiredDir = tPos.sub(observerWorldPos).normalize();
+  } else if (isGroundLockActive && groundSelectedStar) {
+    if ((groundSelectedStar.isPlanetMoon || groundSelectedStar.isMinorBody) && groundSelectedStar.mesh) {
+      const mPos = new THREE.Vector3();
+      groundSelectedStar.mesh.getWorldPosition(mPos);
+      desiredDir = mPos.sub(observerWorldPos).normalize();
+      if (threeZodiacGroup) {
+        groundSelectedStar.dir.copy(desiredDir).applyQuaternion(threeZodiacGroup.quaternion.clone().invert()).normalize();
+      }
+    } else if (threeZodiacGroup) {
+      desiredDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+    }
+  } else if (groundTargetDir) {
+  desiredDir = groundTargetDir;
+  }
+
+  if (desiredDir) {
+    const targetEl = Math.max(-5, Math.min(89, Math.asin(Math.max(-1, Math.min(1, desiredDir.dot(worldUp)))) * RAD_TO_DEG));
+    const targetAz = ((Math.atan2(desiredDir.dot(worldEast), desiredDir.dot(worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
+    const dAz = ((targetAz - groundAzimuthDeg + 540) % 360) - 180;
+    const dEl = targetEl - groundElevationDeg;
+
+    groundAzimuthDeg = ((groundAzimuthDeg + dAz * 0.14) % 360 + 360) % 360;
+    groundElevationDeg = Math.max(-5, Math.min(89, groundElevationDeg + dEl * 0.14));
+
+    if (!groundTrackedTarget && Math.abs(dAz) < 0.15 && Math.abs(dEl) < 0.15) {
+      groundTargetDir = null;
+    }
+  }
+
+  // חישוב כיוון המבט לפי האזימוט והגובה שגורר המשתמש
+  const azRad = groundAzimuthDeg * DEG_TO_RAD;
+  const elRad = groundElevationDeg * DEG_TO_RAD;
+  const horizDir = worldNorth.clone().multiplyScalar(Math.cos(azRad))
+    .addScaledVector(worldEast, Math.sin(azRad));
+  const lookDir = horizDir.multiplyScalar(Math.cos(elRad))
+    .addScaledVector(worldUp, Math.sin(elRad)).normalize();
+
+  // אנימציית צלילה חלקה מהחלל אל פני הקרקע
+  if (groundDiveProgress < 1) {
+    groundDiveProgress = Math.min(1, groundDiveProgress + 0.028);
+    const t = 1 - Math.pow(1 - groundDiveProgress, 3); // easeOutCubic
+    threeCamera.position.lerpVectors(groundStartCamPos, observerWorldPos, t);
+    threeCamera.up.lerpVectors(groundStartCamUp, worldUp, t).normalize();
+    const diveTarget = earthWorldPos.clone().lerp(observerWorldPos.clone().addScaledVector(lookDir, 60), t);
+    threeCamera.lookAt(diveTarget);
+
+    if (groundDiveProgress > 0.85) {
+      groundHorizonGroup.visible = true;
+      if (threeEarthAxialGroup) threeEarthAxialGroup.visible = false;
+      if (threeEarthShadowMesh) threeEarthShadowMesh.visible = false;
+    }
+  } else {
+    groundHorizonGroup.visible = true;
+    if (threeEarthAxialGroup) threeEarthAxialGroup.visible = false;
+    if (threeEarthShadowMesh) threeEarthShadowMesh.visible = false;
+
+    threeCamera.position.copy(observerWorldPos);
+    threeCamera.up.copy(worldUp);
+    threeCamera.lookAt(observerWorldPos.clone().addScaledVector(lookDir, 60));
+  }
+  // נעילה אופטית יציבה בזום עמוק (מבטלת לחלוטין רעידות ופיגור מעקב)
+  if (isGroundLockActive && desiredDir && groundDiveProgress >= 0.99 && threeCamera) {
+    const camFwd = new THREE.Vector3();
+    threeCamera.getWorldDirection(camFwd);
+    const errDeg = camFwd.angleTo(desiredDir) * RAD_TO_DEG;
+    if (threeCamera.fov < 0.8 || errDeg < Math.max(0.06, threeCamera.fov * 0.35)) {
+      threeCamera.up.copy(worldUp);
+      threeCamera.lookAt(observerWorldPos.clone().addScaledVector(desiredDir, 100));
+    }
+  }
+  refreshSaturnMoonsVisuals();
+  updateGroundReticle(observerWorldPos, displayHalfDeg, moonDisplayHalfDeg);
+  if (typeof renderDeepSkyLabelsOverlay === "function") {
+    renderDeepSkyLabelsOverlay();
+  }
+  updateAstroInfoPanel();
+
+  // עדכון טקסט ה-HUD בממשק
+  const hudEl = document.getElementById("groundHudStatus");
+  if (hudEl) {
+    const dirs = ["צפון", "צפון-מזרח", "מזרח", "דרום-מזרח", "דרום", "דרום-מערב", "מערב", "צפון-מערב"];
+    const dirName = dirs[Math.round(groundAzimuthDeg / 45) % 8];
+    const sunTrueDeg = sunAltRad * RAD_TO_DEG;
+    const sunDeg = (sunTrueDeg + getAtmosphericRefractionDeg(sunTrueDeg)).toFixed(1);
+
+    let moonDegText = "--";
+    if (threeMoonMesh) {
+      const moonWorldPos = new THREE.Vector3();
+      threeMoonMesh.getWorldPosition(moonWorldPos);
+      const dirToMoonWorld = moonWorldPos.sub(observerWorldPos).normalize();
+      const moonTrueDeg = Math.asin(Math.max(-1, Math.min(1, worldUp.dot(dirToMoonWorld)))) * RAD_TO_DEG;
+      moonDegText = `${(moonTrueDeg + getAtmosphericRefractionDeg(moonTrueDeg)).toFixed(1)}°`;
+    }
+
+    let selectedInfoText = "";
+    if (groundSelectedStar) {
+      let sDir = null;
+      if ((groundSelectedStar.isPlanetMoon || groundSelectedStar.isMinorBody) && groundSelectedStar.mesh) {
+        const mPos = new THREE.Vector3();
+        groundSelectedStar.mesh.getWorldPosition(mPos);
+        sDir = mPos.sub(observerWorldPos).normalize();
+      } else if (threeZodiacGroup) {
+        sDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+      }
+      if (sDir) {
+        const sTrueDeg = Math.asin(Math.max(-1, Math.min(1, worldUp.dot(sDir)))) * RAD_TO_DEG;
+        const sAltDeg = (sTrueDeg + getAtmosphericRefractionDeg(sTrueDeg)).toFixed(1);
+        const sAzDeg = ((Math.atan2(sDir.dot(worldEast), sDir.dot(worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
+        const magText = typeof groundSelectedStar.mag === "number" ? `, בהירות ${groundSelectedStar.mag.toFixed(1)}` : "";
+        const prefix = (groundSelectedStar.isPlanetMoon || groundSelectedStar.isMeteorRadiant || groundSelectedStar.isMinorBody) ? "" : "⭐ ";
+        selectedInfoText = ` | ${prefix}${groundSelectedStar.name} (גובה ${sAltDeg}°, אזימוט ${sAzDeg.toFixed(1)}°${magText})`;
+      }
+    } else if (groundTrackedTarget) {
+      const tPos = new THREE.Vector3();
+      groundTrackedTarget.getWorldPosition(tPos);
+      const tDir = tPos.sub(observerWorldPos).normalize();
+      const tTrueDeg = Math.asin(Math.max(-1, Math.min(1, worldUp.dot(tDir)))) * RAD_TO_DEG;
+      const tAltDeg = (tTrueDeg + getAtmosphericRefractionDeg(tTrueDeg)).toFixed(1);
+      const tName = (groundTrackedTarget.userData && groundTrackedTarget.userData.name) || "גרם שמיים";
+
+      let distText = "";
+      const pObj = threePlanets.find(p => p.mesh === groundTrackedTarget);
+      const earthObj = threePlanets.find(p => p.data.isEarth);
+      if (pObj && pObj.helioAU && earthObj && earthObj.helioAU) {
+        const distAU = pObj.helioAU.distanceTo(earthObj.helioAU);
+        distText = `, מרחק ${distAU.toFixed(2)} AU`;
+      } else if (groundTrackedTarget === threeSunMesh) {
+        distText = `, מרחק 1.00 AU`;
+      } else if (groundTrackedTarget === threeMoonMesh) {
+        distText = `, מרחק ${lastRealMoonDistKm.toLocaleString()} ק"מ`;
+      }
+      const icon = groundTrackedTarget === threeSunMesh ? "☀️" : (groundTrackedTarget === threeMoonMesh ? "🌙" : "🪐");
+      const tAzDeg = ((Math.atan2(tDir.dot(worldEast), tDir.dot(worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
+      selectedInfoText = ` | ${icon} ${tName} (גובה ${tAltDeg}°, אזימוט ${tAzDeg.toFixed(1)}°${distText})`;
+    }
+    hudEl.textContent = `📍 ${loc.name} | מבט: ${dirName} (${Math.round(groundAzimuthDeg)}°) | גובה מבט: ${Math.round(groundElevationDeg)}° | גובה שמש: ${sunDeg}° | גובה ירח: ${moonDegText}${selectedInfoText}`;
+  }
+}

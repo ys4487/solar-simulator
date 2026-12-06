@@ -15,6 +15,8 @@
   <script src="https://cdnjs.cloudflare.com/ajax/libs/topojson/3.0.2/topojson.min.js"></script>
   <!-- Timezone Lookup by Lat/Lon -->
   <script src="https://cdn.jsdelivr.net/npm/tz-lookup@6.1.25/tz.js"></script>
+  <!-- Astronomy Engine (VSOP87 / ELP2000 — דיוק ברמת סטלריום) -->
+  <script src="https://cdn.jsdelivr.net/npm/astronomy-engine@2.1.19/astronomy.browser.min.js"></script>
   <!-- Hebrew Calendar & Molad (Hebcal) -->
   <script type="module">
     import * as hebcal from "https://cdn.jsdelivr.net/npm/@hebcal/core/+esm";
@@ -31,237 +33,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700;800&family=Orbitron:wght@500;700;900&display=swap" rel="stylesheet">
 
-  <style>
-    * {
-      box-sizing: border-box;
-      user-select: none;
-    }
-    body {
-      font-family: 'Assistant', sans-serif;
-      background-color: #02040a;
-      color: #f1f5f9;
-      overflow: hidden;
-    }
-    .font-sci-fi {
-      font-family: 'Orbitron', monospace;
-    }
-    .glass-panel {
-      background: rgba(10, 15, 30, 0.88);
-      backdrop-filter: blur(18px);
-      -webkit-backdrop-filter: blur(18px);
-      border: 1px solid rgba(255, 255, 255, 0.08);
-    }
-    .active-nav-btn {
-      background: linear-gradient(135deg, #0284c7, #0369a1);
-      color: #ffffff !important;
-      box-shadow: 0 0 15px rgba(2, 132, 199, 0.45);
-      border-color: #38bdf8 !important;
-    }
-    ::-webkit-scrollbar {
-      width: 6px;
-      height: 6px;
-    }
-    ::-webkit-scrollbar-track {
-      background: #080c16;
-    }
-    ::-webkit-scrollbar-thumb {
-      background: #1e293b;
-      border-radius: 4px;
-    }
-    ::-webkit-scrollbar-thumb:hover {
-      background: #0284c7;
-    }
-    @keyframes pulseGlow {
-      0%, 100% { filter: drop-shadow(0 0 18px rgba(245, 158, 11, 0.8)); }
-      50% { filter: drop-shadow(0 0 32px rgba(239, 68, 68, 0.95)); }
-    }
-    .sun-glow {
-      animation: pulseGlow 3s infinite ease-in-out;
-    }
-    @keyframes cityPulse {
-      0% { r: 4px; opacity: 1; }
-      100% { r: 16px; opacity: 0; }
-    }
-    .city-ping {
-      animation: cityPulse 1.8s cubic-bezier(0, 0.2, 0.8, 1) infinite;
-    }
-    #infoDrawer {
-      transition: transform 1.1s cubic-bezier(0.22, 1, 0.36, 1), opacity 0.9s ease;
-    }
-    #timeRibbonBar {
-      max-height: 220px;
-      overflow: hidden;
-      transition: max-height 1.0s cubic-bezier(0.22, 1, 0.36, 1),
-                  opacity 0.85s ease,
-                  padding-top 0.85s ease,
-                  padding-bottom 0.85s ease,
-                  border-bottom-width 0.85s ease;
-    }
-    #timeRibbonBar.ribbon-collapsed {
-      max-height: 0;
-      opacity: 0;
-      padding-top: 0;
-      padding-bottom: 0;
-      border-bottom-width: 0;
-      pointer-events: none;
-    }
-    .drawer-hidden {
-      transform: translateX(110%);
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    /* === התאמה אוניברסלית לכל גדלי הסמארטפונים === */
-    html, body {
-      max-width: 100vw;
-      overflow-x: hidden;
-      height: 100dvh;
-      overscroll-behavior: none;
-    }
-
-    /* מונע קפיצות של מספרים ושעון שמתעדכנים בזמן אמת */
-    .font-sci-fi, #textClock {
-      font-variant-numeric: tabular-nums;
-      white-space: nowrap;
-    }
-
-    /* נועל את מגע האצבע על ה-3D כדי שלא יגרור/ירענן את הדף */
-    canvas {
-      touch-action: none;
-    }
-
-    /* התאמות למסכי מובייל (עד 640px — מתאים לכל האייפונים והגלקסי) */
-    @media (max-width: 640px) {
-      /* 1. סרגל עליון: נשבר בצורה מסודרת ל-2 שורות בלי שום חפיפה */
-      header {
-        flex-wrap: wrap !important;
-        justify-content: center !important;
-        align-items: center !important;
-        gap: 0.4rem !important;
-        padding: 0.45rem 0.5rem !important;
-        height: auto !important;
-      }
-
-      /* מסתיר את הטקסט הארוך של הכותרת במובייל (משאיר את האייקון נקי) */
-      header h1, header p {
-        display: none !important;
-      }
-
-      /* מונע מכפתורים להימעך או לעלות אחד על השני */
-      header button, header a {
-        flex-shrink: 0 !important;
-        white-space: nowrap !important;
-        font-size: 11px !important;
-        padding: 0.35rem 0.55rem !important;
-      }
-
-      /* פס התצוגות (מערכת השמש / כדור הארץ / אופק / אזימוטלי) נגלל חלק אם צפוף */
-      header > div {
-        max-width: 100% !important;
-        overflow-x: auto;
-        scrollbar-width: none;
-      }
-      header > div::-webkit-scrollbar {
-        display: none;
-      }
-
-      /* 2. סרגל הזמן: מתאים בדיוק לרוחב המסך בלי לברוח שמאלה */
-      select {
-        max-width: 100% !important;
-        font-size: 12px !important;
-      }
-
-      /* 3. לוח הבקרה הנפתח: מכסה את כל המסך נקי מלמעלה עד למטה */
-      aside {
-        top: 0 !important;
-        bottom: 0 !important;
-        width: 100vw !important;
-        max-width: 100vw !important;
-        height: 100dvh !important;
-        z-index: 60 !important;
-        padding-bottom: 3rem !important;
-      }
-
-      /* הקטנת ריווחים קלה בכרטיסים כדי שייכנס יותר תוכן */
-      aside .p-3\.5, aside .p-4 {
-        padding: 0.65rem !important;
-      }
-    }
-
-    /* התאמה עדינה למסכים צרים במיוחד (iPhone SE ודומיו — עד 420px) */
-    @media (max-width: 420px) {
-      /* מצופף מעט את 4 כפתורי התצוגה כדי שכולם ייכנסו בלי חיתוך */
-      header button {
-        font-size: 10px !important;
-        padding: 0.3rem 0.4rem !important;
-      }
-
-      /* מונע מהטקסט "מעבר ימים אוטומטי" להישבר ל-2 שורות ולדחוק את מספרי השעות */
-      label {
-        white-space: nowrap !important;
-        font-size: 11px !important;
-      }
-
-      /* מוודא שסרגל הזמן הפתוח לא חותך את שורת המספרים שמתחת לסליידר */
-      header + [class*="max-h-"]:not(.max-h-0) {
-        max-height: 520px !important;
-      }
-    }
-
-    /* החלקה חלקה למטה של סרגל הכפתורים התחתון (מערכת השמש + מבט אופק) */
-    #solarOverlayControls, #horizonOverlayControls {
-      transition: transform 0.3s ease, opacity 0.25s ease;
-    }
-    #solarOverlayControls.bottom-hud-collapsed,
-    #horizonOverlayControls.bottom-hud-collapsed {
-      transform: translateY(calc(100% + 2.5rem));
-      opacity: 0;
-      pointer-events: none;
-    }
-
-    /* התאמה למצב לרוחב בסמארטפונים (גובה מסך נמוך — עד 500px) */
-    @media (max-height: 500px) {
-      header {
-        padding: 0.25rem 0.4rem !important;
-        gap: 0.25rem !important;
-        flex-wrap: nowrap !important;
-        justify-content: space-between !important;
-        overflow-x: auto !important;
-        scrollbar-width: none;
-        max-width: 100vw !important;
-      }
-      header::-webkit-scrollbar {
-        display: none;
-      }
-      /* מסתיר את הכותרת הארוכה כדי לפנות מקום לכל הכפתורים בשורה אחת */
-      header h1, header p {
-        display: none !important;
-      }
-      /* משאיר רק אייקונים בכפתורי המשנה (סרגל זמן, מדריך, שתף) */
-      #btnToggleRibbon span:last-child,
-      #btnOpenGuide span:last-child,
-      #btnShareMoment span:last-child {
-        display: none !important;
-      }
-      header button, header a {
-        flex-shrink: 0 !important;
-        white-space: nowrap !important;
-        font-size: 10px !important;
-        padding: 0.25rem 0.4rem !important;
-        min-width: 0 !important;
-      }
-      #btnToggleDrawer {
-        min-width: 0 !important;
-        padding: 0.25rem 0.55rem !important;
-      }
-      #timeRibbonBar {
-        padding-top: 0.2rem !important;
-        padding-bottom: 0.2rem !important;
-        gap: 0.25rem !important;
-        font-size: 11px !important;
-      }
-    }
-  </style>
+  <link rel="stylesheet" href="styles.css">
 </head>
 <body class="w-screen h-screen flex flex-col relative bg-[#02040a]">
 
@@ -403,14 +175,18 @@
         <span class="text-sky-400">🖱️</span>
         <span>לחץ על כוכב לכת כדי להתמקד ולהגדיל | גרור לסיבוב 360°</span>
       </div>
-      <div class="flex flex-wrap items-center gap-2">
+      <div id="solarBtnRow" class="flex flex-wrap items-center gap-2">
         <button id="btnResetCamera" class="glass-panel px-3 py-1.5 rounded-xl border border-amber-500/40 text-amber-300 hover:text-white hover:bg-amber-950 text-xs font-semibold shadow-lg transition flex items-center gap-1.5 hidden">
           <span>🌌</span>
           <span>מבט כללי על היקום</span>
         </button>
         <button onclick="switchView('horizon')" class="glass-panel px-3 py-1.5 rounded-xl border border-amber-500/50 text-amber-300 hover:bg-amber-950 text-xs font-bold transition shadow-lg">
         🌅 צלול למיקום
-      </button>
+        </button>
+        <button id="btnToggleRealScale" type="button" onclick="toggleRealScaleSpace()" class="glass-panel px-3 py-1.5 rounded-xl border border-indigo-500/40 text-indigo-300 hover:text-white hover:bg-indigo-950 text-xs font-semibold shadow-lg transition flex items-center gap-1.5 cursor-pointer">
+          <span>📏</span>
+          <span>מרחקים: תצוגה נוחה</span>
+        </button>
       <div id="orbitMenuWrapper" class="relative">
           <button id="btnOrbitMenu" type="button" class="glass-panel px-3 py-1.5 rounded-xl border border-sky-500/40 text-sky-300 hover:text-white hover:bg-sky-950 text-xs font-semibold shadow-lg transition flex items-center gap-1.5">
             <span>🪐</span>
@@ -418,7 +194,7 @@
           </button>
           <div id="orbitMenuPanel" class="hidden absolute bottom-full left-0 mb-2 w-60 glass-panel rounded-xl border border-slate-700 p-3 shadow-2xl z-30 text-xs text-slate-200">
             <label class="flex items-center gap-2 pb-2 mb-2 border-b border-slate-700/80 cursor-pointer font-bold text-amber-300">
-              <input id="chkToggleAllOrbits" type="checkbox" checked class="accent-amber-400 cursor-pointer">
+              <input id="chkToggleAllOrbits" type="checkbox" class="accent-amber-400 cursor-pointer">
               <span>הצג את כל המסלולים והקווים</span>
             </label>
             <div class="grid grid-cols-2 gap-y-1.5 gap-x-2 text-[11px]">
@@ -431,7 +207,7 @@
               <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input type="checkbox" class="chk-orbit-item accent-sky-400" data-layer="saturn" checked><span>שבתאי</span></label>
               <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input type="checkbox" class="chk-orbit-item accent-sky-400" data-layer="uranus" checked><span>אורנוס</span></label>
               <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input type="checkbox" class="chk-orbit-item accent-sky-400" data-layer="neptune" checked><span>נפטון</span></label>
-              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input type="checkbox" class="chk-orbit-item accent-sky-400" data-layer="zodiacGrid" checked><span>קווי מזלות</span></label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input type="checkbox" class="chk-orbit-item accent-sky-400" data-layer="zodiacGrid"><span>קווי מזלות</span></label>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-1.5 text-[11px]">
               <div class="text-[10px] font-bold text-slate-400">🌐 קו התאריך ההלכתי (על הגלובוס):</div>
@@ -442,6 +218,52 @@
               <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-purple-300">
                 <input id="chkDateLineTukachinsky" type="checkbox" class="accent-purple-400 cursor-pointer">
                 <span>הרב טוקצ׳ינסקי (180° מירושלים)</span>
+              </label>
+            </div>
+            <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-1.5 text-[11px]">
+              <div class="text-[10px] font-bold text-slate-400">⭐ כיפת השמיים:</div>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-sky-300">
+                <input id="chkOtherConstellations" type="checkbox" class="accent-sky-400 cursor-pointer">
+                <span>הצג את שאר 76 קבוצות הכוכבים</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-indigo-300">
+                <input id="chkMilkyWay" type="checkbox" checked class="accent-indigo-400 cursor-pointer">
+                <span>שביל החלב (מישור הגלקסיה)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-pink-300">
+                <input id="chkDeepSkyObjects" type="checkbox" checked class="accent-pink-400 cursor-pointer">
+                <span>גלקסיות, ערפיליות וצבירים (DSO)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-cyan-300">
+                <input id="chkMeteorShowers" type="checkbox" checked class="accent-cyan-400 cursor-pointer">
+                <span>מטרות מטאורים ומוקדי הקרנה</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-amber-300">
+                <input id="chkDsoLabels" type="checkbox" class="accent-amber-400 cursor-pointer">
+                <span>תוויות ערפיליות, גלקסיות ומטאורים</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-sky-200">
+                <input id="chkGaiaDeepStars" type="checkbox" checked class="accent-sky-400 cursor-pointer">
+                <span>כוכבי עומק בזום (Gaia DR3)</span>
+              </label>
+            </div>
+            <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-1.5 text-[11px]">
+              <div class="text-[10px] font-bold text-slate-400">☄️ גופים קטנים במערכת השמש:</div>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-purple-300">
+                <input id="chkMinorDwarfs" type="checkbox" checked class="accent-purple-400 cursor-pointer">
+                <span>כוכבי לכת ננסיים (פלוטו, קרס, אריס...)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-orange-300">
+                <input id="chkMinorAsteroids" type="checkbox" checked class="accent-orange-400 cursor-pointer">
+                <span>אסטרואידים (וסטה, פאלאס, יונו, אפופיס)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-cyan-300">
+                <input id="chkMinorComets" type="checkbox" checked class="accent-cyan-400 cursor-pointer">
+                <span>שביטים (האלי, הייל-בופ, ניאווייז...)</span>
+              </label>
+              <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300 pt-1 border-t border-slate-800/80">
+                <input id="chkMinorOrbits" type="checkbox" class="accent-sky-400 cursor-pointer">
+                <span>הצג קווי מסלול לננסיים, אסטרואידים ושביטים</span>
               </label>
             </div>
           </div>
@@ -461,13 +283,36 @@
         <div id="groundHudStatus" class="font-bold text-amber-300">📍 ירושלים | מבט: מערב</div>
         <div class="text-slate-400">🖱️ גרור לכל כיוון לצפייה 360° בשמיים | גלגלת לזום</div>
       </div>
-      <div class="flex flex-wrap items-center gap-1.5">
-        <button onclick="setGroundLookDirection(90, 12)" class="glass-panel px-2.5 py-1 rounded-lg border border-amber-500/40 text-amber-300 hover:bg-amber-950 text-xs font-semibold transition">🌅 מזרח (זריחה)</button>
-        <button onclick="setGroundLookDirection(180, 28)" class="glass-panel px-2.5 py-1 rounded-lg border border-sky-500/40 text-sky-300 hover:bg-sky-950 text-xs font-semibold transition">☀️ דרום (חצות)</button>
-        <button onclick="setGroundLookDirection(270, 12)" class="glass-panel px-2.5 py-1 rounded-lg border border-orange-500/40 text-orange-300 hover:bg-orange-950 text-xs font-semibold transition">🌇 מערב (שקיעה)</button>
-        <button onclick="setGroundLookDirection(0, 20)" class="glass-panel px-2.5 py-1 rounded-lg border border-indigo-500/40 text-indigo-300 hover:bg-indigo-950 text-xs font-semibold transition">🧭 צפון</button>
-        <button onclick="setGroundLookDirection(180, 82)" class="glass-panel px-2.5 py-1 rounded-lg border border-purple-500/40 text-purple-300 hover:bg-purple-950 text-xs font-semibold transition">✨ למעלה (זניט)</button>
-        <button id="btnToggleCleanSky" onclick="toggleHorizonCleanSky()" class="glass-panel px-2.5 py-1 rounded-lg border border-sky-400 text-white text-xs font-semibold transition active-nav-btn">✨ שמיים נקיים: פעיל</button>
+      <div id="horizonBtnRow" class="flex flex-wrap items-center gap-2">
+        <button onclick="switchView('solar'); resetCameraToOverview();" class="glass-panel px-3 py-1.5 rounded-xl border border-amber-500/40 text-amber-300 hover:text-white hover:bg-amber-950 text-xs font-semibold shadow-lg transition flex items-center gap-1.5">
+          <span>🌌</span>
+          <span>מבט כללי על היקום</span>
+        </button>
+        <button onclick="setGroundLookDirection(180, 82)" class="glass-panel px-2.5 py-1.5 rounded-xl border border-purple-500/40 text-purple-300 hover:bg-purple-950 text-xs font-semibold transition shadow-lg">✨ למעלה (זניט)</button>
+        <button id="btnToggleAstroInfo" type="button" onclick="toggleAstroInfoPanel()" class="glass-panel px-3 py-1.5 rounded-xl border border-sky-500/40 text-sky-300 hover:text-white hover:bg-sky-950 text-xs font-semibold shadow-lg transition flex items-center gap-1.5 cursor-pointer">
+          <span>📋</span>
+          <span>פרטי עצם</span>
+        </button>
+        <button id="btnGroundAutoZoom" type="button" onclick="toggleGroundAutoZoom()" class="glass-panel px-3 py-1.5 rounded-xl border border-emerald-500/40 text-emerald-300 hover:text-white hover:bg-emerald-950 text-xs font-semibold shadow-lg transition flex items-center gap-1.5 cursor-pointer" title="התמקדות וזום אוטומטי על העצם הנבחר (קיצורים: / הגדלה, \ הרחקה, רווח מרכוז)">
+          <span>🔭</span>
+          <span id="labelGroundAutoZoom">זום לעצם (/)</span>
+        </button>
+      </div>
+    </div>
+
+    <!-- פאנל נתונים אסטרונומיים מלא בזמן אמת (בסגנון סטלריום — למבט אופק) -->
+    <div id="astroInfoPanel" class="hidden absolute top-3 right-3 z-30 w-[calc(100vw-1.5rem)] sm:w-[365px] max-h-[calc(100%-1.5rem)] glass-panel rounded-2xl border border-sky-500/35 shadow-2xl flex flex-col overflow-hidden text-xs">
+      <div class="px-3.5 py-2.5 border-b border-slate-800/90 bg-slate-950/80 flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div id="astroInfoTitle" class="text-sm font-bold text-sky-300 truncate">פרטי גרם שמיים</div>
+          <div id="astroInfoSubtitle" dir="ltr" class="text-[10px] text-slate-400 truncate text-right">בחר כוכב או כוכב לכת בשמיים</div>
+        </div>
+        <button type="button" onclick="toggleAstroInfoPanel(false)" class="w-6 h-6 shrink-0 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer" title="סגור">
+          ✕
+        </button>
+      </div>
+      <div id="astroInfoBody" class="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-1 text-[11px] leading-snug select-text">
+        <div class="text-slate-400 py-6 text-center">לחץ על כוכב, כוכב לכת, השמש או הירח במבט האופק כדי להציג נתונים אסטרונומיים מלאים בזמן אמת.</div>
       </div>
     </div>
   </main>
@@ -698,6 +543,37 @@
           </div>
         </details>
 
+        <!-- שביטים מפורסמים ומעבר אסטרואיד אפופיס -->
+        <details class="group border-t border-slate-800/80 pt-2">
+          <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-cyan-300 hover:text-white font-bold transition">
+            <span class="flex items-center gap-1.5">
+              <span>☄️</span>
+              <span>שביטים ואירועי שמיים נדירים</span>
+            </span>
+            <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+          </summary>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 pt-2">
+            <button type="button" class="minor-event-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-cyan-950/80 border border-cyan-500/30 text-cyan-200 text-right font-semibold transition cursor-pointer" data-event="halley_1986">
+              ☄️ שביט האלי — 11 באפריל 1986 (שיא קרבה)
+            </button>
+            <button type="button" class="minor-event-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-cyan-950/80 border border-cyan-500/30 text-cyan-200 text-right font-semibold transition cursor-pointer" data-event="halley_2061">
+              ☄️ שביט האלי — 28 ביולי 2061 (השיבה הבאה!)
+            </button>
+            <button type="button" class="minor-event-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-cyan-950/80 border border-cyan-500/30 text-cyan-200 text-right font-semibold transition cursor-pointer" data-event="halebopp_1997">
+              ☄️ שביט הייל-בופ — 1 באפריל 1997
+            </button>
+            <button type="button" class="minor-event-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-cyan-950/80 border border-cyan-500/30 text-cyan-200 text-right font-semibold transition cursor-pointer" data-event="neowise_2020">
+              ☄️ שביט ניאווייז — 21 ביולי 2020
+            </button>
+            <button type="button" class="minor-event-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-cyan-950/80 border border-cyan-500/30 text-cyan-200 text-right font-semibold transition cursor-pointer" data-event="tsuchinshan_2024">
+              ☄️ שביט צוצ׳ינשאן-אטלס — 14 באוקטובר 2024
+            </button>
+            <button type="button" class="minor-event-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-orange-950/80 border border-orange-500/30 text-orange-200 text-right font-semibold transition cursor-pointer" data-event="apophis_2029">
+              🪨 אסטרואיד אפופיס — 13 באפריל 2029 (מעבר צמוד)
+            </button>
+          </div>
+        </details>
+
         <!-- פרמטרים אסטרונומיים יומיים -->
         <details class="group border-t border-slate-800/80 pt-2">
           <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-sky-300 hover:text-white font-bold transition">
@@ -853,1584 +729,28 @@
     </div>
   </div>
 
-  <!-- המודולים המופרדים -->
+  <!-- 1. ליבה אסטרונומית והלכתית -->
   <script src="astro.js"></script>
-  <script src="space3d.js"></script>
 
-  <!-- תצוגות D3, כוכבי רקע, ניהול ממשק והאירועים -->
-  <script>
-    /* =========================================================================
-       2. BACKGROUND STARS CANVAS
-       ========================================================================= */
-    const starsCanvas = document.getElementById("starsCanvas");
-    const starsCtx = starsCanvas.getContext("2d");
-    let stars = [];
-
-    function initStars() {
-      starsCanvas.width = window.innerWidth;
-      starsCanvas.height = window.innerHeight;
-      stars = [];
-      for (let i = 0; i < 180; i++) {
-        stars.push({
-          x: Math.random() * starsCanvas.width,
-          y: Math.random() * starsCanvas.height,
-          radius: Math.random() * 0.9 + 0.2,
-          alpha: Math.random() * 0.2 + 0.04,
-          speed: Math.random() * 0.006 + 0.002
-        });
-      }
-    }
-
-    function drawStars() {
-      starsCtx.clearRect(0, 0, starsCanvas.width, starsCanvas.height);
-      stars.forEach(s => {
-        s.alpha += s.speed;
-        if (s.alpha > 0.26 || s.alpha < 0.04) s.speed = -s.speed;
-        starsCtx.beginPath();
-        starsCtx.arc(s.x, s.y, s.radius, 0, Math.PI * 2);
-        starsCtx.fillStyle = `rgba(226, 232, 240, ${s.alpha})`;
-        starsCtx.fill();
-      });
-      requestAnimationFrame(drawStars);
-    }
-
-    /* =========================================================================
-       5. VIEW 4: AZIMUTHAL COMPASS VIEW (360° Sky from Above)
-       ========================================================================= */
-    function initAzimuthViewD3() {
-      const container = d3.select("#containerAzimuth");
-      container.selectAll("*").remove();
-
-      const width = container.node().getBoundingClientRect().width || window.innerWidth;
-      const height = container.node().getBoundingClientRect().height || window.innerHeight;
-      const cx = width / 2;
-      const cy = height / 2;
-      const radius = Math.min(width, height) * 0.37;
-
-      const svg = container.append("svg").attr("width", width).attr("height", height);
-
-      // ראש חץ לכיוון ירושלים
-      const defs = svg.append("defs");
-      defs.append("marker")
-        .attr("id", "jerusalem-arrow")
-        .attr("viewBox", "0 0 10 10")
-        .attr("refX", 8)
-        .attr("refY", 5)
-        .attr("markerWidth", 7)
-        .attr("markerHeight", 7)
-        .attr("orient", "auto-start-reverse")
-        .append("path")
-        .attr("d", "M 0 1 L 10 5 L 0 9 z")
-        .attr("fill", "#10b981");
-
-      const loc = LOCATIONS[activeLocationKey];
-      const zmanim = getHalachicTimes();
-      const coord = calculateAltitudeAndAzimuth(loc.lat, loc.lon, zmanim.dec, zmanim.eot, activeMinuteOfDay, zmanim.effectiveTz);
-      const moonCoord = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, activeDate, activeMinuteOfDay, zmanim.effectiveTz);
-      const jerusalemDir = calculateJerusalemDirection(loc.lat, loc.lon);
-
-      const g = svg.append("g").attr("transform", `translate(${cx}, ${cy})`);
-
-      // מעגל האופק החיצוני (0°)
-      g.append("circle")
-        .attr("r", radius)
-        .attr("fill", "#050b16")
-        .attr("stroke", "#38bdf8")
-        .attr("stroke-width", 2);
-
-      // מעגלי גובה (30°, 60°)
-      [30, 60].forEach(alt => {
-        const r = radius * (1 - alt / 90);
-        g.append("circle")
-          .attr("r", r)
-          .attr("fill", "none")
-          .attr("stroke", "rgba(56, 189, 248, 0.2)")
-          .attr("stroke-dasharray", "3,3");
-        g.append("text")
-          .attr("x", 4).attr("y", -r + 12)
-          .attr("fill", "#64748b")
-          .attr("font-size", "9px")
-          .text(`${alt}°`);
-      });
-
-      // רוחות השמיים
-      const directions = [
-        { label: "צפון (N)", angle: 0, yOffset: -radius - 10, align: "middle" },
-        { label: "מזרח (E)", angle: 90, xOffset: radius + 25, yOffset: 4, align: "start" },
-        { label: "דרום (S)", angle: 180, yOffset: radius + 20, align: "middle" },
-        { label: "מערב (W)", angle: 270, xOffset: -radius - 25, yOffset: 4, align: "end" }
-      ];
-
-      directions.forEach(d => {
-        g.append("text")
-          .attr("x", d.xOffset || 0)
-          .attr("y", d.yOffset || 0)
-          .attr("text-anchor", d.align)
-          .attr("fill", "#38bdf8")
-          .attr("font-size", "12px")
-          .attr("font-weight", "bold")
-          .text(d.label);
-
-        const rad = d.angle * DEG_TO_RAD;
-        g.append("line")
-          .attr("x1", 0).attr("y1", 0)
-          .attr("x2", radius * Math.sin(rad)).attr("y2", -radius * Math.cos(rad))
-          .attr("stroke", "rgba(56, 189, 248, 0.2)")
-          .attr("stroke-width", 1);
-      });
-
-      // 1. כיוון התפילה לירושלים (המעגל הגדול)
-      if (!jerusalemDir.isInJerusalem && jerusalemDir.bearing !== null) {
-        const jRad = jerusalemDir.bearing * DEG_TO_RAD;
-        const jx = radius * 0.94 * Math.sin(jRad);
-        const jy = -radius * 0.94 * Math.cos(jRad);
-
-        g.append("line")
-          .attr("x1", 0).attr("y1", 0)
-          .attr("x2", jx).attr("y2", jy)
-          .attr("stroke", "#10b981")
-          .attr("stroke-width", 2.4)
-          .attr("stroke-dasharray", "6,3")
-          .attr("marker-end", "url(#jerusalem-arrow)");
-
-        const lblX = (radius * 0.72) * Math.sin(jRad);
-        const lblY = -(radius * 0.72) * Math.cos(jRad);
-        g.append("text")
-          .attr("x", lblX)
-          .attr("y", lblY - 8)
-          .attr("text-anchor", "middle")
-          .attr("fill", "#34d399")
-          .attr("font-size", "11px")
-          .attr("font-weight", "bold")
-          .text(`🕍 ירושלים (${Math.round(jerusalemDir.bearing)}°)`);
-      }
-
-      // נקודת זניט במרכז
-      g.append("circle").attr("r", 3).attr("fill", "#94a3b8");
-      g.append("text").attr("y", 15).attr("text-anchor", "middle").attr("fill", "#94a3b8").attr("font-size", "9px").text("זניט");
-
-      // 2. מסלול השמש היומי
-      if (zmanim.sunrise !== null && zmanim.sunset !== null) {
-        const sunPathPoints = [];
-        for (let m = zmanim.sunrise; m <= zmanim.sunset; m += 15) {
-          const c = calculateAltitudeAndAzimuth(loc.lat, loc.lon, zmanim.dec, zmanim.eot, m, zmanim.effectiveTz);
-          const r = radius * (1 - Math.max(0, c.altitude) / 90);
-          const aRad = c.azimuth * DEG_TO_RAD;
-          sunPathPoints.push({ x: r * Math.sin(aRad), y: -r * Math.cos(aRad) });
-        }
-        g.append("path")
-          .datum(sunPathPoints)
-          .attr("d", d3.line().x(d => d.x).y(d => d.y).curve(d3.curveBasis))
-          .attr("fill", "none")
-          .attr("stroke", "rgba(251, 191, 36, 0.45)")
-          .attr("stroke-width", 2);
-      }
-
-      // 3. מסלול הירח היומי (מחולק למקטעים למקרה שהירח חוצה את חצות הלילה)
-      const moonSegments = [];
-      let currentSeg = [];
-      for (let m = 0; m <= 1440; m += 20) {
-        const mc = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, activeDate, m, zmanim.effectiveTz);
-        if (mc.altitude >= 0) {
-          const r = radius * (1 - mc.altitude / 90);
-          const aRad = mc.azimuth * DEG_TO_RAD;
-          currentSeg.push({ x: r * Math.sin(aRad), y: -r * Math.cos(aRad) });
-        } else if (currentSeg.length > 0) {
-          moonSegments.push(currentSeg);
-          currentSeg = [];
-        }
-      }
-      if (currentSeg.length > 0) moonSegments.push(currentSeg);
-
-      moonSegments.forEach(seg => {
-        if (seg.length < 2) return;
-        g.append("path")
-          .datum(seg)
-          .attr("d", d3.line().x(d => d.x).y(d => d.y).curve(d3.curveBasis))
-          .attr("fill", "none")
-          .attr("stroke", "rgba(199, 210, 254, 0.45)")
-          .attr("stroke-width", 1.8)
-          .attr("stroke-dasharray", "4,4");
-      });
-
-      // 4. השמש הנוכחית
-      if (coord.altitude >= 0) {
-        const sunR = radius * (1 - coord.altitude / 90);
-        const sunRad = coord.azimuth * DEG_TO_RAD;
-        const sunX = sunR * Math.sin(sunRad);
-        const sunY = -sunR * Math.cos(sunRad);
-
-        const sunG = g.append("g").attr("transform", `translate(${sunX}, ${sunY})`);
-        sunG.append("circle").attr("r", 12).attr("fill", "#f59e0b").attr("class", "sun-glow");
-        sunG.append("circle").attr("r", 7).attr("fill", "#fef08a");
-        sunG.append("text")
-          .attr("y", -15)
-          .attr("text-anchor", "middle")
-          .attr("fill", "#fef08a")
-          .attr("font-size", "10px")
-          .attr("font-weight", "bold")
-          .text(`☀️ שמש (${coord.azimuth.toFixed(0)}° | גובה ${coord.altitude.toFixed(0)}°)`);
-      }
-
-      // 5. הירח הנוכחי
-      if (moonCoord.altitude >= 0) {
-        const moonR = radius * (1 - moonCoord.altitude / 90);
-        const moonRad = moonCoord.azimuth * DEG_TO_RAD;
-        const moonX = moonR * Math.sin(moonRad);
-        const moonY = -moonR * Math.cos(moonRad);
-
-        const moonG = g.append("g").attr("transform", `translate(${moonX}, ${moonY})`);
-        moonG.append("circle").attr("r", 9).attr("fill", "#e2e8f0").attr("stroke", "#818cf8").attr("stroke-width", 1.8);
-        moonG.append("text")
-          .attr("y", -14)
-          .attr("text-anchor", "middle")
-          .attr("fill", "#e0e7ff")
-          .attr("font-size", "10px")
-          .attr("font-weight", "bold")
-          .text(`🌙 ירח (${moonCoord.azimuth.toFixed(0)}° | גובה ${moonCoord.altitude.toFixed(0)}°)`);
-      }
-
-      // 6. שורת סטטוס תחתונה (כיוון ירושלים + מצב שמש וירח)
-      const statusParts = [];
-      if (jerusalemDir.isInJerusalem) {
-        statusParts.push("🕍 נמצא בירושלים");
-      } else {
-        statusParts.push(`🕍 כיוון לירושלים: ${Math.round(jerusalemDir.bearing)}° (${Math.round(jerusalemDir.distanceKm).toLocaleString()} ק"מ)`);
-      }
-      if (coord.altitude < 0) statusParts.push("☀️ השמש מתחת לאופק");
-      if (moonCoord.altitude < 0) statusParts.push("🌙 הירח מתחת לאופק");
-
-      g.append("text")
-        .attr("y", radius + 42)
-        .attr("text-anchor", "middle")
-        .attr("fill", "#cbd5e1")
-        .attr("font-size", "11px")
-        .attr("font-weight", "bold")
-        .text(statusParts.join("  •  "));
-    }
-
-    /* =========================================================================
-       6. HALACHIC TABLE & DRAWER SYNC
-       ========================================================================= */
-    let lastZmanimTableKey = "";
-
-    function updateHalachicTable() {
-      const zmanim = getHalachicTimes();
-      const elevLabelEl = document.getElementById("labelElevationToggle");
-      if (elevLabelEl) elevLabelEl.textContent = `גובה (${zmanim.elevationMeters} מ')`;
-
-      const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${useElevationForSunriseSunset}_${zmanim.elevationMeters}`;
-
-      if (tableKey !== lastZmanimTableKey) {
-        lastZmanimTableKey = tableKey;
-        const tbody = document.getElementById("tableZmanimBody");
-        tbody.innerHTML = "";
-
-      const eT = zmanim.elevTimes;
-      const rows = [
-        { name: "עלות השחר (מעלות)", method: "16.1° מתחת לאופק (עיתים לבינה)", time: zmanim.alot16, hl: false },
-        { name: "עלות השחר (דקות)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: false },
-        { name: "זמן משיכיר", method: "11.5° (ציצית ותפילין בברכה)", time: zmanim.misheyakir11_5, hl: true },
-        { name: "הנץ החמה", method: (useElevationForSunriseSunset && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורי / גיאומטרי (0.833°-)", time: zmanim.displaySunrise, hl: true },
-        { name: "סוף זמן ק\"ש (מג\"א)", method: "3 שעות זמניות (מעלות השחר)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: false },
-        { name: "סוף זמן ק\"ש (גר\"א)", method: "3 שעות זמניות (מהנץ החמה)", time: zmanim.shemaGra, elevTime: eT?.shemaGra, hl: true },
-        { name: "סוף זמן תפילה (גר\"א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.tefillahGra, elevTime: eT?.tefillahGra, hl: false },
-        { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
-        { name: "מנחה גדולה", method: "חצי שעה זמנית אחר חצות", time: zmanim.minchaGedola, elevTime: eT?.minchaGedola, hl: false },
-        { name: "מנחה קטנה", method: "9.5 שעות זמניות מהנץ", time: zmanim.minchaKetana, elevTime: eT?.minchaKetana, hl: false },
-        { name: "פלג המנחה", method: "10.75 שעות זמניות מהנץ", time: zmanim.plagHaMincha, elevTime: eT?.plagHaMincha, hl: false },
-        { name: "שקיעת החמה", method: (useElevationForSunriseSunset && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורית / 0.833° מתחת לאופק", time: zmanim.displaySunset, hl: true },
-        { name: "בין השמשות", method: "משקיעה עד 8.5° מתחת לאופק", time: zmanim.sunset, isRange: true, end: zmanim.tzait8_5 },
-        { name: "צאת הכוכבים (גאונים)", method: "8.5° (עיתים לבינה / 3 כוכבים)", time: zmanim.tzait8_5, hl: true },
-        { name: "צאת הכוכבים (ר\"ת)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: false }
-      ];
-
-      rows.forEach(r => {
-        const targetMin = r.isRange
-          ? (r.time !== null && r.end !== null ? (r.time + r.end) / 2 : null)
-          : r.time;
-        const isClickable = targetMin !== null && !isNaN(targetMin);
-
-        const tr = document.createElement("tr");
-        const baseClass = r.hl
-          ? "bg-sky-950/30 hover:bg-sky-900/50 text-slate-100"
-          : "hover:bg-slate-800/70 text-slate-300";
-        tr.className = `${baseClass} ${isClickable ? "cursor-pointer transition" : ""}`;
-
-        if (isClickable) {
-          tr.title = "לחץ לקפיצה לשעה זו";
-          tr.addEventListener("click", () => {
-            const normalizedMin = ((targetMin % 1440) + 1440) % 1440;
-            activeMinuteOfDay = normalizedMin;
-            sliderTime.value = Math.floor(normalizedMin);
-            textClock.textContent = formatTime(normalizedMin, isRealTimeClock);
-
-            toggleDrawer(false);
-            refreshActiveView();
-            updateHalachicTable();
-          });
-        }
-
-        const tdName = document.createElement("td");
-        tdName.className = "p-2 font-semibold";
-        tdName.textContent = r.name;
-
-        const tdMethod = document.createElement("td");
-        tdMethod.className = "p-2 text-slate-400 text-[10px]";
-        tdMethod.textContent = r.method;
-
-        const tdTime = document.createElement("td");
-        tdTime.className = "p-2 text-left font-sci-fi font-bold text-amber-300";
-        if (r.isRange) {
-          tdTime.textContent = `${formatTime(r.time)} - ${formatTime(r.end)}`;
-        } else if (r.elevTime !== null && r.elevTime !== undefined) {
-          tdTime.innerHTML = `<span class="text-cyan-300 text-[10px] font-normal ml-1.5" title="חישוב אסטרונומי לפי גובה">(${formatTime(r.elevTime)})</span><span>${formatTime(r.time)}</span>`;
-        } else {
-          tdTime.textContent = formatTime(r.time);
-        }
-
-        tr.appendChild(tdName);
-        tr.appendChild(tdMethod);
-        tr.appendChild(tdTime);
-        tbody.appendChild(tr);
-      });
-      }
-
-      d3.select("#statDeclination").text(`${zmanim.dec >= 0 ? '+' : ''}${zmanim.dec.toFixed(1)}°`);
-      d3.select("#statEoT").text(`${zmanim.eot >= 0 ? '+' : ''}${zmanim.eot.toFixed(1)} דק'`);
-      const dH = Math.floor(zmanim.dayGra / 60);
-      const dM = Math.floor(zmanim.dayGra % 60);
-      d3.select("#statDayLength").text(`${dH}:${String(dM).padStart(2, '0')} ש'`);
-      d3.select("#statMaxAlt").text(`${zmanim.maxAlt.toFixed(1)}°`);
-      d3.select("#statShaaGra").text(`${zmanim.shaaGra.toFixed(1)} דק'`);
-      d3.select("#statShaaMga").text(`${zmanim.shaaMga.toFixed(1)} דק'`);
-      d3.select("#statMoonPhase").text(`${Math.round(zmanim.moonFraction * 100)}% (${zmanim.moonPhaseLabel})`);
-      d3.select("#statMoonAge").text(`${zmanim.moonAge.toFixed(1)} ימים`);
-
-      const locName = LOCATIONS[activeLocationKey].name;
-      d3.select("#headerCityName").text(locName);
-      d3.select("#badgeCurrentCityTable").text(locName);
-
-      let badgeLabel = "לילה";
-      let badgeClass = "bg-indigo-950 text-indigo-300 border-indigo-700";
-      if (activeMinuteOfDay >= zmanim.alot16 && activeMinuteOfDay < zmanim.misheyakir11_5) {
-        badgeLabel = "עלות השחר (16.1°-)";
-        badgeClass = "bg-amber-950 text-amber-300 border-amber-600";
-      } else if (activeMinuteOfDay >= zmanim.misheyakir11_5 && activeMinuteOfDay < zmanim.sunrise) {
-        badgeLabel = "משיכיר (ציצית ותפילין)";
-        badgeClass = "bg-cyan-950 text-cyan-300 border-cyan-600";
-      } else if (activeMinuteOfDay >= zmanim.sunrise && activeMinuteOfDay < zmanim.sunset) {
-        badgeLabel = "יום (מעל האופק)";
-        badgeClass = "bg-emerald-950 text-emerald-300 border-emerald-600";
-      } else if (activeMinuteOfDay >= zmanim.sunset && activeMinuteOfDay < zmanim.tzait8_5) {
-        badgeLabel = "בין השמשות";
-        badgeClass = "bg-rose-950 text-rose-300 border-rose-600";
-      }
-
-      const badge = document.getElementById("badgeCurrentState");
-      badge.textContent = badgeLabel;
-      badge.className = `inline-block min-w-[165px] text-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold border whitespace-nowrap ${badgeClass}`;
-
-      const isAfterSunset = Boolean(zmanim.sunset !== null && activeMinuteOfDay >= zmanim.sunset);
-      if (typeof updateHebrewDateUI === "function") updateHebrewDateUI(isAfterSunset);
-    }
-
-    /* =========================================================================
-       7. VIEW NAVIGATION & EVENT LISTENERS
-       ========================================================================= */
-    function switchView(viewName) {
-      activeView = viewName;
-
-      const views = {
-        solar: document.getElementById("containerSolar"),
-        globe: document.getElementById("containerGlobe"),
-        horizon: document.getElementById("containerHorizon"),
-        azimuth: document.getElementById("containerAzimuth")
-      };
-
-      const buttons = {
-        solar: document.getElementById("btnViewSolar"),
-        globe: document.getElementById("btnViewGlobe"),
-        horizon: document.getElementById("btnViewHorizon"),
-        azimuth: document.getElementById("btnViewAzimuth")
-      };
-
-      const solarControls = document.getElementById("solarOverlayControls");
-      const horizonControls = document.getElementById("horizonOverlayControls");
-
-      Object.keys(views).forEach(k => {
-        buttons[k].classList.toggle("active-nav-btn", k === viewName);
-        // גם 'solar' וגם 'horizon' מציגים את הקנבס התלת-ממדי של containerSolar
-        if (k === "solar") {
-          views[k].classList.toggle("hidden", viewName !== "solar" && viewName !== "horizon");
-        } else if (k === "horizon") {
-          views[k].classList.add("hidden");
-        } else {
-          views[k].classList.toggle("hidden", k !== viewName);
-        }
-      });
-
-      if (viewName === "solar") {
-        exitGroundHorizonMode();
-        solarControls.classList.remove("hidden");
-        if (horizonControls) horizonControls.classList.add("hidden");
-        initSolarSystem3D();
-      } else if (viewName === "horizon") {
-        solarControls.classList.add("hidden");
-        if (horizonControls) horizonControls.classList.remove("hidden");
-        enterGroundHorizonMode();
-      } else {
-        exitGroundHorizonMode();
-        solarControls.classList.add("hidden");
-        if (horizonControls) horizonControls.classList.add("hidden");
-      }
-
-      if (viewName === "azimuth") initAzimuthViewD3();
-    }
-
-    document.getElementById("btnViewSolar").addEventListener("click", () => {
-      switchView("solar");
-      resetCameraToOverview();
-    });
-    document.getElementById("btnViewGlobe").addEventListener("click", () => {
-      switchView("solar");
-      if (threeEarthMesh) {
-        focusOnObject(threeEarthMesh);
-      }
-      document.getElementById("btnViewSolar").classList.remove("active-nav-btn");
-      document.getElementById("btnViewGlobe").classList.add("active-nav-btn");
-    });
-    document.getElementById("btnViewHorizon").addEventListener("click", () => switchView("horizon"));
-    document.getElementById("btnViewAzimuth").addEventListener("click", () => switchView("azimuth"));
-
-    const btnToggleDrawer = document.getElementById("btnToggleDrawer");
-    const btnCloseDrawer = document.getElementById("btnCloseDrawer");
-    const infoDrawer = document.getElementById("infoDrawer");
-    const btnDrawerLabel = document.getElementById("btnDrawerLabel");
-    let isDrawerOpen = false;
-
-    function toggleDrawer(force) {
-      isDrawerOpen = typeof force === "boolean" ? force : !isDrawerOpen;
-      if (isDrawerOpen) {
-        infoDrawer.classList.remove("drawer-hidden");
-        const scrollArea = infoDrawer.querySelector(".overflow-y-auto");
-        if (scrollArea) scrollArea.scrollTop = 0;
-        btnDrawerLabel.textContent = "סגור לוח";
-      } else {
-        infoDrawer.classList.add("drawer-hidden");
-        btnDrawerLabel.textContent = "לוחות בקרה, זמנים והלכה";
-      }
-    }
-
-    btnToggleDrawer.addEventListener("click", () => toggleDrawer());
-    btnCloseDrawer.addEventListener("click", () => toggleDrawer(false));
-
-    const sliderTime = document.getElementById("sliderTime");
-    const timeRulerTicks = document.getElementById("timeRulerTicks");
-    if (timeRulerTicks) {
-      for (let h = 0; h <= 24; h++) {
-        const isMajor = h % 3 === 0;
-        const tick = document.createElement("div");
-        tick.className = "flex flex-col items-center w-0";
-        tick.innerHTML = `
-          <span class="${isMajor ? "h-2 w-px bg-slate-400" : "h-1 w-px bg-slate-600"}"></span>
-          ${isMajor ? `<span class="text-[9px] text-slate-400 font-sci-fi leading-none mt-0.5">${String(h).padStart(2, "0")}</span>` : ""}
-        `;
-        timeRulerTicks.appendChild(tick);
-      }
-    }
-    const textClock = document.getElementById("textClock");
-    const textDateDisplay = document.getElementById("textDateDisplay");
-    const chkAutoDayProgression = document.getElementById("chkAutoDayProgression");
-    const selectSimSpeed = document.getElementById("selectSimSpeed");
-
-    chkAutoDayProgression.addEventListener("change", (e) => {
-      autoDayProgression = e.target.checked;
-    });
-
-    selectSimSpeed.addEventListener("change", (e) => {
-      if (e.target.value === "realtime") {
-        isRealTimeClock = true;
-        simSpeedMultiplier = 1;
-      } else if (e.target.value === "slow_minutes") {
-        isRealTimeClock = false;
-        simSpeedMultiplier = 0.5;
-      } else {
-        isRealTimeClock = false;
-        simSpeedMultiplier = parseInt(e.target.value);
-      }
-      if (isPlaying) {
-        clearInterval(playTimer);
-        startPlayTimer();
-      }
-    });
-
-    function updateDateDisplay() {
-      const y = activeDate.getFullYear();
-      const m = String(activeDate.getMonth() + 1).padStart(2, '0');
-      const d = String(activeDate.getDate()).padStart(2, '0');
-      textDateDisplay.textContent = `${d}/${m}/${y}`;
-      if (inputDate && y >= 1 && y <= 9999) {
-        inputDate.value = `${String(y).padStart(4, '0')}-${m}-${d}`;
-      }
-      const dayEl = document.getElementById("textDayOfWeek");
-      if (dayEl) {
-        const dowNames = ["יום ראשון", "יום שני", "יום שלישי", "יום רביעי", "יום חמישי", "יום שישי", "שבת"];
-        dayEl.textContent = dowNames[activeDate.getDay()];
-      }
-    }
-
-    sliderTime.addEventListener("input", (e) => {
-      activeMinuteOfDay = parseFloat(e.target.value);
-      textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-      refreshActiveView();
-      updateHalachicTable();
-    });
-
-    const btnPlayTime = document.getElementById("btnPlayTime");
-
-    function startPlayTimer() {
-      const intervalMs = isRealTimeClock ? 1000 : 50;
-      playTimer = setInterval(() => {
-        let step;
-        if (isRealTimeClock) {
-          step = (1 / 60);
-        } else if (simSpeedMultiplier === 0.5) {
-          step = 1.0 / 20;
-        } else {
-          step = simSpeedMultiplier * 2;
-        }
-        const nextMinute = activeMinuteOfDay + step;
-
-        if (nextMinute >= 1440) {
-          if (autoDayProgression) {
-            const daysToAdd = Math.floor(nextMinute / 1440);
-            activeDate.setDate(activeDate.getDate() + daysToAdd);
-            updateDateDisplay();
-          }
-          activeMinuteOfDay = nextMinute % 1440;
-        } else {
-          activeMinuteOfDay = nextMinute;
-        }
-
-        sliderTime.value = Math.floor(activeMinuteOfDay);
-        textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-        refreshActiveView();
-        updateHalachicTable();
-      }, intervalMs);
-    }
-
-    btnPlayTime.addEventListener("click", () => {
-      isPlaying = !isPlaying;
-      if (isPlaying) {
-        btnPlayTime.innerHTML = "<span>⏸</span><span>השהה</span>";
-        btnPlayTime.classList.replace("bg-sky-600", "bg-rose-600");
-        startPlayTimer();
-      } else {
-        btnPlayTime.innerHTML = "<span>▶</span><span>הפעל זמן</span>";
-        btnPlayTime.classList.replace("bg-rose-600", "bg-sky-600");
-        clearInterval(playTimer);
-      }
-    });
-
-    const inputDate = document.getElementById("inputDate");
-    const today = new Date();
-    inputDate.value = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
-    updateDateDisplay();
-
-    inputDate.addEventListener("change", (e) => {
-      const parts = e.target.value.split("-");
-      if (parts.length === 3) {
-        activeDate = new Date(parseInt(parts[0]), parseInt(parts[1]) - 1, parseInt(parts[2]));
-        updateDateDisplay();
-        refreshActiveView();
-        updateHalachicTable();
-      }
-    });
-
-    document.getElementById("selectLocation").addEventListener("change", (e) => {
-      if (typeof changeActiveLocation === "function") {
-        changeActiveLocation(e.target.value);
-      } else {
-        activeLocationKey = e.target.value;
-      }
-
-      sliderTime.value = Math.floor(activeMinuteOfDay);
-      textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-      updateDateDisplay();
-
-      if (typeof refreshSelectedCityVisuals === "function") {
-        refreshSelectedCityVisuals();
-      }
-      const loc = LOCATIONS[activeLocationKey];
-      const statusEl = document.getElementById("earthZoomStatus");
-      if (statusEl && loc) {
-        statusEl.textContent = `📍 נבחר: ${loc.name} (${loc.lat.toFixed(2)}°, ${loc.lon.toFixed(2)}°)`;
-      }
-      refreshActiveView();
-      updateHalachicTable();
-    });
-
-    document.querySelectorAll(".season-pill").forEach(pill => {
-      pill.addEventListener("click", () => {
-        const m = parseInt(pill.dataset.m) - 1;
-        const d = parseInt(pill.dataset.d);
-
-        let targetYear = activeDate.getFullYear();
-        if (window.hebcal && window.hebcal.HDate) {
-          const hYear = new window.hebcal.HDate(activeDate).getFullYear();
-          // תקופות תשרי (9) וטבת (12) שייכות לתחילת השנה העברית, וניסן (3) ותמוז (6) לשנה הלועזית שאחריה
-          targetYear = (m >= 8) ? (hYear - 3761) : (hYear - 3760);
-        }
-
-        activeDate = new Date(targetYear, m, d);
-        updateDateDisplay();
-        toggleDrawer(false);
-        refreshActiveView();
-        updateHalachicTable();
-      });
-    });
-
-    document.querySelectorAll(".eclipse-btn").forEach(btn => {
-      btn.addEventListener("click", () => {
-        const y = parseInt(btn.dataset.y);
-        const m = parseInt(btn.dataset.m) - 1;
-        const d = parseInt(btn.dataset.d);
-        const utcMin = parseInt(btn.dataset.utc);
-        const cityId = btn.dataset.city;
-
-        // 1. מעבר אוטומטי לעיר הצפייה של הליקוי
-        if (cityId && typeof selectCityAndDive === "function") {
-          selectCityAndDive(cityId, false);
-        }
-
-        // 2. המרת שעת השיא מ-UTC לשעה המקומית של העיר שנבחרה
-        activeDate = new Date(y, m, d);
-        const tz = getLocationTimezone(activeLocationKey, activeDate);
-        let localMin = utcMin + (tz * 60);
-
-        while (localMin < 0) {
-          localMin += 1440;
-          activeDate.setDate(activeDate.getDate() - 1);
-        }
-        while (localMin >= 1440) {
-          localMin -= 1440;
-          activeDate.setDate(activeDate.getDate() + 1);
-        }
-
-        activeMinuteOfDay = localMin;
-        sliderTime.value = Math.floor(localMin);
-        textClock.textContent = formatTime(localMin, isRealTimeClock);
-        updateDateDisplay();
-
-        if (threeEarthMesh) {
-          focusOnObject(threeEarthMesh);
-        }
-
-        toggleDrawer(false);
-        refreshActiveView();
-        updateHalachicTable();
-      });
-    });
-
-    function adjustActiveDate(deltaDays, deltaMonths = 0, deltaYears = 0) {
-      if (deltaYears !== 0) activeDate.setFullYear(activeDate.getFullYear() + deltaYears);
-      if (deltaMonths !== 0) activeDate.setMonth(activeDate.getMonth() + deltaMonths);
-      if (deltaDays !== 0) activeDate.setDate(activeDate.getDate() + deltaDays);
-      updateDateDisplay();
-      refreshActiveView();
-      updateHalachicTable();
-    }
-
-    document.getElementById("btnStepPrevDay")?.addEventListener("click", () => adjustActiveDate(-1));
-    document.getElementById("btnStepNextDay")?.addEventListener("click", () => adjustActiveDate(1));
-    document.getElementById("btnStepPrevMonth")?.addEventListener("click", () => adjustActiveDate(0, -1));
-    document.getElementById("btnStepNextMonth")?.addEventListener("click", () => adjustActiveDate(0, 1));
-    document.getElementById("btnStepPrevYear")?.addEventListener("click", () => adjustActiveDate(0, 0, -1));
-    document.getElementById("btnStepNextYear")?.addEventListener("click", () => adjustActiveDate(0, 0, 1));
-    document.getElementById("btnStepToday")?.addEventListener("click", () => {
-      activeDate = new Date();
-      activeMinuteOfDay = (activeDate.getHours() * 60) + activeDate.getMinutes() + (activeDate.getSeconds() / 60);
-      sliderTime.value = Math.floor(activeMinuteOfDay);
-
-      isRealTimeClock = true;
-      simSpeedMultiplier = 1;
-      if (selectSimSpeed) {
-        selectSimSpeed.value = "realtime";
-      }
-
-      textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-
-      if (isPlaying) {
-        clearInterval(playTimer);
-      }
-      isPlaying = true;
-      btnPlayTime.innerHTML = "<span>⏸</span><span>השהה</span>";
-      btnPlayTime.classList.replace("bg-sky-600", "bg-rose-600");
-      startPlayTimer();
-
-      updateDateDisplay();
-      refreshActiveView();
-      updateHalachicTable();
-    });
-
-    const btnResetCam = document.getElementById("btnResetCamera");
-    if (btnResetCam) {
-      btnResetCam.addEventListener("click", () => {
-        resetCameraToOverview();
-      });
-    }
-
-    function refreshActiveView() {
-      if (activeView === "solar" || activeView === "horizon") updatePlanetaryPositions3D();
-      if (activeView === "azimuth") initAzimuthViewD3();
-    }
-
-    window.addEventListener("resize", () => {
-      initStars();
-      onWindowResize3D();
-      refreshActiveView();
-    });
-
-    window.onload = () => {
-      initStars();
-      drawStars();
-      initSolarSystem3D();
-
-      const loadedFromShare = applySharedUrlState();
-      updateHalachicTable();
-
-      sliderTime.value = Math.floor(activeMinuteOfDay);
-      textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-
-      if (loadedFromShare) {
-        isPlaying = false;
-        btnPlayTime.innerHTML = "<span>▶</span><span>הפעל זמן</span>";
-        btnPlayTime.classList.replace("bg-rose-600", "bg-sky-600");
-      } else {
-        btnPlayTime.innerHTML = "<span>⏸</span><span>השהה</span>";
-        btnPlayTime.classList.replace("bg-sky-600", "bg-rose-600");
-        startPlayTimer();
-      }
-    };
-
-    // ================= לוח עברי, חגים ומולד =================
-    const HEB_MONTHS_REGULAR = [
-      { id: 7, name: "תשרי" }, { id: 8, name: "חשוון" }, { id: 9, name: "כסלו" },
-      { id: 10, name: "טבת" }, { id: 11, name: "שבט" }, { id: 12, name: "אדר" },
-      { id: 1, name: "ניסן" }, { id: 2, name: "אייר" }, { id: 3, name: "סיוון" },
-      { id: 4, name: "תמוז" }, { id: 5, name: "אב" }, { id: 6, name: "אלול" }
-    ];
-    const HEB_MONTHS_LEAP = [
-      { id: 7, name: "תשרי" }, { id: 8, name: "חשוון" }, { id: 9, name: "כסלו" },
-      { id: 10, name: "טבת" }, { id: 11, name: "שבט" }, { id: 12, name: "אדר א׳" },
-      { id: 13, name: "אדר ב׳" }, { id: 1, name: "ניסן" }, { id: 2, name: "אייר" },
-      { id: 3, name: "סיוון" }, { id: 4, name: "תמוז" }, { id: 5, name: "אב" },
-      { id: 6, name: "אלול" }
-    ];
-
-    let lastMoladTarget = null;
-    let lastAstroMoladTarget = null;
-    let lastCandleLightingTarget = null;
-    let lastCrescentTarget = null;
-    let hebUiInitialized = false;
-
-    function populateHebDropdowns(hYear, hMonth, hDay) {
-      if (!window.hebcal) return;
-      const { HDate, gematriya } = window.hebcal;
-      const selDay = document.getElementById("selectHebDay");
-      const selMonth = document.getElementById("selectHebMonth");
-      const selYear = document.getElementById("selectHebYear");
-      if (!selDay || !selMonth || !selYear) return;
-
-      // שנים (טווח של ±150 שנה סביב השנה הנוכחית)
-      const minY = Math.min(5500, hYear - 50);
-      const maxY = Math.max(6000, hYear + 50);
-      if (selYear.options.length === 0 || hYear < parseInt(selYear.options[0].value) || hYear > parseInt(selYear.options[selYear.options.length - 1].value)) {
-        selYear.innerHTML = "";
-        for (let y = minY; y <= maxY; y++) {
-          const opt = document.createElement("option");
-          opt.value = y;
-          opt.textContent = `${gematriya(y)} (${y})`;
-          selYear.appendChild(opt);
-        }
-      }
-      selYear.value = String(hYear);
-
-      // חודשים (רגילה או מעוברת)
-      const list = HDate.isLeapYear(hYear) ? HEB_MONTHS_LEAP : HEB_MONTHS_REGULAR;
-      selMonth.innerHTML = "";
-      list.forEach(m => {
-        const opt = document.createElement("option");
-        opt.value = m.id;
-        opt.textContent = m.name;
-        selMonth.appendChild(opt);
-      });
-      selMonth.value = String(hMonth);
-
-      // ימים בחודש (29 או 30)
-      const daysCount = HDate.daysInMonth(hMonth, hYear);
-      selDay.innerHTML = "";
-      for (let d = 1; d <= daysCount; d++) {
-        const opt = document.createElement("option");
-        opt.value = d;
-        opt.textContent = gematriya(d);
-        selDay.appendChild(opt);
-      }
-      selDay.value = String(Math.min(hDay, daysCount));
-    }
-
-    function updateHebrewDateUI(isAfterSunset = false) {
-      if (!window.hebcal || !activeDate) return;
-      const { HDate, HebrewCalendar, Molad } = window.hebcal;
-
-      let hd = new HDate(activeDate);
-      if (isAfterSunset) hd = hd.next();
-
-      const hDay = hd.getDate();
-      const hMonth = hd.getMonth();
-      const hYear = hd.getFullYear();
-
-      // 1. עדכון תגית התאריך העברי בסרגל העליון
-      const hebEl = document.getElementById("textHebrewDate");
-      const israelKeys = ["jerusalem", "bneibrak", "modiinilit", "haifa", "beersheba", "safed", "beitar", "tel_aviv", "eilat"];
-      const isIsrael = israelKeys.includes(activeLocationKey);
-      const events = HebrewCalendar.getHolidaysOnDate(hd, isIsrael) || [];
-      const holidayNames = events.map(ev => ev.render("he-x-NoNikud"));
-
-      if (hebEl) {
-        const dateStr = hd.renderGematriya(true);
-        hebEl.textContent = isAfterSunset ? `אור ל${dateStr}` : dateStr;
-        if (holidayNames.length > 0) {
-          hebEl.classList.remove("text-emerald-300", "border-slate-800");
-          hebEl.classList.add("text-amber-300", "border-amber-500/50");
-          hebEl.title = holidayNames.join(" | ");
-        } else {
-          hebEl.classList.remove("text-amber-300", "border-amber-500/50");
-          hebEl.classList.add("text-emerald-300", "border-slate-800");
-          hebEl.title = "";
-        }
-      }
-
-      // 2. עדכון בוחר התאריך העברי בלוח הבקרה
-      populateHebDropdowns(hYear, hMonth, hDay);
-
-      // 3. עדכון תיבת חגים וראש חודש בלוח הבקרה
-      const holidayBox = document.getElementById("hebrewHolidayBox");
-      if (holidayBox) {
-        if (holidayNames.length > 0) {
-          holidayBox.textContent = `✨ ${holidayNames.join(" • ")}`;
-          holidayBox.classList.remove("hidden");
-        } else {
-          holidayBox.classList.add("hidden");
-        }
-      }
-
-      // 3.5. פרשת השבוע הקרובה וזמני כניסת/צאת שבת
-      const parashaEl = document.getElementById("textShabbatParasha");
-      const shabbatTimesEl = document.getElementById("shabbatTimesText");
-      if (parashaEl && shabbatTimesEl && typeof getUpcomingShabbatTimes === "function") {
-        const shabInfo = getUpcomingShabbatTimes(activeDate);
-        if (shabInfo) {
-          const shabHd = new HDate(shabInfo.shabbatDate);
-          const sedraEvents = HebrewCalendar.calendar({
-            start: shabInfo.shabbatDate,
-            end: shabInfo.shabbatDate,
-            sedrot: true,
-            il: isIsrael,
-            noHolidays: true
-          }) || [];
-
-          let parashaTitle = "";
-          if (sedraEvents.length > 0) {
-            parashaTitle = sedraEvents[0].render("he-x-NoNikud");
-          } else {
-            const shabHolidays = HebrewCalendar.getHolidaysOnDate(shabHd, isIsrael) || [];
-            parashaTitle = shabHolidays.length > 0 ? `שבת ${shabHolidays[0].render("he-x-NoNikud")}` : "שבת";
-          }
-
-          parashaEl.textContent = `${parashaTitle} (${shabHd.renderGematriya(true)})`;
-
-          const friStr = `${String(shabInfo.fridayDate.getDate()).padStart(2, "0")}/${String(shabInfo.fridayDate.getMonth() + 1).padStart(2, "0")}`;
-          const shabStr = `${String(shabInfo.shabbatDate.getDate()).padStart(2, "0")}/${String(shabInfo.shabbatDate.getMonth() + 1).padStart(2, "0")}`;
-
-          shabbatTimesEl.innerHTML =
-            `הדלקת נרות (${friStr}, ${shabInfo.candleOffset} דק׳): <span class="font-sci-fi text-amber-300 font-bold">${formatTime(shabInfo.candleLighting)}</span><br>` +
-            `צאת שבת (${shabStr}, 8.5°): <span class="font-sci-fi text-purple-300 font-bold">${formatTime(shabInfo.shabTzait8_5)}</span> &nbsp;|&nbsp; ר״ת: <span class="font-sci-fi text-indigo-300 font-bold">${formatTime(shabInfo.shabTzaitRT)}</span>`;
-
-          if (shabInfo.candleLighting !== null) {
-            lastCandleLightingTarget = { date: shabInfo.fridayDate, minutes: shabInfo.candleLighting };
-          }
-        }
-      }
-
-      // 4. חישוב והצגת המולד הקרב (הלכתי + אסטרונומי בפורמט אחיד)
-      const moladTextEl = document.getElementById("textHebrewMolad");
-      if (moladTextEl) {
-        const dowNames = ["ראשון", "שני", "שלישי", "רביעי", "חמישי", "שישי", "שבת"];
-        const currentTz = typeof getLocationTimezone === "function" ? getLocationTimezone(activeLocationKey, activeDate) : 2;
-        const currentUtcMs = Date.UTC(activeDate.getFullYear(), activeDate.getMonth(), activeDate.getDate(), 0, 0, 0) + (activeMinuteOfDay - currentTz * 60) * 60000;
-
-        // פונקציית עזר לחישוב נתוני מולד עבור חודש ושנה עבריים
-        const computeMoladInfo = (y, m) => {
-          const molad = new Molad(y, m);
-          const dow = molad.getDow();
-          const mHour = molad.getHour();
-          const mMin = molad.getMinutes();
-          const mChalakim = molad.getChalakim();
-
-          const rcDate = new HDate(1, m, y).greg();
-          let bestDelta = 0;
-          for (const d of [0, -1, 1, -2, 2, -3, 3]) {
-            if (((rcDate.getDay() + d) % 7 + 7) % 7 === dow) {
-              bestDelta = d;
-              break;
-            }
-          }
-          const moladJmtDate = new Date(rcDate.getFullYear(), rcDate.getMonth(), rcDate.getDate() + bestDelta);
-          const jmtMinutes = mHour * 60 + mMin + (mChalakim / 18);
-          const moladUtcMs = Date.UTC(moladJmtDate.getFullYear(), moladJmtDate.getMonth(), moladJmtDate.getDate(), 0, 0, 0) + (jmtMinutes - 141) * 60000;
-          return { y, m, dow, mHour, mMin, mChalakim, moladJmtDate, moladUtcMs };
-        };
-
-        // בחירת המולד הקרב: אם מולד החודש הנוכחי כבר עבר — עוברים לחודש הבא
-        let targetInfo = computeMoladInfo(hYear, hMonth);
-        if (targetInfo.moladUtcMs < currentUtcMs) {
-          const nextMonthHd = new HDate(HDate.daysInMonth(hMonth, hYear), hMonth, hYear).next();
-          targetInfo = computeMoladInfo(nextMonthHd.getFullYear(), nextMonthHd.getMonth());
-        }
-
-        const list = HDate.isLeapYear(targetInfo.y) ? HEB_MONTHS_LEAP : HEB_MONTHS_REGULAR;
-        const mObj = list.find(m => m.id === targetInfo.m);
-        const monthName = mObj ? mObj.name : "";
-
-        // א. מולד הלכתי (המרה לשעון מקומי לקפיצה + תצוגה אחידה)
-        const mTz = typeof getLocationTimezone === "function" ? getLocationTimezone(activeLocationKey, new Date(targetInfo.moladUtcMs)) : 2;
-        const mLocal = new Date(targetInfo.moladUtcMs + mTz * 3600000);
-        const mDateObj = new Date(mLocal.getUTCFullYear(), mLocal.getUTCMonth(), mLocal.getUTCDate());
-        const mLocalMin = mLocal.getUTCHours() * 60 + mLocal.getUTCMinutes() + mLocal.getUTCSeconds() / 60;
-        lastMoladTarget = { date: mDateObj, minutes: mLocalMin };
-
-        const mHebStr = new HDate(targetInfo.moladJmtDate).renderGematriya(true);
-        const mGregStr = `${String(targetInfo.moladJmtDate.getDate()).padStart(2, "0")}/${String(targetInfo.moladJmtDate.getMonth() + 1).padStart(2, "0")}`;
-        const mLocalTimeStr = `${String(mLocal.getUTCHours()).padStart(2, "0")}:${String(mLocal.getUTCMinutes()).padStart(2, "0")}`;
-        moladTextEl.textContent = `🌙 מולד ${monthName}: יום ${dowNames[targetInfo.dow]}, ${mHebStr} (${mGregStr}), ${String(targetInfo.mHour).padStart(2, "0")}:${String(targetInfo.mMin).padStart(2, "0")} ו-${targetInfo.mChalakim} חלקים (מקומי: ${mLocalTimeStr})`;
-
-        // ב. מולד אסטרונומי אמיתי (לאותו חודש קרב, בפורמט אחיד)
-        const astroMoladEl = document.getElementById("textAstroMolad");
-        if (astroMoladEl && typeof findAstronomicalNewMoon === "function") {
-          const exactUtcMs = findAstronomicalNewMoon(targetInfo.moladUtcMs);
-          const astroTz = typeof getLocationTimezone === "function" ? getLocationTimezone(activeLocationKey, new Date(exactUtcMs)) : 2;
-          const astroLocal = new Date(exactUtcMs + astroTz * 3600000);
-
-          const astroDateObj = new Date(astroLocal.getUTCFullYear(), astroLocal.getUTCMonth(), astroLocal.getUTCDate());
-          const astroMin = astroLocal.getUTCHours() * 60 + astroLocal.getUTCMinutes() + astroLocal.getUTCSeconds() / 60;
-          lastAstroMoladTarget = { date: astroDateObj, minutes: astroMin };
-
-          const aHebStr = new HDate(astroDateObj).renderGematriya(true);
-          const aGregStr = `${String(astroLocal.getUTCDate()).padStart(2, "0")}/${String(astroLocal.getUTCMonth() + 1).padStart(2, "0")}`;
-          const tStr = `${String(astroLocal.getUTCHours()).padStart(2, "0")}:${String(astroLocal.getUTCMinutes()).padStart(2, "0")}`;
-          astroMoladEl.textContent = `🌑 מולד אסטרונומי (${monthName}): יום ${dowNames[astroDateObj.getDay()]}, ${aHebStr} (${aGregStr}), ${tStr}`;
-        }
-
-        // ג. חישוב חלון זמני קידוש לבנה (לפי המולד ההלכתי של החודש הנוכחי)
-        const klStatusEl = document.getElementById("klStatusBadge");
-        const klTimesEl = document.getElementById("klTimesText");
-        if (klStatusEl && klTimesEl) {
-          const curMonthMolad = computeMoladInfo(hYear, hMonth);
-          const mMs = curMonthMolad.moladUtcMs;
-          const start3Ms = mMs + 3 * 86400000;                                      // תחילה: 3 ימים (שו"ע / ספרדים)
-          const start7Ms = mMs + 7 * 86400000;                                      // תחילה: 7 ימים (רמ"א / אשכנזים)
-          const endMs = mMs + (14 * 86400000) + (18 * 3600000) + (22 * 60000);      // סוף זמן: 14 יום, 18 שעות ו-22 דקות
-
-          const fmtLocalKl = (utcMs) => {
-            const tz = typeof getLocationTimezone === "function" ? getLocationTimezone(activeLocationKey, new Date(utcMs)) : 2;
-            const d = new Date(utcMs + tz * 3600000);
-            const localDateObj = new Date(d.getUTCFullYear(), d.getUTCMonth(), d.getUTCDate());
-            const dayIdx = localDateObj.getDay();
-            const dayLabel = dayIdx === 6 ? "שבת" : `יום ${dowNames[dayIdx]}`;
-            const hebStr = new HDate(localDateObj).renderGematriya(true);
-            const timeStr = `${String(d.getUTCHours()).padStart(2, "0")}:${String(d.getUTCMinutes()).padStart(2, "0")}`;
-            return `${dayLabel}, ${hebStr} (${timeStr})`;
-          };
-
-          if (currentUtcMs >= start7Ms && currentUtcMs <= endMs) {
-            klStatusEl.textContent = "בזמן (לכל הדעות)";
-            klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-emerald-950 text-emerald-300 border border-emerald-600/50";
-          } else if (currentUtcMs >= start3Ms && currentUtcMs < start7Ms) {
-            klStatusEl.textContent = "בזמן (למנהג 3 ימים)";
-            klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-amber-950 text-amber-300 border border-amber-600/50";
-          } else {
-            klStatusEl.textContent = "לא בזמן";
-            klStatusEl.className = "px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-400";
-          }
-
-          klTimesEl.innerHTML =
-            `תחילה (3 ימים): <span class="text-amber-300">${fmtLocalKl(start3Ms)}</span><br>` +
-            `תחילה (7 ימים): <span class="text-emerald-300">${fmtLocalKl(start7Ms)}</span><br>` +
-            `סוף זמן: <span class="text-rose-300">${fmtLocalKl(endMs)}</span>`;
-        }
-
-        // ד. סימולטור ראיית הלבנה החדשה (קידוש החודש) לפי המיקום הפעיל
-        const crBadgeEl = document.getElementById("crescentStatusBadge");
-        const crTextEl = document.getElementById("crescentDetailsText");
-        const crBtnLabelEl = document.getElementById("labelJumpCrescent");
-        if (crBadgeEl && crTextEl && typeof calculateCrescentVisibility === "function" && typeof findAstronomicalNewMoon === "function") {
-          const curMonthMolad = computeMoladInfo(hYear, hMonth);
-          const curMonthAstroMs = findAstronomicalNewMoon(curMonthMolad.moladUtcMs);
-          // אם אנחנו בתוך 48 שעות מהמולד האסטרונומי של החודש הנוכחי — נציג את הראייה של חודש זה; אחרת של החודש הקרב
-          const useCurrent = currentUtcMs <= curMonthAstroMs + 48 * 3600000;
-          const refAstroMs = useCurrent ? curMonthAstroMs : findAstronomicalNewMoon(targetInfo.moladUtcMs);
-
-          const evenings = calculateCrescentVisibility(refAstroMs);
-          if (evenings && evenings.length > 0) {
-            const firstEv = evenings[0];
-            const bestEv = evenings.find(e => e.status === "visible" || e.status === "marginal") || evenings[evenings.length - 1];
-
-            crBadgeEl.textContent = firstEv.statusLabel;
-            crBadgeEl.className = `px-1.5 py-0.5 rounded text-[10px] font-semibold ${firstEv.badgeClass}`;
-
-            const fmtEvening = (ev, title) => {
-              const dayIdx = ev.date.getDay();
-              const dayLabel = dayIdx === 6 ? "מוצ״ש" : `ערב ${dowNames[(dayIdx + 1) % 7]}`;
-              const hebAfterSunset = new HDate(ev.date).next().renderGematriya(true);
-              return `
-                <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/80">
-                  <div class="flex items-center justify-between gap-1 mb-1">
-                    <span class="font-bold text-slate-200">${title}: ${dayLabel}, אור ל${hebAfterSunset}</span>
-                    <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${ev.badgeClass}">${ev.statusLabel}</span>
-                  </div>
-                  <div class="text-[10px] text-slate-400">
-                    שקיעה: <span class="font-sci-fi text-amber-300">${formatTime(ev.sunsetMin)}</span> •
-                    גיל: <span class="font-sci-fi text-sky-300">${ev.ageHours.toFixed(1)} ש׳</span> •
-                    גובה: <span class="font-sci-fi text-indigo-300">${ev.moonAltAtSunset.toFixed(1)}°</span><br>
-                    מרחק מהשמש: <span class="font-sci-fi text-slate-200">${ev.arclDeg.toFixed(1)}°</span> •
-                    שהייה אחר השקיעה: <span class="font-sci-fi text-emerald-300">${Math.round(ev.lagMinutes)} דק׳</span>
-                  </div>
-                </div>`;
-            };
-
-            let html = fmtEvening(firstEv, "ערב ראשון");
-            if (firstEv.status !== "visible" && evenings[1]) {
-              html += fmtEvening(evenings[1], "ערב שני");
-            }
-            crTextEl.innerHTML = html;
-
-            const bestHeb = new HDate(bestEv.date).next().renderGematriya(true);
-            if (crBtnLabelEl) {
-              crBtnLabelEl.textContent = `🌅 צפה בסהר בשקיעה — אור ל${bestHeb} (מבט אופק 3D)`;
-            }
-            lastCrescentTarget = bestEv;
-          }
-        }
-      }
-    }
-
-    function applyHebrewSelection() {
-      if (!window.hebcal) return;
-      const { HDate } = window.hebcal;
-      const hYear = parseInt(document.getElementById("selectHebYear").value, 10);
-      let hMonth = parseInt(document.getElementById("selectHebMonth").value, 10);
-      if (!HDate.isLeapYear(hYear) && hMonth === 13) hMonth = 12;
-      const maxDay = HDate.daysInMonth(hMonth, hYear);
-      const hDay = Math.min(parseInt(document.getElementById("selectHebDay").value, 10), maxDay);
-
-      const gDate = new HDate(hDay, hMonth, hYear).greg();
-      activeDate = new Date(gDate.getFullYear(), gDate.getMonth(), gDate.getDate());
-      updateDateDisplay();
-      refreshActiveView();
-      updateHalachicTable();
-    }
-
-    window.initHebrewCalendarUI = function () {
-      if (hebUiInitialized) return;
-      hebUiInitialized = true;
-
-      ["selectHebDay", "selectHebMonth", "selectHebYear"].forEach(id => {
-        const el = document.getElementById(id);
-        if (el) el.addEventListener("change", applyHebrewSelection);
-      });
-
-      const btnMolad = document.getElementById("btnHebrewMolad");
-      if (btnMolad) {
-        btnMolad.addEventListener("click", () => {
-          if (!lastMoladTarget) return;
-          activeDate = new Date(lastMoladTarget.date.getTime());
-          activeMinuteOfDay = lastMoladTarget.minutes;
-          sliderTime.value = Math.floor(activeMinuteOfDay);
-          textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-          updateDateDisplay();
-          toggleDrawer(false);
-          refreshActiveView();
-          updateHalachicTable();
-        });
-      }
-
-      const btnCandle = document.getElementById("btnJumpCandleLighting");
-      if (btnCandle) {
-        btnCandle.addEventListener("click", () => {
-          if (!lastCandleLightingTarget) return;
-          activeDate = new Date(lastCandleLightingTarget.date.getTime());
-          activeMinuteOfDay = lastCandleLightingTarget.minutes;
-          sliderTime.value = Math.floor(activeMinuteOfDay);
-          textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-          updateDateDisplay();
-          toggleDrawer(false);
-          refreshActiveView();
-          updateHalachicTable();
-        });
-      }
-
-      const btnCrescent = document.getElementById("btnJumpCrescentView");
-      if (btnCrescent) {
-        btnCrescent.addEventListener("click", () => {
-          if (!lastCrescentTarget) return;
-          activeDate = new Date(lastCrescentTarget.date.getTime());
-          activeMinuteOfDay = lastCrescentTarget.viewMin;
-          sliderTime.value = Math.floor(activeMinuteOfDay);
-          textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-          updateDateDisplay();
-          toggleDrawer(false);
-          switchView("horizon");
-          if (typeof setGroundLookDirection === "function") {
-            setGroundLookDirection(lastCrescentTarget.moonViewAz, Math.max(6, lastCrescentTarget.moonViewAlt));
-          }
-          refreshActiveView();
-          updateHalachicTable();
-        });
-      }
-
-      const btnAstroMolad = document.getElementById("btnAstroMolad");
-      if (btnAstroMolad) {
-        btnAstroMolad.addEventListener("click", () => {
-          if (!lastAstroMoladTarget) return;
-          activeDate = new Date(lastAstroMoladTarget.date.getTime());
-          activeMinuteOfDay = lastAstroMoladTarget.minutes;
-          sliderTime.value = Math.floor(activeMinuteOfDay);
-          textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-          updateDateDisplay();
-          toggleDrawer(false);
-          refreshActiveView();
-          updateHalachicTable();
-        });
-      }
-
-      updateHalachicTable();
-    };
-
-    // --- חלון מדריך שימוש (Modal) ---
-    const guideModal = document.getElementById("guideModal");
-    const btnOpenGuide = document.getElementById("btnOpenGuide");
-    const btnCloseGuideX = document.getElementById("btnCloseGuideX");
-    const btnStartExplore = document.getElementById("btnStartExplore");
-
-    function openGuideModal() {
-      if (!guideModal) return;
-      guideModal.classList.remove("hidden");
-      guideModal.classList.add("flex");
-    }
-
-    function closeGuideModal() {
-      if (!guideModal) return;
-      guideModal.classList.add("hidden");
-      guideModal.classList.remove("flex");
-      try {
-        localStorage.setItem("solarSimGuideSeen", "1");
-      } catch (e) {}
-    }
-
-    if (btnOpenGuide) btnOpenGuide.addEventListener("click", openGuideModal);
-    if (btnCloseGuideX) btnCloseGuideX.addEventListener("click", closeGuideModal);
-    if (btnStartExplore) btnStartExplore.addEventListener("click", closeGuideModal);
-
-    // סגירה בלחיצה על הרקע הכהה או על Esc
-    if (guideModal) {
-      guideModal.addEventListener("click", (e) => {
-        if (e.target === guideModal) closeGuideModal();
-      });
-    }
-    document.addEventListener("keydown", (e) => {
-      if (e.key === "Escape" && guideModal && !guideModal.classList.contains("hidden")) {
-        closeGuideModal();
-      }
-    });
-
-    // פתיחה אוטומטית בכניסה הראשונה בלבד
-    try {
-      if (!localStorage.getItem("solarSimGuideSeen")) {
-        openGuideModal();
-      }
-    } catch (e) {}
-
-    // --- תפריט שליטה במסלולים וקווים ---
-    const btnOrbitMenu = document.getElementById("btnOrbitMenu");
-    const orbitMenuPanel = document.getElementById("orbitMenuPanel");
-    const orbitMenuWrapper = document.getElementById("orbitMenuWrapper");
-    const chkToggleAllOrbits = document.getElementById("chkToggleAllOrbits");
-    const orbitItemCheckboxes = document.querySelectorAll(".chk-orbit-item");
-
-    if (btnOrbitMenu && orbitMenuPanel) {
-      btnOrbitMenu.addEventListener("click", (e) => {
-        e.stopPropagation();
-        orbitMenuPanel.classList.toggle("hidden");
-      });
-
-      document.addEventListener("click", (e) => {
-        if (orbitMenuWrapper && !orbitMenuWrapper.contains(e.target)) {
-          orbitMenuPanel.classList.add("hidden");
-        }
-      });
-    }
-
-    if (chkToggleAllOrbits) {
-      chkToggleAllOrbits.addEventListener("change", (e) => {
-        const checked = e.target.checked;
-        orbitItemCheckboxes.forEach(cb => { cb.checked = checked; });
-        if (typeof setAllOrbitLayersVisible === "function") {
-          setAllOrbitLayersVisible(checked);
-        }
-      });
-    }
-
-    orbitItemCheckboxes.forEach(cb => {
-      cb.addEventListener("change", () => {
-        if (typeof setOrbitLayerVisible === "function") {
-          setOrbitLayerVisible(cb.dataset.layer, cb.checked);
-        }
-        if (chkToggleAllOrbits) {
-          const allChecked = Array.from(orbitItemCheckboxes).every(c => c.checked);
-          chkToggleAllOrbits.checked = allChecked;
-        }
-      });
-    });
-
-    // --- קיפול ופתיחה חלקה של הסרגל התחתון (מערכת השמש + מבט אופק) ---
-    const btnToggleBottomHud = document.getElementById("btnToggleBottomHud");
-    const solarHudBar = document.getElementById("solarOverlayControls");
-    const horizonHudBar = document.getElementById("horizonOverlayControls");
-    const iconToggleBottomHud = document.getElementById("iconToggleBottomHud");
-    const labelToggleBottomHud = document.getElementById("labelToggleBottomHud");
-    let isBottomHudCollapsed = false;
-
-    if (btnToggleBottomHud) {
-      btnToggleBottomHud.addEventListener("click", () => {
-        isBottomHudCollapsed = !isBottomHudCollapsed;
-        if (solarHudBar) solarHudBar.classList.toggle("bottom-hud-collapsed", isBottomHudCollapsed);
-        if (horizonHudBar) horizonHudBar.classList.toggle("bottom-hud-collapsed", isBottomHudCollapsed);
-        if (iconToggleBottomHud) iconToggleBottomHud.textContent = isBottomHudCollapsed ? "▴" : "▾";
-        if (labelToggleBottomHud) labelToggleBottomHud.classList.toggle("hidden", !isBottomHudCollapsed);
-
-        btnToggleBottomHud.classList.toggle("bottom-24", !isBottomHudCollapsed);
-        btnToggleBottomHud.classList.toggle("bottom-2", isBottomHudCollapsed);
-      });
-    }
-
-    // --- מתגי קו התאריך ההלכתי (3D) ---
-    document.getElementById("chkDateLineChazonIsh")?.addEventListener("change", (e) => {
-      if (typeof setHalachicDateLineVisible === "function") {
-        setHalachicDateLineVisible("chazon_ish", e.target.checked);
-      }
-    });
-    document.getElementById("chkDateLineTukachinsky")?.addEventListener("change", (e) => {
-      if (typeof setHalachicDateLineVisible === "function") {
-        setHalachicDateLineVisible("tukachinsky", e.target.checked);
-      }
-    });
-
-    // --- קיפול ופתיחה חלקה של סרגל הזמן העליון ---
-    const btnToggleRibbon = document.getElementById("btnToggleRibbon");
-    const iconToggleRibbon = document.getElementById("iconToggleRibbon");
-    const timeRibbonBar = document.getElementById("timeRibbonBar");
-
-    if (btnToggleRibbon && timeRibbonBar) {
-      btnToggleRibbon.addEventListener("click", () => {
-        const isCollapsed = timeRibbonBar.classList.toggle("ribbon-collapsed");
-        if (iconToggleRibbon) {
-          iconToggleRibbon.textContent = isCollapsed ? "▾" : "▴";
-        }
-      });
-
-      timeRibbonBar.addEventListener("transitionend", (e) => {
-        if (e.propertyName === "max-height") {
-          onWindowResize3D();
-          refreshActiveView();
-        }
-      });
-    }
-
-    // --- מתג התחשבות בגובה מעל פני הים (הנץ ושקיעה בלבד) ---
-    const chkUseElevation = document.getElementById("chkUseElevation");
-    if (chkUseElevation) {
-      chkUseElevation.addEventListener("change", (e) => {
-        useElevationForSunriseSunset = e.target.checked;
-        if (typeof fetchElevationForLocation === "function") {
-          fetchElevationForLocation(activeLocationKey);
-        }
-        updateHalachicTable();
-      });
-    }
-
-    // --- כפתור איתור מיקום נוכחי (GPS) ---
-    const btnMyLocation = document.getElementById("btnMyLocation");
-    const labelMyLocation = document.getElementById("labelMyLocation");
-    if (btnMyLocation) {
-      btnMyLocation.addEventListener("click", () => {
-        if (!navigator.geolocation) {
-          if (labelMyLocation) labelMyLocation.textContent = "לא נתמך";
-          return;
-        }
-
-        if (labelMyLocation) labelMyLocation.textContent = "מאתר...";
-        btnMyLocation.disabled = true;
-
-        navigator.geolocation.getCurrentPosition(
-          (pos) => {
-            const lat = Number(pos.coords.latitude.toFixed(4));
-            const lon = Number(pos.coords.longitude.toFixed(4));
-
-            // עדכון המיקום ואיפוס הגובה כדי שיישלף מחדש מ-Open-Meteo
-            LOCATIONS.my_gps = {
-              name: "המיקום שלי (GPS)",
-              lat,
-              lon,
-              tz: Math.round(lon / 15)
-            };
-
-            if (typeof selectCityAndDive === "function") {
-              selectCityAndDive({ id: "my_gps", name: "המיקום שלי", country: "GPS", lat, lon }, false);
-            }
-
-            if (labelMyLocation) labelMyLocation.textContent = "המיקום שלי";
-            btnMyLocation.disabled = false;
-          },
-          () => {
-            if (labelMyLocation) labelMyLocation.textContent = "אין גישה";
-            setTimeout(() => {
-              if (labelMyLocation) labelMyLocation.textContent = "המיקום שלי";
-              btnMyLocation.disabled = false;
-            }, 2500);
-          },
-          { enableHighAccuracy: true, timeout: 10000 }
-        );
-      });
-    }
-
-    // --- חיפוש חופשי של כל עיר בעולם (Open-Meteo Geocoding) ---
-    const inputCitySearch = document.getElementById("inputCitySearch");
-    const citySearchResults = document.getElementById("citySearchResults");
-    let citySearchTimer = null;
-
-    if (inputCitySearch && citySearchResults) {
-      const hideSearchResults = () => {
-        citySearchResults.classList.add("hidden");
-      };
-
-      inputCitySearch.addEventListener("input", () => {
-        const query = inputCitySearch.value.trim();
-        clearTimeout(citySearchTimer);
-
-        if (query.length < 2) {
-          hideSearchResults();
-          return;
-        }
-
-        citySearchResults.innerHTML = `<div class="px-3 py-2 text-[11px] text-slate-400">מחפש...</div>`;
-        citySearchResults.classList.remove("hidden");
-
-        citySearchTimer = setTimeout(() => {
-          const url = `https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(query)}&count=6&language=he&format=json`;
-          fetch(url)
-            .then(res => res.json())
-            .then(data => {
-              const list = data && Array.isArray(data.results) ? data.results : [];
-              if (list.length === 0) {
-                citySearchResults.innerHTML = `<div class="px-3 py-2 text-[11px] text-slate-400">לא נמצאו תוצאות</div>`;
-                return;
-              }
-
-              citySearchResults.innerHTML = "";
-              list.forEach(item => {
-                const cityKey = `search_${item.id}`;
-                const countryLabel = item.country || item.country_code || "";
-                const subLabel = [item.admin1, countryLabel].filter(Boolean).join(", ");
-                const elevText = typeof item.elevation === "number" ? ` • ${Math.round(item.elevation)} מ׳` : "";
-
-                const btn = document.createElement("button");
-                btn.type = "button";
-                btn.className = "w-full text-right px-3 py-2 hover:bg-sky-950/70 transition flex items-center justify-between gap-2 cursor-pointer";
-                btn.innerHTML = `
-                  <div class="flex flex-col">
-                    <span class="text-xs font-bold text-sky-300">${item.name}</span>
-                    <span class="text-[10px] text-slate-400">${subLabel}${elevText}</span>
-                  </div>
-                  <span class="text-[10px] font-sci-fi text-slate-500 whitespace-nowrap">${item.latitude.toFixed(2)}°, ${item.longitude.toFixed(2)}°</span>
-                `;
-
-                btn.addEventListener("click", () => {
-                  LOCATIONS[cityKey] = {
-                    name: countryLabel ? `${item.name} (${countryLabel})` : item.name,
-                    lat: Number(item.latitude.toFixed(4)),
-                    lon: Number(item.longitude.toFixed(4)),
-                    tz: Math.round(item.longitude / 15),
-                    elevation: typeof item.elevation === "number" ? Math.max(0, Math.round(item.elevation)) : undefined
-                  };
-
-                  if (typeof selectCityAndDive === "function") {
-                    selectCityAndDive({
-                      id: cityKey,
-                      name: item.name,
-                      country: countryLabel,
-                      lat: LOCATIONS[cityKey].lat,
-                      lon: LOCATIONS[cityKey].lon
-                    }, false);
-                  }
-
-                  inputCitySearch.value = "";
-                  hideSearchResults();
-                });
-
-                citySearchResults.appendChild(btn);
-              });
-            })
-            .catch(() => {
-              citySearchResults.innerHTML = `<div class="px-3 py-2 text-[11px] text-rose-400">שגיאה בחיפוש (בדוק חיבור אינטרנט)</div>`;
-            });
-        }, 320);
-      });
-
-      document.addEventListener("click", (e) => {
-        if (!inputCitySearch.contains(e.target) && !citySearchResults.contains(e.target)) {
-          hideSearchResults();
-        }
-      });
-    }
-
-    // --- כפתור "שתף רגע זה" (URL State) ---
-    const btnShareMoment = document.getElementById("btnShareMoment");
-    const labelShareMoment = document.getElementById("labelShareMoment");
-
-    if (btnShareMoment) {
-      btnShareMoment.addEventListener("click", () => {
-        const params = new URLSearchParams();
-        const y = activeDate.getFullYear();
-        const m = String(activeDate.getMonth() + 1).padStart(2, "0");
-        const d = String(activeDate.getDate()).padStart(2, "0");
-
-        params.set("d", `${y}-${m}-${d}`);
-        params.set("m", String(Math.round(activeMinuteOfDay)));
-        params.set("v", activeView);
-        params.set("loc", activeLocationKey);
-
-        const loc = LOCATIONS[activeLocationKey];
-        if (loc) {
-          params.set("lat", loc.lat.toFixed(4));
-          params.set("lon", loc.lon.toFixed(4));
-          params.set("name", loc.name);
-          if (typeof loc.elevation === "number") params.set("elev", String(loc.elevation));
-        }
-
-        if (activeView === "horizon" && typeof groundAzimuthDeg === "number") {
-          params.set("az", String(Math.round(groundAzimuthDeg)));
-          params.set("el", String(Math.round(groundElevationDeg)));
-        }
-
-        const shareUrl = `${window.location.origin}${window.location.pathname}?${params.toString()}`;
-
-        const showCopiedFeedback = () => {
-          if (labelShareMoment) labelShareMoment.textContent = "הועתק!";
-          setTimeout(() => {
-            if (labelShareMoment) labelShareMoment.textContent = "שתף";
-          }, 2200);
-        };
-
-        if (navigator.clipboard && navigator.clipboard.writeText) {
-          navigator.clipboard.writeText(shareUrl).then(showCopiedFeedback).catch(() => {
-            window.prompt("העתק את הקישור לשיתוף:", shareUrl);
-          });
-        } else {
-          window.prompt("העתק את הקישור לשיתוף:", shareUrl);
-        }
-      });
-    }
-
-    function applySharedUrlState() {
-      const params = new URLSearchParams(window.location.search);
-      if (!params.has("d") && !params.has("loc")) return false;
-
-      // 1. מיקום (כולל ערים מותאמות אישית / חיפוש / GPS)
-      const locKey = params.get("loc");
-      const lat = parseFloat(params.get("lat"));
-      const lon = parseFloat(params.get("lon"));
-      const name = params.get("name");
-      const elev = parseFloat(params.get("elev"));
-
-      if (locKey) {
-        if (!LOCATIONS[locKey] && !isNaN(lat) && !isNaN(lon)) {
-          LOCATIONS[locKey] = {
-            name: name || "מיקום משותף",
-            lat,
-            lon,
-            tz: Math.round(lon / 15),
-            elevation: !isNaN(elev) ? Math.max(0, Math.round(elev)) : undefined
-          };
-        }
-        if (LOCATIONS[locKey]) {
-          activeLocationKey = locKey;
-          const locSelect = document.getElementById("selectLocation");
-          if (locSelect) {
-            let opt = Array.from(locSelect.options).find(o => o.value === locKey);
-            if (!opt) {
-              opt = document.createElement("option");
-              opt.value = locKey;
-              opt.textContent = LOCATIONS[locKey].name;
-              locSelect.appendChild(opt);
-            }
-            locSelect.value = locKey;
-          }
-          if (typeof fetchElevationForLocation === "function") {
-            fetchElevationForLocation(locKey);
-          }
-        }
-      }
-
-      // 2. תאריך ושעה
-      const dStr = params.get("d");
-      if (dStr) {
-        const parts = dStr.split("-");
-        if (parts.length === 3) {
-          activeDate = new Date(parseInt(parts[0], 10), parseInt(parts[1], 10) - 1, parseInt(parts[2], 10));
-        }
-      }
-      const mStr = params.get("m");
-      if (mStr !== null && !isNaN(parseFloat(mStr))) {
-        activeMinuteOfDay = ((parseFloat(mStr) % 1440) + 1440) % 1440;
-      }
-
-      sliderTime.value = Math.floor(activeMinuteOfDay);
-      textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-      updateDateDisplay();
-
-      // 3. מצב תצוגה וזווית מבט
-      const view = params.get("v");
-      if (view && ["solar", "horizon", "azimuth"].includes(view)) {
-        switchView(view);
-        if (view === "horizon" && typeof setGroundLookDirection === "function") {
-          const az = parseFloat(params.get("az"));
-          const el = parseFloat(params.get("el"));
-          if (!isNaN(az)) setGroundLookDirection(az, !isNaN(el) ? el : 18);
-        }
-      }
-
-      refreshActiveView();
-      updateHalachicTable();
-      return true;
-    }
-
-    if ("serviceWorker" in navigator) {
-      window.addEventListener("load", () => {
-        navigator.serviceWorker.register("./sw.js").catch(() => {});
-      });
-    }
-  </script>
+  <!-- 2. מאגרי נתונים ואפמריס (סטלריום) -->
+  <script src="moons-ephem.js"></script>
+  <script src="dso-textures.js"></script>
+  <script src="meteors-data.js"></script>
+
+  <!-- 3. מנוע התלת-ממד המפוצל (Three.js) -->
+  <script src="space-core.js"></script>
+  <script src="earth-globe.js"></script>
+  <script src="sky-stars.js"></script>
+  <script src="gaia-stars.js"></script>
+  <script src="sky-deepsky.js"></script>
+  <script src="planet-moons.js"></script>
+  <script src="minor-bodies.js"></script>
+  <script src="horizon-mode.js"></script>
+  <script src="astro-panel.js"></script>
+
+  <!-- 4. תצוגות D3, לוח עברי וממשק משתמש -->
+  <script src="azimuth-d3.js"></script>
+  <script src="hebrew-ui.js"></script>
+  <script src="app-ui.js"></script>
 </body>
 </html>
