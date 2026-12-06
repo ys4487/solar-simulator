@@ -602,7 +602,13 @@ const orbitItemCheckboxes = document.querySelectorAll(".chk-orbit-item");
 if (btnOrbitMenu && orbitMenuPanel) {
   btnOrbitMenu.addEventListener("click", (e) => {
     e.stopPropagation();
-    orbitMenuPanel.classList.toggle("hidden");
+    const skySearchP = document.getElementById("skySearchPanel");
+    if (skySearchP) skySearchP.classList.add("hidden");
+    const opening = orbitMenuPanel.classList.contains("hidden");
+    orbitMenuPanel.classList.toggle("hidden", !opening);
+    if (opening && typeof fitUpwardPopupPanel === "function") {
+      fitUpwardPopupPanel(orbitMenuPanel, btnOrbitMenu);
+    }
   });
 
   document.addEventListener("click", (e) => {
@@ -999,6 +1005,11 @@ if ("serviceWorker" in navigator) {
   window.addEventListener("load", () => {
     navigator.serviceWorker.register("./sw.js").catch(() => {});
   });
+}
+
+// הפעלת תפריט חיפוש הכוכבים במבט האופק
+if (typeof initSkySearchUI === "function") {
+  initSkySearchUI();
 }
 
 // הפעלה בטוחה במקרה שמודול hebcal סיים להיטען לפני app-ui.js

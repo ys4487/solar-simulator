@@ -192,7 +192,7 @@
             <span>🪐</span>
             <span>מסלולים וקווים ▴</span>
           </button>
-          <div id="orbitMenuPanel" class="hidden absolute bottom-full left-0 mb-2 w-60 glass-panel rounded-xl border border-slate-700 p-3 shadow-2xl z-30 text-xs text-slate-200">
+          <div id="orbitMenuPanel" class="hidden absolute bottom-full left-0 mb-2 w-64 max-h-[62vh] overflow-y-auto overscroll-contain glass-panel rounded-xl border border-slate-700 p-3 shadow-2xl z-40 text-xs text-slate-200">
             <label class="flex items-center gap-2 pb-2 mb-2 border-b border-slate-700/80 cursor-pointer font-bold text-amber-300">
               <input id="chkToggleAllOrbits" type="checkbox" class="accent-amber-400 cursor-pointer">
               <span>הצג את כל המסלולים והקווים</span>
@@ -297,7 +297,42 @@
           <span>🔭</span>
           <span id="labelGroundAutoZoom">זום לעצם (/)</span>
         </button>
+        <div id="skySearchWrapper" class="relative">
+          <button id="btnSkySearch" type="button" class="glass-panel px-3 py-1.5 rounded-xl border border-amber-400/45 text-amber-200 hover:text-white hover:bg-amber-950/90 text-xs font-semibold shadow-lg transition flex items-center gap-1.5 cursor-pointer">
+            <span>🔍</span>
+            <span>חיפוש כוכבים ▴</span>
+          </button>
+          <div id="skySearchPanel" class="hidden absolute bottom-full left-0 mb-2 w-72 sm:w-80 max-h-[62vh] glass-panel rounded-xl border border-amber-500/35 shadow-2xl z-40 flex flex-col overflow-hidden text-xs text-slate-200">
+            <div class="p-2.5 border-b border-slate-800/90 bg-slate-950/80 space-y-2 shrink-0">
+              <div class="relative flex items-center">
+                <input id="inputSkySearch" type="text" autocomplete="off" placeholder="חפש כוכב, כוכב לכת, ירח, שביט, ערפילית..." class="w-full bg-slate-900 text-slate-100 placeholder-slate-500 text-xs pr-2.5 pl-7 py-1.5 rounded-lg border border-slate-700 focus:border-amber-400 focus:outline-none transition select-text" />
+                <button id="btnClearSkySearch" type="button" class="hidden absolute left-2 text-slate-400 hover:text-white text-xs cursor-pointer" title="נקה">✕</button>
+              </div>
+              <div class="flex flex-wrap gap-1 text-[10px]">
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-sky-600 text-white border-sky-400 font-semibold transition cursor-pointer" data-cat="all">הכל</button>
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="planets">כוכבי לכת</button>
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="stars">כוכבים</button>
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="moons">ירחים</button>
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="minor">שביטים וננסיים</button>
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="dso">שמיים עמוקים</button>
+              </div>
+            </div>
+            <div id="skySearchResults" class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-800/60"></div>
+          </div>
+        </div>
       </div>
+    </div>
+
+    <!-- באנר התראה במצב אופק כשהעצם המבוקש נמצא כרגע מתחת לאופק -->
+    <div id="belowHorizonBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] sm:max-w-xl glass-panel rounded-xl border border-amber-500/50 bg-slate-950/92 px-3.5 py-2 shadow-2xl flex items-center gap-2.5 text-xs">
+      <span class="text-base shrink-0">🌅</span>
+      <span id="belowHorizonBannerText" class="text-amber-200 font-semibold leading-snug">העצם נמצא כרגע מתחת לאופק</span>
+      <button id="btnJumpToRise" type="button" class="hidden shrink-0 px-2.5 py-1 rounded-lg bg-amber-500/20 hover:bg-amber-500/35 border border-amber-400/50 text-amber-200 hover:text-white text-[11px] font-bold transition whitespace-nowrap cursor-pointer">
+        ⏰ קפוץ לזריחה
+      </button>
+      <button id="btnCloseBelowHorizon" type="button" class="shrink-0 w-6 h-6 rounded-lg bg-slate-800/80 hover:bg-slate-700 text-slate-300 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer" title="סגור">
+        ✕
+      </button>
     </div>
 
     <!-- פאנל נתונים אסטרונומיים מלא בזמן אמת (בסגנון סטלריום — למבט אופק) -->
@@ -747,6 +782,7 @@
   <script src="minor-bodies.js"></script>
   <script src="horizon-mode.js"></script>
   <script src="astro-panel.js"></script>
+  <script src="sky-search.js"></script>
 
   <!-- 4. תצוגות D3, לוח עברי וממשק משתמש -->
   <script src="azimuth-d3.js"></script>

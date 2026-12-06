@@ -205,7 +205,7 @@ function solveMinorBodyHelioPosVel(b, jd) {
 
   let xOrb, yOrb, vxOrb, vyOrb, r;
 
-  if (Math.abs(1.0 - e) < 1e-6) {
+  if (Math.abs(1.0 - e) < 1e-7) {
     // משוואת בארקר למסלול פרבולי
     const W = (3.0 * MINOR_K_GAUSS * dt) / (Math.SQRT2 * Math.pow(q, 1.5));
     const y = Math.cbrt(W + Math.sqrt(W * W + 1.0));
@@ -217,17 +217,31 @@ function solveMinorBodyHelioPosVel(b, jd) {
     vxOrb = -vFac * D;
     vyOrb = vFac;
   } else if (e < 1.0) {
+    // פותר האלי תחום בסוגריים [0, π] — מתכנס תמיד ב-100% גם למסלולים כמעט-פרבוליים (כגון ניאווייז e=0.99919)
     const a = q / (1.0 - e);
     const n = MINOR_K_GAUSS / Math.pow(a, 1.5);
     let M = (n * dt) % (Math.PI * 2);
     if (M > Math.PI) M -= Math.PI * 2;
     if (M < -Math.PI) M += Math.PI * 2;
-    let E = M + e * Math.sin(M);
-    for (let iter = 0; iter < 14; iter++) {
-      const dE = (E - e * Math.sin(E) - M) / (1.0 - e * Math.cos(E));
-      E -= dE;
-      if (Math.abs(dE) < 1e-12) break;
+    const sgn = M < 0 ? -1.0 : 1.0;
+    const Ma = Math.abs(M);
+    let lo = 0.0, hi = Math.PI;
+    let E = (e > 0.8 && Ma < 0.25)
+      ? Math.min(Math.PI, Math.cbrt(6.0 * Ma))
+      : Math.min(Math.PI, Ma + 0.85 * e);
+    for (let iter = 0; iter < 32; iter++) {
+      const sE = Math.sin(E), cE = Math.cos(E);
+      const f = E - e * sE - Ma;
+      if (Math.abs(f) < 1e-13) break;
+      if (f < 0) lo = E;
+      else hi = E;
+      const fp = 1.0 - e * cE;
+      const fpp = e * sE;
+      const hDenom = fp - 0.5 * f * fpp / Math.max(1e-12, fp);
+      const cand = Math.abs(hDenom) > 1e-12 ? (E - f / hDenom) : 0.5 * (lo + hi);
+      E = (cand > lo && cand < hi) ? cand : 0.5 * (lo + hi);
     }
+    E *= sgn;
     const cE = Math.cos(E), sE = Math.sin(E);
     const sq = Math.sqrt(Math.max(0, 1.0 - e * e));
     xOrb = a * (cE - e);
@@ -237,18 +251,34 @@ function solveMinorBodyHelioPosVel(b, jd) {
     vxOrb = (-a * n * sE) / denom;
     vyOrb = (a * n * sq * cE) / denom;
   } else {
-    // מסלול היפרבולי (כגון C/2023 A3 צוצ׳ינשאן-אטלס)
+    // מסלול היפרבולי תחום בסוגריים (כגון C/2023 A3 צוצ׳ינשאן-אטלס)
     const a = q / (e - 1.0);
     const n = MINOR_K_GAUSS / Math.pow(a, 1.5);
     const M = n * dt;
-    let H = Math.abs(M) < 40
-      ? Math.asinh(M / e)
-      : Math.sign(M) * Math.log(2.0 * Math.abs(M) / e);
-    for (let iter = 0; iter < 18; iter++) {
-      const sH = Math.sinh(H), cH = Math.cosh(H);
-      const dH = (e * sH - H - M) / (e * cH - 1.0);
-      H -= dH;
-      if (Math.abs(dH) < 1e-12) break;
+    const sgn = M < 0 ? -1.0 : 1.0;
+    const Ma = Math.abs(M);
+    let H = 0.0;
+    if (Ma >= 1e-14) {
+      if (e < 1.1 && Ma < 0.5) H = Math.cbrt((6.0 * Ma) / e);
+      else if (Ma < 40.0) H = Math.asinh(Ma / e);
+      else H = Math.log((2.0 * Ma) / e);
+      let lo = 0.0;
+      let hi = Math.max(H * 2.0 + 1.0, Math.asinh(Ma / e) + 1.0);
+      while (e * Math.sinh(hi) - hi - Ma < 0 && hi < 500) hi *= 2.0;
+      const tol = 1e-12 * Math.max(1.0, Ma);
+      for (let iter = 0; iter < 40; iter++) {
+        const sH = Math.sinh(H), cH = Math.cosh(H);
+        const f = e * sH - H - Ma;
+        if (Math.abs(f) < tol) break;
+        if (f < 0) lo = H;
+        else hi = H;
+        const fp = e * cH - 1.0;
+        const fpp = e * sH;
+        const hDenom = fp - 0.5 * f * fpp / Math.max(1e-12, fp);
+        const cand = Math.abs(hDenom) > 1e-12 ? (H - f / hDenom) : 0.5 * (lo + hi);
+        H = (cand > lo && cand < hi) ? cand : 0.5 * (lo + hi);
+      }
+      H *= sgn;
     }
     const sH = Math.sinh(H), cH = Math.cosh(H);
     const sq = Math.sqrt(Math.max(0, e * e - 1.0));
@@ -573,6 +603,7 @@ function initMinorBodies3D() {
     mesh.userData = {
       id: b.id,
       name: b.heb,
+      category: b.category,
       radius: b.displayRadius,
       radiusKm: b.radiusKm,
       isMinorBody: true
@@ -590,7 +621,7 @@ function initMinorBodies3D() {
     });
     const skyGlow = new THREE.Sprite(glowMat);
     skyGlow.visible = false;
-    skyGlow.userData = { name: b.heb, targetMesh: mesh };
+    skyGlow.userData = { name: b.heb, category: b.category, targetMesh: mesh };
     group.add(skyGlow);
 
     // זנב יונים כחול + זנב אבק זהוב-לבן עבור שביטים
@@ -607,7 +638,7 @@ function initMinorBodies3D() {
       comaSprite = new THREE.Sprite(comaMat);
       comaSprite.visible = false;
       comaSprite.renderOrder = 3;
-      comaSprite.userData = { name: b.heb, targetMesh: mesh };
+      comaSprite.userData = { name: b.heb, category: b.category, targetMesh: mesh };
       group.add(comaSprite);
 
       ionTail = createCrossedTailMesh(ionTex);
@@ -746,18 +777,15 @@ function setMinorOrbitsVisible(visible) {
 function applyMinorBodiesSpaceVisibility() {
   if (!minorBodiesList.length) return;
   const hideOrbits = isGroundMode || !showMinorOrbits;
-  const showSpaceLabels = !isGroundMode && (isRealScaleSpace || true);
+  // בדיוק כמו בשאר כוכבי הלכת: בתצוגה נוחה התוויות מוסתרות ומתגלות בריחוף בלבד, ובמצב AU הן קבועות
+  const showPermanentLabels = isRealScaleSpace && !isGroundMode;
 
   minorBodiesList.forEach(item => {
     const catOn = Boolean(minorBodyCategoryState[item.data.category]);
     item.group.visible = catOn;
     item.orbitLine.visible = catOn && !hideOrbits;
     if (item.label) {
-      // במבט החלל מציגים תוויות לפלוטו, קרס, אריס, האלי ושביטים פעילים או במצב AU
-      const isKey = item.data.id === "pluto" || item.data.id === "ceres" || item.data.id === "eris"
-        || item.data.id === "halley" || item.data.id === "apophis"
-        || (item.data.category === "comet" && item.cometActivity > 0.08);
-      item.label.visible = catOn && showSpaceLabels && (isRealScaleSpace || isKey);
+      item.label.visible = catOn && showPermanentLabels;
     }
   });
 }

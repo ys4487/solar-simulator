@@ -940,28 +940,9 @@ function initSolarSystem3D() {
       (axialGroup || pGroup).add(ringMesh);
     }
 
-    let jupiterMoonsGroup = null;
-    let jupiterMoons = [];
-    if (p.id === "jupiter") {
-      jupiterMoonsGroup = new THREE.Group();
-      // 4 הירחים הגליליאניים ביחס לרדיוס צדק (69,911 ק"מ)
-      const JUPITER_MOONS_DATA = [
-        { key: "io",       name: "איו (Io)",         distR: 6.03,  radR: 0.026, period: 1.769138,  L0: 106.0, color: 0xfef08a },
-        { key: "europa",   name: "אירופה (Europa)",   distR: 9.60,  radR: 0.022, period: 3.551181,  L0: 175.0, color: 0xe0f2fe },
-        { key: "ganymede", name: "גנימדס (Ganymede)", distR: 15.31, radR: 0.038, period: 7.154553,  L0: 120.0, color: 0xcbd5e1 },
-        { key: "callisto", name: "קליסטו (Callisto)", distR: 26.93, radR: 0.035, period: 16.689018, L0: 84.0,  color: 0x94a3b8 }
-      ];
-      JUPITER_MOONS_DATA.forEach(jm => {
-        const jmMesh = new THREE.Mesh(
-          new THREE.SphereGeometry(p.radius * jm.radR, 16, 16),
-          new THREE.MeshStandardMaterial({ color: jm.color, roughness: 0.7 })
-        );
-        jmMesh.userData = { name: jm.name, radius: p.radius * jm.radR };
-        jupiterMoonsGroup.add(jmMesh);
-        jupiterMoons.push({ data: jm, mesh: jmMesh });
-      });
-      pGroup.add(jupiterMoonsGroup);
-    }
+    // ירחי צדק (16 ירחים כולל ירחי גלילאו) מנוהלים כעת במנוע המאוחד ב-planet-moons.js
+    const jupiterMoonsGroup = null;
+    const jupiterMoons = [];
 
     let skyGlow = null;
     if (!p.isEarth) {
@@ -1180,6 +1161,9 @@ function onPlanetPointerUp(event) {
     }
     if (p.moon) interactiveMeshes.push(p.moon);
   });
+  if (typeof getPlanetMoonsInteractiveMeshes === "function") {
+    interactiveMeshes.push(...getPlanetMoonsInteractiveMeshes());
+  }
   if (typeof getMinorBodiesInteractiveMeshes === "function") {
     interactiveMeshes.push(...getMinorBodiesInteractiveMeshes());
   }
@@ -1302,13 +1286,14 @@ function animate3D() {
       if (focusedTarget) {
         const worldPos = new THREE.Vector3();
         focusedTarget.getWorldPosition(worldPos);
-        threeControls.target.lerp(worldPos, 0.08);
+        threeControls.target.lerp(worldPos, 0.048);
 
         let effRadius = focusedTarget.userData.radius || 3.0;
         if (isRealScaleSpace) {
           if (focusedTarget.userData.id === "sun") effRadius = 696340 * SPACE_UNITS_PER_KM;
+          else if (focusedTarget.userData.radiusKm) effRadius = focusedTarget.userData.radiusKm * SPACE_UNITS_PER_KM;
           else if (focusedTarget.userData.isMoon) effRadius = 1737.4 * SPACE_UNITS_PER_KM;
-          else effRadius = (focusedTarget.userData.radiusKm || 3000) * SPACE_UNITS_PER_KM;
+          else effRadius = 3000 * SPACE_UNITS_PER_KM;
         }
 
         threeControls.maxDistance = isRealScaleSpace ? 14000 : 1500;
@@ -1320,7 +1305,7 @@ function animate3D() {
           const distDiff = Math.abs(camOffset.length() - idealDistance);
           if (distDiff > Math.max(0.0005, idealDistance * 0.08)) {
             camOffset.setLength(idealDistance);
-            threeCamera.position.lerp(worldPos.clone().add(camOffset), 0.1);
+            threeCamera.position.lerp(worldPos.clone().add(camOffset), 0.048);
           } else {
             isZoomingToTarget = false;
           }
@@ -1328,7 +1313,7 @@ function animate3D() {
       } else {
         threeControls.minDistance = isRealScaleSpace ? 0.005 : 6;
         if (isLerpingTarget) {
-          threeControls.target.lerp(controlsTargetPos, 0.08);
+          threeControls.target.lerp(controlsTargetPos, 0.048);
           if (threeControls.target.distanceTo(controlsTargetPos) < 0.5) {
             isLerpingTarget = false;
           }

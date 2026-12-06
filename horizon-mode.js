@@ -26,6 +26,17 @@ let groundSelectedStar = null;
 let groundTargetDir = null;
 let groundDownX = 0;
 let groundDownY = 0;
+let isAutoZoomTransition = false;
+let groundLockSettled = false;
+let lastGroundLockTarget = null;
+let lastHorizonCamMs = 0;
+let lastHorizonBasis = {
+  observerWorldPos: new THREE.Vector3(),
+  worldUp: new THREE.Vector3(0, 1, 0),
+  worldNorth: new THREE.Vector3(0, 0, -1),
+  worldEast: new THREE.Vector3(1, 0, 0),
+  valid: false
+};
 
 function buildGroundHorizonRig() {
   if (groundHorizonGroup) return;
@@ -202,6 +213,7 @@ function bindGroundControls() {
     // אם המשתמש גורר ידנית — שחרר מעקב אוטומטי
     if (Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) > 4) {
       isGroundLockActive = false;
+      groundLockSettled = false;
       groundTargetDir = null;
     }
 
@@ -260,6 +272,7 @@ function bindGroundControls() {
       groundTargetDir = null;
       groundSelectedStar = null;
       isGroundLockActive = true;
+      if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();
     } else {
       const pickedStar = findNearestCatalogStar(raycaster.ray.direction, threeCamera ? threeCamera.fov : 60);
       if (pickedStar) {
@@ -267,6 +280,7 @@ function bindGroundControls() {
         groundTrackedTarget = null;
         groundTargetDir = null;
         isGroundLockActive = true;
+        if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();
       } else {
         groundSelectedStar = null;
         groundTrackedTarget = null;
@@ -293,6 +307,7 @@ function bindGroundControls() {
     if (!isGroundMode || !threeCamera) return;
     e.preventDefault();
     // זום עדין ואיטי יותר (~6.5% לכל קליק בגלגלת, מותאם גם למשטח מגע)
+    isAutoZoomTransition = false;
     const step = Math.max(-1, Math.min(1, e.deltaY / 100));
     const zoomFactor = Math.pow(1.065, step);
     groundTargetFov = Math.max(0.00003, Math.min(85, groundTargetFov * zoomFactor));
@@ -314,6 +329,10 @@ function enterGroundHorizonMode() {
   if (threeControls) threeControls.enabled = false;
   threeCamera.fov = 60;
   groundTargetFov = 60;
+  isAutoZoomTransition = false;
+  groundLockSettled = false;
+  lastGroundLockTarget = null;
+  lastHorizonCamMs = performance.now();
   threeCamera.far = 12000;
   threeCamera.updateProjectionMatrix();
   if (threeZodiacGroup) threeZodiacGroup.scale.setScalar(8.35);
@@ -330,6 +349,9 @@ function exitGroundHorizonMode() {
   isGroundMode = false;
   isDraggingGround = false;
   isGroundLockActive = false;
+  groundLockSettled = false;
+  isAutoZoomTransition = false;
+  lastGroundLockTarget = null;
   groundTrackedTarget = null;
   groundSelectedStar = null;
   groundTargetDir = null;
@@ -339,6 +361,10 @@ function exitGroundHorizonMode() {
   toggleAstroInfoPanel(false);
   resetDeepSkyForSpaceMode();
   if (typeof resetGaiaStarsForSpaceMode === "function") resetGaiaStarsForSpaceMode();
+  if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();
+  const skySearchP = document.getElementById("skySearchPanel");
+  if (skySearchP) skySearchP.classList.add("hidden");
+  lastHorizonBasis.valid = false;
   if (threeEarthAxialGroup) threeEarthAxialGroup.visible = true;
   if (threeEarthShadowMesh) threeEarthShadowMesh.visible = true;
 
@@ -387,12 +413,25 @@ function exitGroundHorizonMode() {
   if (threeAmbientLight) threeAmbientLight.intensity = 0.18;
 }
 
-function setGroundLookDirection(azDeg, elDeg = 18) {
+function setGroundLookDirection(azDeg, elDeg = 18, instant = false) {
   groundTrackedTarget = null;
+  groundSelectedStar = null;
   isGroundLockActive = false;
-  groundTargetDir = null;
-  groundAzimuthDeg = ((azDeg % 360) + 360) % 360;
-  groundElevationDeg = Math.max(-5, Math.min(89, elDeg));
+  groundLockSettled = false;
+  const cleanAz = ((azDeg % 360) + 360) % 360;
+  const cleanEl = Math.max(-5, Math.min(89, elDeg));
+  if (instant || !lastHorizonBasis.valid) {
+    groundTargetDir = null;
+    groundAzimuthDeg = cleanAz;
+    groundElevationDeg = cleanEl;
+  } else {
+    const azR = cleanAz * DEG_TO_RAD;
+    const elR = cleanEl * DEG_TO_RAD;
+    const horiz = lastHorizonBasis.worldNorth.clone().multiplyScalar(Math.cos(azR))
+      .addScaledVector(lastHorizonBasis.worldEast, Math.sin(azR));
+    groundTargetDir = horiz.multiplyScalar(Math.cos(elR))
+      .addScaledVector(lastHorizonBasis.worldUp, Math.sin(elR)).normalize();
+  }
 }
 
 // שבירה אטמוספרית (נוסחת Bennett — מרימה גרמי שמיים ליד האופק בכ-~0.5°)
@@ -618,17 +657,20 @@ function toggleGroundAutoZoom(mode) {
   const hasTarget = Boolean(groundTrackedTarget || groundSelectedStar);
 
   if (mode === "out" || (!mode && (!hasTarget || (groundTargetFov <= getIdealGroundZoomFov() * 1.35 && groundTargetFov < 25)))) {
+    isAutoZoomTransition = true;
     groundTargetFov = 60;
     updateGroundAutoZoomButton();
     return;
   }
 
   if (!hasTarget) {
+    isAutoZoomTransition = true;
     groundTargetFov = Math.max(0.00003, groundTargetFov * 0.4);
     updateGroundAutoZoomButton();
     return;
   }
 
+  isAutoZoomTransition = true;
   isGroundLockActive = true;
   groundTargetFov = Math.max(0.00003, Math.min(60, getIdealGroundZoomFov()));
   updateGroundAutoZoomButton();
@@ -654,17 +696,35 @@ document.addEventListener("keydown", (e) => {
 
 function updateGroundHorizonCamera() {
   if (!threeEarthMesh || !groundHorizonGroup) return;
+  const nowCamMs = performance.now();
+  const dtCamSec = Math.min(0.05, Math.max(0.004, (nowCamMs - (lastHorizonCamMs || nowCamMs)) / 1000));
+  lastHorizonCamMs = nowCamMs;
+
+  // זום לוגריתמי איטי וחלק (מונע לחלוטין קפיצות בזום פנימה או בהרחקה החוצה)
   if (threeCamera) {
-     const fovEps = Math.max(1e-7, groundTargetFov * 0.0005);
-     if (Math.abs(threeCamera.fov - groundTargetFov) > fovEps) {
-       threeCamera.fov += (groundTargetFov - threeCamera.fov) * 0.18;
-       if (Math.abs(threeCamera.fov - groundTargetFov) <= fovEps) {
-         threeCamera.fov = groundTargetFov;
-       }
-       threeCamera.updateProjectionMatrix();
-     }
-   }
-   updateGroundAutoZoomButton();
+    const curFov = Math.max(0.00002, threeCamera.fov);
+    const tgtFov = Math.max(0.00002, groundTargetFov);
+    const logDiff = Math.log(tgtFov) - Math.log(curFov);
+    if (Math.abs(logDiff) > 0.0015) {
+      let step;
+      if (isAutoZoomTransition) {
+        const rawStep = logDiff * (1.0 - Math.exp(-2.5 * dtCamSec));
+        const maxStep = 3.4 * dtCamSec;
+        step = Math.sign(logDiff) * Math.min(Math.abs(rawStep), maxStep);
+      } else {
+        step = logDiff * (1.0 - Math.exp(-8.5 * dtCamSec));
+      }
+      threeCamera.fov = Math.max(0.00003, Math.min(85, Math.exp(Math.log(curFov) + step)));
+      threeCamera.updateProjectionMatrix();
+    } else {
+      if (threeCamera.fov !== groundTargetFov) {
+        threeCamera.fov = groundTargetFov;
+        threeCamera.updateProjectionMatrix();
+      }
+      isAutoZoomTransition = false;
+    }
+  }
+  updateGroundAutoZoomButton();
 
   // עדכון מטריצות עולמיות של כדור הארץ גם כשהוא מוסתר
   threeEarthMesh.updateWorldMatrix(true, false);
@@ -711,6 +771,11 @@ function updateGroundHorizonCamera() {
     worldNorth = exactNorth;
     worldEast = exactNorth.clone().cross(exactUp).normalize();
   }
+  lastHorizonBasis.observerWorldPos.copy(observerWorldPos);
+  lastHorizonBasis.worldUp.copy(worldUp);
+  lastHorizonBasis.worldNorth.copy(worldNorth);
+  lastHorizonBasis.worldEast.copy(worldEast);
+  lastHorizonBasis.valid = true;
 
   // גודל זוויתי אמיתי של השמש לפי המרחק העונתי המדויק מכדור הארץ
   const earthObjForSun = threePlanets.find(p => p.data.isEarth);
@@ -852,7 +917,9 @@ function updateGroundHorizonCamera() {
 
       const fovNow = threeCamera ? threeCamera.fov : 60;
       const zoomSteps = Math.max(0, Math.log2(60 / Math.max(0.005, fovNow)));
-      const zoomMagLimit = Math.min(15.4, 5.6 + zoomSteps * 1.18);
+      // עקומה הדרגתית: שמיים נקיים ורגועים בלי זום (4.45 ב-60°), ונחשפים במלוא העומק בזום (11.7 ב-2°, 15.4 בעומק)
+      const zoomRamp = (zoomSteps * zoomSteps) / (zoomSteps + 1.35);
+      const zoomMagLimit = Math.min(15.4, 4.45 + zoomSteps * 0.95 + zoomRamp * 0.68);
       const dayMagCap = 9.2 * (1.0 - effectiveDaylight) + (-2.5) * effectiveDaylight;
       const maxNightBoost = (1.0 - Math.min(1, effectiveDaylight * 4.0)) * 6.5;
       currentStarMagLimit = Math.min(zoomMagLimit, dayMagCap + maxNightBoost);
@@ -873,12 +940,19 @@ function updateGroundHorizonCamera() {
     }
   }
 
+  // זיהוי אוטומטי של החלפת עצם נבחר כדי שהמצלמה תמיד תגלוש אליו באיטיות ללא קפיצה
+  const activeLockTarget = isGroundLockActive ? (groundTrackedTarget || groundSelectedStar) : null;
+  if (activeLockTarget !== lastGroundLockTarget) {
+    lastGroundLockTarget = activeLockTarget;
+    groundLockSettled = false;
+  }
+
   // מעקב חלק אחר כוכב נבחר או פנייה לנקודה שנלחצה פעמיים בשמיים
   let desiredDir = null;
   if (isGroundLockActive && groundTrackedTarget) {
-  const tPos = new THREE.Vector3();
-  groundTrackedTarget.getWorldPosition(tPos);
-  desiredDir = tPos.sub(observerWorldPos).normalize();
+    const tPos = new THREE.Vector3();
+    groundTrackedTarget.getWorldPosition(tPos);
+    desiredDir = tPos.sub(observerWorldPos).normalize();
   } else if (isGroundLockActive && groundSelectedStar) {
     if ((groundSelectedStar.isPlanetMoon || groundSelectedStar.isMinorBody) && groundSelectedStar.mesh) {
       const mPos = new THREE.Vector3();
@@ -891,7 +965,7 @@ function updateGroundHorizonCamera() {
       desiredDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
     }
   } else if (groundTargetDir) {
-  desiredDir = groundTargetDir;
+    desiredDir = groundTargetDir;
   }
 
   if (desiredDir) {
@@ -900,11 +974,35 @@ function updateGroundHorizonCamera() {
     const dAz = ((targetAz - groundAzimuthDeg + 540) % 360) - 180;
     const dEl = targetEl - groundElevationDeg;
 
-    groundAzimuthDeg = ((groundAzimuthDeg + dAz * 0.14) % 360 + 360) % 360;
-    groundElevationDeg = Math.max(-5, Math.min(89, groundElevationDeg + dEl * 0.14));
+    if (isGroundLockActive && groundLockSettled) {
+      // לאחר שהגלישה הושלמה — מעקב צמוד וחלק אחר תנועת השמיים
+      groundAzimuthDeg = targetAz;
+      groundElevationDeg = targetEl;
+    } else {
+      // גלישה קולנועית איטית ומרוסנת אל העצם הנבחר
+      const panAlpha = 1.0 - Math.exp(-3.1 * dtCamSec);
+      const fovCur = threeCamera ? threeCamera.fov : 60;
+      const maxDegStep = Math.max(fovCur * 2.2, 0.25) * dtCamSec * 1.15;
+      const cosEl = Math.max(0.15, Math.cos(groundElevationDeg * DEG_TO_RAD));
+      const angDist = Math.hypot(dAz * cosEl, dEl);
+      let stepFrac = panAlpha;
+      if (angDist > 1e-6 && angDist * stepFrac > maxDegStep) {
+        stepFrac = maxDegStep / angDist;
+      }
 
-    if (!groundTrackedTarget && Math.abs(dAz) < 0.15 && Math.abs(dEl) < 0.15) {
-      groundTargetDir = null;
+      groundAzimuthDeg = ((groundAzimuthDeg + dAz * stepFrac) % 360 + 360) % 360;
+      groundElevationDeg = Math.max(-5, Math.min(89, groundElevationDeg + dEl * stepFrac));
+
+      const settleTol = Math.max(0.002, fovCur * 0.004);
+      if (angDist < settleTol) {
+        if (isGroundLockActive) {
+          groundLockSettled = true;
+          groundAzimuthDeg = targetAz;
+          groundElevationDeg = targetEl;
+        } else {
+          groundTargetDir = null;
+        }
+      }
     }
   }
 
@@ -939,15 +1037,10 @@ function updateGroundHorizonCamera() {
     threeCamera.up.copy(worldUp);
     threeCamera.lookAt(observerWorldPos.clone().addScaledVector(lookDir, 60));
   }
-  // נעילה אופטית יציבה בזום עמוק (מבטלת לחלוטין רעידות ופיגור מעקב)
-  if (isGroundLockActive && desiredDir && groundDiveProgress >= 0.99 && threeCamera) {
-    const camFwd = new THREE.Vector3();
-    threeCamera.getWorldDirection(camFwd);
-    const errDeg = camFwd.angleTo(desiredDir) * RAD_TO_DEG;
-    if (threeCamera.fov < 0.8 || errDeg < Math.max(0.06, threeCamera.fov * 0.35)) {
-      threeCamera.up.copy(worldUp);
-      threeCamera.lookAt(observerWorldPos.clone().addScaledVector(desiredDir, 100));
-    }
+  // נעילה אופטית מדויקת בזום עמוק — מופעלת רק לאחר שהגלישה החלקה הושלמה (ללא קפיצה!)
+  if (isGroundLockActive && groundLockSettled && desiredDir && groundDiveProgress >= 0.99 && threeCamera) {
+    threeCamera.up.copy(worldUp);
+    threeCamera.lookAt(observerWorldPos.clone().addScaledVector(desiredDir, 100));
   }
   refreshSaturnMoonsVisuals();
   updateGroundReticle(observerWorldPos, displayHalfDeg, moonDisplayHalfDeg);
@@ -955,6 +1048,7 @@ function updateGroundHorizonCamera() {
     renderDeepSkyLabelsOverlay();
   }
   updateAstroInfoPanel();
+  if (typeof updateBelowHorizonBannerLive === "function") updateBelowHorizonBannerLive();
 
   // עדכון טקסט ה-HUD בממשק
   const hudEl = document.getElementById("groundHudStatus");

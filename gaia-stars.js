@@ -385,9 +385,9 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
       if (s.mag > magLimit + 0.25) break; // ממוין לפי בהירות עולה מ-ORDER BY Gmag ASC
       const sinAlt = s.dir.dot(localUp);
       if (sinAlt < -0.005) continue;
-      const tAlt = Math.max(0, Math.min(1, sinAlt / 0.22));
+      const tAlt = Math.max(0, Math.min(1, sinAlt / 0.26));
       const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
-      if (s.mag + (1.0 - smoothAlt) * 0.65 > magLimit + 0.2) continue;
+      if (s.mag + (1.0 - smoothAlt) * 0.85 > magLimit + 0.2) continue;
 
       const dot = localRayDir.dot(s.dir);
       if (dot >= minDot) {

@@ -266,17 +266,17 @@ function loadRealStarCatalog3D(parentGroup, radius) {
             if (uIsGround > 0.5) {
               float sinAlt = dot(normalize(position), normalize(uLocalUp));
               horizonMask = smoothstep(-0.02, 0.01, sinAlt);
-              float airmassExt = (1.0 - smoothstep(0.0, 0.22, max(0.0, sinAlt))) * 0.65;
+              float airmassExt = (1.0 - smoothstep(0.0, 0.26, max(0.0, sinAlt))) * 0.85;
               effMag += airmassExt;
             }
             float deltaMag = uMagLimit - effMag;
             vDeltaMag = deltaMag;
-            vVis = smoothstep(-0.25, 0.75, deltaMag) * horizonMask;
+            vVis = smoothstep(-0.30, 0.85, deltaMag) * horizonMask;
 
             // מנוע גלים בסגנון סטלריום: ככל ש-deltaMag גדל עם הזום, הכוכב גדל ומקבל הילה
-            float rawSize = 1.9 + pow(max(0.0, deltaMag + 0.30), 1.55) * 1.18;
+            float rawSize = 1.65 + pow(max(0.0, deltaMag + 0.30), 1.55) * 1.15;
             float modeMult = (uIsGround > 0.5) ? uZoomScale : 0.55;
-            float finalSize = clamp(rawSize * modeMult * uPixelRatio, 1.65, 64.0);
+            float finalSize = clamp(rawSize * modeMult * uPixelRatio, 1.45, 64.0);
 
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
             gl_PointSize = (vVis > 0.01) ? finalSize : 0.0;
@@ -575,9 +575,9 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     if (sinAlt < -0.005) continue;
 
     // אותו סינון בהירות והחלשה ליד האופק כמו בשיידר — מונע תוויות על כוכבים בלתי נראים
-    const tAlt = Math.max(0, Math.min(1, sinAlt / 0.22));
+    const tAlt = Math.max(0, Math.min(1, sinAlt / 0.26));
     const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
-    const effMag = s.mag + (1.0 - smoothAlt) * 0.65;
+    const effMag = s.mag + (1.0 - smoothAlt) * 0.85;
     if (effMag > currentStarMagLimit + 0.15) continue;
 
     const dot = localRayDir.dot(s.dir);
@@ -689,10 +689,10 @@ function bindSkyHoverTooltip() {
         p.skyGlow.userData.name = p.data.name;
         bodyTargets.push(p.skyGlow);
       }
-      if (p.jupiterMoons && p.jupiterMoons.length) {
-        p.jupiterMoons.forEach(jm => bodyTargets.push(jm.mesh));
-      }
     });
+    if (!isGroundMode && typeof getPlanetMoonsInteractiveMeshes === "function") {
+      bodyTargets.push(...getPlanetMoonsInteractiveMeshes());
+    }
     if (!isGroundMode && typeof getMinorBodiesInteractiveMeshes === "function") {
       bodyTargets.push(...getMinorBodiesInteractiveMeshes());
     }
@@ -701,9 +701,15 @@ function bindSkyHoverTooltip() {
     const hits = hoverRaycaster.intersectObjects(bodyTargets, false);
     if (hits.length > 0) {
       const obj = hits[0].object;
-      const name = obj.userData && obj.userData.name ? obj.userData.name : null;
+      const ud = obj.userData || {};
+      const name = ud.name || null;
       if (name) {
-        labelText = obj === threeSunMesh ? `☀️ ${name}` : (obj === threeMoonMesh ? `🌙 ${name}` : `🪐 ${name}`);
+        let ico = "🪐";
+        if (obj === threeSunMesh) ico = "☀️";
+        else if (obj === threeMoonMesh) ico = "🌙";
+        else if (ud.category === "comet") ico = "☄️";
+        else if (ud.category === "asteroid") ico = "🪨";
+        labelText = `${ico} ${name}`;
       }
     } else if (isGroundMode) {
       // 2. במבט אופק בלבד — בדיקה מול כל ~20,000 הכוכבים בקטלוג
