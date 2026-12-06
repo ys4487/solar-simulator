@@ -96,17 +96,101 @@
       entries[i] = {
         url: row[0],
         c0, c1, c2, c3,
+        corners: [c0, c1, c2, c3],
         center,
         radDeg,
         cosRad: Math.cos(Math.min(89, radDeg * 1.05) * DEG_TO_RAD),
         sizeDeg,
         maxB: row[9],
         birthJD: row.length > 10 ? row[10] : 0,
+        feather: [1.0, 1.0, 1.0, 1.0], // [Left(u=0), Right(u=1), Bottom(v=0), Top(v=1)]
+        standalone: 1.0,
         state: 0, // 0=idle, 1=loading, 2=loaded, -1=failed
         mesh: null,
         mat: null
       };
     }
+
+    // זיהוי אוטומטי של צלעות משותפות בפסיפסים מרובי-אריחים (LMC, SMC, ברנרד, רו-אופיוקי וכו׳)
+    // כדי לרכך רק את השוליים החיצוניים בלי ליצור תפרים בתוך הפסיפס
+    const edgeCornerPairs = [[3, 0], [1, 2], [0, 1], [2, 3]];
+    for (let i = 0; i < entries.length; i++) {
+      const ei = entries[i];
+      for (let side = 0; side < 4; side++) {
+        const pa = ei.corners[edgeCornerPairs[side][0]];
+        const pb = ei.corners[edgeCornerPairs[side][1]];
+        const edgeDeg = Math.acos(Math.max(-1, Math.min(1, pa.dot(pb)))) * RAD_TO_DEG;
+        const tolDeg = Math.min(0.03, edgeDeg * 0.04);
+        const cosTol = Math.cos(tolDeg * DEG_TO_RAD);
+
+        for (let j = 0; j < entries.length; j++) {
+          if (i === j) continue;
+          const ej = entries[j];
+          // סינון מהיר לפי מרחק בין מרכזים
+          const maxCenterDeg = ei.radDeg + ej.radDeg + 0.1;
+          if (ei.center.dot(ej.center) < Math.cos(Math.min(179, maxCenterDeg) * DEG_TO_RAD)) continue;
+
+          const cj = ej.corners;
+          let ma = false, mb = false;
+          for (let k = 0; k < 4; k++) {
+            if (!ma && pa.dot(cj[k]) >= cosTol) ma = true;
+            if (!mb && pb.dot(cj[k]) >= cosTol) mb = true;
+          }
+          if (ma && mb) {
+            ei.feather[side] = 0.0;
+            ei.standalone = 0.0;
+            break;
+          }
+        }
+      }
+    }
+
+    const DSO_TILE_VERT = `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        #include <logdepthbuf_vertex>
+      }
+    `;
+
+    const DSO_TILE_FRAG = `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      uniform vec4 uFeather;
+      uniform float uStandalone;
+      varying vec2 vUv;
+      void main() {
+        #include <logdepthbuf_fragment>
+        if (uOpacity <= 0.005) discard;
+        vec4 tex = texture2D(uMap, vUv);
+
+        // דהייה רכה בשוליים החיצוניים של כל צילום אסטרונומי (מעלים את המסגרת המרובעת החדה)
+        float fL = mix(1.0, smoothstep(0.0, 0.22, vUv.x), uFeather.x);
+        float fR = mix(1.0, smoothstep(0.0, 0.22, 1.0 - vUv.x), uFeather.y);
+        float fB = mix(1.0, smoothstep(0.0, 0.22, vUv.y), uFeather.z);
+        float fT = mix(1.0, smoothstep(0.0, 0.22, 1.0 - vUv.y), uFeather.w);
+        float edgeMask = fL * fR * fB * fT;
+
+        // באריחים בודדים: ריכוך מעוגל עדין גם בפינות כדי שהערפילית תיטמע בשמיים בטבעיות
+        if (uStandalone > 0.5) {
+          vec2 p = abs(vUv * 2.0 - 1.0);
+          float superR = pow(pow(p.x, 2.8) + pow(p.y, 2.8), 1.0 / 2.8);
+          float cornerMask = 1.0 - smoothstep(0.66, 1.0, superR);
+          edgeMask = min(edgeMask, cornerMask);
+        }
+
+        // ניקוי עדין של רצפת רעש הרקע השחור כדי למנוע ריבוע אפרפר בשמי הלילה
+        vec3 col = max(vec3(0.0), tex.rgb - vec3(0.015));
+        float finalAlpha = tex.a * edgeMask * uOpacity;
+        if (finalAlpha <= 0.002) discard;
+        gl_FragColor = vec4(col, finalAlpha);
+      }
+    `;
 
     let inFlight = 0;
     const MAX_CONCURRENT = 6;
@@ -126,10 +210,16 @@
 
           const segs = e.sizeDeg > 1.5 ? 4 : (e.sizeDeg > 0.4 ? 2 : 1);
           const geo = buildSphericalQuadGeometry(e.c0, e.c1, e.c2, e.c3, skyR, segs);
-          const mat = new THREE.MeshBasicMaterial({
-            map: tex,
+          const mat = new THREE.ShaderMaterial({
+            uniforms: {
+              uMap: { value: tex },
+              uOpacity: { value: 0.0 },
+              uFeather: { value: new THREE.Vector4(e.feather[0], e.feather[1], e.feather[2], e.feather[3]) },
+              uStandalone: { value: e.standalone }
+            },
+            vertexShader: DSO_TILE_VERT,
+            fragmentShader: DSO_TILE_FRAG,
             transparent: true,
-            opacity: 0.0,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
             side: THREE.DoubleSide
@@ -200,7 +290,11 @@
         const op = nightFactor * horizonFade * sizeFade * brightFactor * fovEnvelope;
 
         e.mesh.visible = op > 0.015;
-        e.mat.opacity = op;
+        if (e.mat.uniforms && e.mat.uniforms.uOpacity) {
+          e.mat.uniforms.uOpacity.value = op;
+        } else {
+          e.mat.opacity = op;
+        }
       }
 
       if (pendingList.length > 0 && inFlight < MAX_CONCURRENT) {

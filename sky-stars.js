@@ -592,8 +592,9 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     if (pickedMinor) return pickedMinor;
   }
 
-  const maxAngleRad = Math.max(0.05, Math.min(1.0, fovDeg * 0.016)) * DEG_TO_RAD;
+  const maxAngleRad = Math.max(0.004, Math.min(1.0, fovDeg * 0.018)) * DEG_TO_RAD;
   const minDot = Math.cos(maxAngleRad);
+  const dotSpan = Math.max(1e-10, 1.0 - minDot);
   const localUp = currentStarLocalUp;
 
   let bestStar = null;
@@ -615,52 +616,59 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
 
     const dot = localRayDir.dot(s.dir);
     if (dot >= minDot) {
-      const score = dot - (s.mag * 0.00004);
+      // ניקוד זוויתי מנורמל לכל רמת זום: הכוכב שהסמן מצביע עליו מנצח, עם הטיה קלה בלבד לבהירות
+      const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
       if (score > bestScore) {
         bestScore = score;
         bestStar = s;
       }
     }
   }
-  // בדיקת כוכבי עומק מ-Gaia DR3 שנטענו בזום
-  if ((!bestStar || bestStar.mag > 7.5) && isGroundMode && typeof findNearestGaiaStar === "function") {
+
+  // בדיקת כוכבי עומק מ-Gaia DR3 שנטענו בזום (מנצחים אם הם קרובים יותר לסמן)
+  if (isGroundMode && typeof findNearestGaiaStar === "function") {
     const gaiaStar = findNearestGaiaStar(localRayDir, minDot, localUp, currentStarMagLimit);
-    if (gaiaStar && (!bestStar || localRayDir.dot(gaiaStar.dir) > localRayDir.dot(bestStar.dir) + 0.00001)) {
-      bestStar = gaiaStar;
+    if (gaiaStar) {
+      const gScore = ((localRayDir.dot(gaiaStar.dir) - minDot) / dotSpan) - (gaiaStar.mag * 0.035);
+      if (!bestStar || gScore > bestScore) {
+        bestStar = gaiaStar;
+        bestScore = gScore;
+      }
     }
   }
 
-  // בדיקת מוקדי מטרות מטאורים פעילים (אם אין כוכב בהיר בדיוק מתחת לסמן)
-  if (!bestStar || bestStar.mag > 3.5) {
-    if (showMeteorShowersLayer && meteorRadiantsGroup3D && meteorRadiantsGroup3D.visible) {
-      const mMinDot = Math.cos(Math.max(0.14, Math.min(1.5, fovDeg * 0.025)) * DEG_TO_RAD);
-      let bestM = null, bestMDot = mMinDot;
-      for (let i = 0; i < meteorRadiantObjects.length; i++) {
-        const m = meteorRadiantObjects[i];
-        if (!m.sprite.visible) continue;
-        const dot = localRayDir.dot(m.dir);
-        if (dot > bestMDot) { bestMDot = dot; bestM = m; }
-      }
-      if (bestM) return bestM;
-    }
+  // אם יש כוכב אמיתי תחת הסמן — הוא תמיד בעדיפות ראשונה (גם בתוך כימה, אוריון וערפיליות!)
+  if (bestStar) return bestStar;
 
-    // בדיקת גלקסיות, ערפיליות וצבירי כוכבים גלויים
-    if (showDeepSkyLayer && dsoGroup3D && dsoGroup3D.visible) {
-      let bestDso = null, bestDsoScore = -Infinity;
-      for (let i = 0; i < dsoObjectsList.length; i++) {
-        const dso = dsoObjectsList[i];
-        if (!dso.pickableNow) continue;
-        const capDeg = Math.max(0.18, Math.min(1.4, Math.max(fovDeg * 0.02, dso.dsoData.angRadiusDeg * 0.65)));
-        const dot = localRayDir.dot(dso.dir);
-        if (dot >= Math.cos(capDeg * DEG_TO_RAD)) {
-          const score = dot - dso.mag * 0.0001;
-          if (score > bestDsoScore) { bestDsoScore = score; bestDso = dso; }
-        }
-      }
-      if (bestDso) return bestDso;
+  // בדיקת מוקדי מטרות מטאורים פעילים (כשאין כוכב ישירות מתחת לסמן)
+  if (showMeteorShowersLayer && meteorRadiantsGroup3D && meteorRadiantsGroup3D.visible) {
+    const mMinDot = Math.cos(Math.max(0.14, Math.min(1.5, fovDeg * 0.025)) * DEG_TO_RAD);
+    let bestM = null, bestMDot = mMinDot;
+    for (let i = 0; i < meteorRadiantObjects.length; i++) {
+      const m = meteorRadiantObjects[i];
+      if (!m.sprite.visible) continue;
+      const dot = localRayDir.dot(m.dir);
+      if (dot > bestMDot) { bestMDot = dot; bestM = m; }
     }
+    if (bestM) return bestM;
   }
-  return bestStar;
+
+  // בדיקת גלקסיות, ערפיליות וצבירי כוכבים גלויים (ברקע הערפילי שבין הכוכבים)
+  if (showDeepSkyLayer && dsoGroup3D && dsoGroup3D.visible) {
+    let bestDso = null, bestDsoScore = -Infinity;
+    for (let i = 0; i < dsoObjectsList.length; i++) {
+      const dso = dsoObjectsList[i];
+      if (!dso.pickableNow) continue;
+      const capDeg = Math.max(0.18, Math.min(1.4, Math.max(fovDeg * 0.02, dso.dsoData.angRadiusDeg * 0.65)));
+      const dot = localRayDir.dot(dso.dir);
+      if (dot >= Math.cos(capDeg * DEG_TO_RAD)) {
+        const score = dot - dso.mag * 0.0001;
+        if (score > bestDsoScore) { bestDsoScore = score; bestDso = dso; }
+      }
+    }
+    if (bestDso) return bestDso;
+  }
+  return null;
 }
 
 function bindSkyHoverTooltip() {

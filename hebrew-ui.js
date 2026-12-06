@@ -68,6 +68,37 @@ function populateHebDropdowns(hYear, hMonth, hDay) {
   selDay.value = String(Math.min(hDay, daysCount));
 }
 
+function getChanukahDisplayLabel(hDay, hMonth, hYear, isAfterSunset, HDate) {
+  let chanukahDay = null; // 0 = כ״ד כסלו (ערב חנוכה), 1..8 = ימי חנוכה
+  if (hMonth === 9) {
+    if (hDay === 24) chanukahDay = 0;
+    else if (hDay >= 25) chanukahDay = hDay - 24;
+  } else if (hMonth === 10) {
+    const kislevDays = HDate.daysInMonth(9, hYear);
+    const d = (kislevDays - 24) + hDay;
+    if (d >= 1 && d <= 8) chanukahDay = d;
+  }
+  if (chanukahDay === null) return null;
+
+  const hebOrd = ["", "א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ז׳", "ח׳"];
+  const fmtCandles = (n) => (n === 1 ? "נר 1" : `${n} נרות`);
+
+  if (chanukahDay === 0) {
+    // ליל כ״ד כסלו (מוצאי כ״ג) עדיין אינו חנוכה; ביום כ״ד כסלו זהו ערב חנוכה
+    return isAfterSunset ? null : "ערב חנוכה (הערב: נר 1)";
+  }
+  if (isAfterSunset) {
+    // אחרי השקיעה: התאריך העברי כבר התקדם ללילה החדש, ולכן מדליקים בדיוק chanukahDay נרות
+    const prefix = chanukahDay === 8 ? "זאת חנוכה" : "חנוכה";
+    return `${prefix} — ליל ${hebOrd[chanukahDay]} (מדליקים ${fmtCandles(chanukahDay)})`;
+  }
+  // במהלך היום (לפני השקיעה): מציין את יום החנוכה הנוכחי ואת ההדלקה של הערב הקרוב
+  if (chanukahDay === 8) {
+    return "זאת חנוכה (יום ח׳)";
+  }
+  return `חנוכה — יום ${hebOrd[chanukahDay]} (הערב: ${fmtCandles(chanukahDay + 1)})`;
+}
+
 function updateHebrewDateUI(isAfterSunset = false) {
   if (!window.hebcal || !activeDate) return;
   const { HDate, HebrewCalendar, Molad } = window.hebcal;
@@ -82,9 +113,24 @@ function updateHebrewDateUI(isAfterSunset = false) {
   // 1. עדכון תגית התאריך העברי בסרגל העליון
   const hebEl = document.getElementById("textHebrewDate");
   const israelKeys = ["jerusalem", "bneibrak", "modiinilit", "haifa", "beersheba", "safed", "beitar", "tel_aviv", "eilat"];
-  const isIsrael = israelKeys.includes(activeLocationKey);
+  const activeLoc = typeof LOCATIONS !== "undefined" ? LOCATIONS[activeLocationKey] : null;
+  const isIsrael = israelKeys.includes(activeLocationKey) || Boolean(
+    activeLoc && activeLoc.lat >= 29.4 && activeLoc.lat <= 33.4 && activeLoc.lon >= 34.2 && activeLoc.lon <= 35.9
+  );
   const events = HebrewCalendar.getHolidaysOnDate(hd, isIsrael) || [];
-  const holidayNames = events.map(ev => ev.render("he-x-NoNikud"));
+
+  // תיקון חנוכה לפי השקיעה: מחליף את ספירת הנרות של Hebcal (המוצמדת ליום הלועזי) בספירה הלכתית מדויקת
+  const holidayNames = [];
+  events.forEach(ev => {
+    const desc = typeof ev.getDesc === "function" ? ev.getDesc() : "";
+    const txt = ev.render("he-x-NoNikud");
+    if (desc.startsWith("Chanukah") || txt.startsWith("חנוכה")) return;
+    holidayNames.push(txt);
+  });
+  const chanukahLabel = getChanukahDisplayLabel(hDay, hMonth, hYear, isAfterSunset, HDate);
+  if (chanukahLabel) {
+    holidayNames.unshift(chanukahLabel);
+  }
 
   if (hebEl) {
     const dateStr = hd.renderGematriya(true);

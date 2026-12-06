@@ -298,9 +298,10 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
   const invZQuat = threeZodiacGroup.quaternion.clone().invert();
   _gaiaLocalFwd.copy(_gaiaCamFwdW).applyQuaternion(invZQuat).normalize();
 
-  // מוודא שהמצלמה מסתכלת מעל האופק
+  // מוודא שהמצלמה מסתכלת מעל האופק (אלא אם הקרקע הוסתרה עם G)
   const localUp = worldUp.clone().applyQuaternion(invZQuat).normalize();
-  if (_gaiaLocalFwd.dot(localUp) < -0.05) return;
+  const gndMaskGaia = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
+  if (gndMaskGaia && _gaiaLocalFwd.dot(localUp) < -0.05) return;
 
   const nowMs = performance.now();
   const movedAngDeg = Math.acos(Math.max(-1, Math.min(1, _gaiaLocalFwd.dot(gaiaLastCamDir)))) * RAD_TO_DEG;
@@ -374,6 +375,9 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
   if (!showGaiaDeepStars || !gaiaStarsGroup3D || !gaiaStarsGroup3D.visible || !gaiaPatches.length) {
     return null;
   }
+  const dotSpan = Math.max(1e-10, 1.0 - minDot);
+  const gndMaskPick = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
+  const atmoExtPick = (typeof showAtmosphere === "undefined" || showAtmosphere) ? 0.85 : 0.0;
   let best = null;
   let bestScore = -Infinity;
 
@@ -384,14 +388,14 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
       const s = patch.stars[i];
       if (s.mag > magLimit + 0.25) break; // ממוין לפי בהירות עולה מ-ORDER BY Gmag ASC
       const sinAlt = s.dir.dot(localUp);
-      if (sinAlt < -0.005) continue;
-      const tAlt = Math.max(0, Math.min(1, sinAlt / 0.26));
+      if (gndMaskPick && sinAlt < -0.005) continue;
+      const tAlt = Math.max(0, Math.min(1, Math.max(0, sinAlt) / 0.26));
       const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
-      if (s.mag + (1.0 - smoothAlt) * 0.85 > magLimit + 0.2) continue;
+      if (s.mag + (1.0 - smoothAlt) * atmoExtPick > magLimit + 0.2) continue;
 
       const dot = localRayDir.dot(s.dir);
       if (dot >= minDot) {
-        const score = dot - s.mag * 0.00004;
+        const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
         if (score > bestScore) {
           bestScore = score;
           best = s;

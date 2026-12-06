@@ -2572,17 +2572,101 @@ function initAzimuthViewD3() {
       entries[i] = {
         url: row[0],
         c0, c1, c2, c3,
+        corners: [c0, c1, c2, c3],
         center,
         radDeg,
         cosRad: Math.cos(Math.min(89, radDeg * 1.05) * DEG_TO_RAD),
         sizeDeg,
         maxB: row[9],
         birthJD: row.length > 10 ? row[10] : 0,
+        feather: [1.0, 1.0, 1.0, 1.0], // [Left(u=0), Right(u=1), Bottom(v=0), Top(v=1)]
+        standalone: 1.0,
         state: 0, // 0=idle, 1=loading, 2=loaded, -1=failed
         mesh: null,
         mat: null
       };
     }
+
+    // זיהוי אוטומטי של צלעות משותפות בפסיפסים מרובי-אריחים (LMC, SMC, ברנרד, רו-אופיוקי וכו׳)
+    // כדי לרכך רק את השוליים החיצוניים בלי ליצור תפרים בתוך הפסיפס
+    const edgeCornerPairs = [[3, 0], [1, 2], [0, 1], [2, 3]];
+    for (let i = 0; i < entries.length; i++) {
+      const ei = entries[i];
+      for (let side = 0; side < 4; side++) {
+        const pa = ei.corners[edgeCornerPairs[side][0]];
+        const pb = ei.corners[edgeCornerPairs[side][1]];
+        const edgeDeg = Math.acos(Math.max(-1, Math.min(1, pa.dot(pb)))) * RAD_TO_DEG;
+        const tolDeg = Math.min(0.03, edgeDeg * 0.04);
+        const cosTol = Math.cos(tolDeg * DEG_TO_RAD);
+
+        for (let j = 0; j < entries.length; j++) {
+          if (i === j) continue;
+          const ej = entries[j];
+          // סינון מהיר לפי מרחק בין מרכזים
+          const maxCenterDeg = ei.radDeg + ej.radDeg + 0.1;
+          if (ei.center.dot(ej.center) < Math.cos(Math.min(179, maxCenterDeg) * DEG_TO_RAD)) continue;
+
+          const cj = ej.corners;
+          let ma = false, mb = false;
+          for (let k = 0; k < 4; k++) {
+            if (!ma && pa.dot(cj[k]) >= cosTol) ma = true;
+            if (!mb && pb.dot(cj[k]) >= cosTol) mb = true;
+          }
+          if (ma && mb) {
+            ei.feather[side] = 0.0;
+            ei.standalone = 0.0;
+            break;
+          }
+        }
+      }
+    }
+
+    const DSO_TILE_VERT = `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec2 vUv;
+      void main() {
+        vUv = uv;
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        #include <logdepthbuf_vertex>
+      }
+    `;
+
+    const DSO_TILE_FRAG = `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform sampler2D uMap;
+      uniform float uOpacity;
+      uniform vec4 uFeather;
+      uniform float uStandalone;
+      varying vec2 vUv;
+      void main() {
+        #include <logdepthbuf_fragment>
+        if (uOpacity <= 0.005) discard;
+        vec4 tex = texture2D(uMap, vUv);
+
+        // דהייה רכה בשוליים החיצוניים של כל צילום אסטרונומי (מעלים את המסגרת המרובעת החדה)
+        float fL = mix(1.0, smoothstep(0.0, 0.22, vUv.x), uFeather.x);
+        float fR = mix(1.0, smoothstep(0.0, 0.22, 1.0 - vUv.x), uFeather.y);
+        float fB = mix(1.0, smoothstep(0.0, 0.22, vUv.y), uFeather.z);
+        float fT = mix(1.0, smoothstep(0.0, 0.22, 1.0 - vUv.y), uFeather.w);
+        float edgeMask = fL * fR * fB * fT;
+
+        // באריחים בודדים: ריכוך מעוגל עדין גם בפינות כדי שהערפילית תיטמע בשמיים בטבעיות
+        if (uStandalone > 0.5) {
+          vec2 p = abs(vUv * 2.0 - 1.0);
+          float superR = pow(pow(p.x, 2.8) + pow(p.y, 2.8), 1.0 / 2.8);
+          float cornerMask = 1.0 - smoothstep(0.66, 1.0, superR);
+          edgeMask = min(edgeMask, cornerMask);
+        }
+
+        // ניקוי עדין של רצפת רעש הרקע השחור כדי למנוע ריבוע אפרפר בשמי הלילה
+        vec3 col = max(vec3(0.0), tex.rgb - vec3(0.015));
+        float finalAlpha = tex.a * edgeMask * uOpacity;
+        if (finalAlpha <= 0.002) discard;
+        gl_FragColor = vec4(col, finalAlpha);
+      }
+    `;
 
     let inFlight = 0;
     const MAX_CONCURRENT = 6;
@@ -2602,10 +2686,16 @@ function initAzimuthViewD3() {
 
           const segs = e.sizeDeg > 1.5 ? 4 : (e.sizeDeg > 0.4 ? 2 : 1);
           const geo = buildSphericalQuadGeometry(e.c0, e.c1, e.c2, e.c3, skyR, segs);
-          const mat = new THREE.MeshBasicMaterial({
-            map: tex,
+          const mat = new THREE.ShaderMaterial({
+            uniforms: {
+              uMap: { value: tex },
+              uOpacity: { value: 0.0 },
+              uFeather: { value: new THREE.Vector4(e.feather[0], e.feather[1], e.feather[2], e.feather[3]) },
+              uStandalone: { value: e.standalone }
+            },
+            vertexShader: DSO_TILE_VERT,
+            fragmentShader: DSO_TILE_FRAG,
             transparent: true,
-            opacity: 0.0,
             depthWrite: false,
             blending: THREE.AdditiveBlending,
             side: THREE.DoubleSide
@@ -2676,7 +2766,11 @@ function initAzimuthViewD3() {
         const op = nightFactor * horizonFade * sizeFade * brightFactor * fovEnvelope;
 
         e.mesh.visible = op > 0.015;
-        e.mat.opacity = op;
+        if (e.mat.uniforms && e.mat.uniforms.uOpacity) {
+          e.mat.uniforms.uOpacity.value = op;
+        } else {
+          e.mat.opacity = op;
+        }
       }
 
       if (pendingList.length > 0 && inFlight < MAX_CONCURRENT) {
@@ -3407,9 +3501,10 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
   const invZQuat = threeZodiacGroup.quaternion.clone().invert();
   _gaiaLocalFwd.copy(_gaiaCamFwdW).applyQuaternion(invZQuat).normalize();
 
-  // מוודא שהמצלמה מסתכלת מעל האופק
+  // מוודא שהמצלמה מסתכלת מעל האופק (אלא אם הקרקע הוסתרה עם G)
   const localUp = worldUp.clone().applyQuaternion(invZQuat).normalize();
-  if (_gaiaLocalFwd.dot(localUp) < -0.05) return;
+  const gndMaskGaia = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
+  if (gndMaskGaia && _gaiaLocalFwd.dot(localUp) < -0.05) return;
 
   const nowMs = performance.now();
   const movedAngDeg = Math.acos(Math.max(-1, Math.min(1, _gaiaLocalFwd.dot(gaiaLastCamDir)))) * RAD_TO_DEG;
@@ -3483,6 +3578,9 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
   if (!showGaiaDeepStars || !gaiaStarsGroup3D || !gaiaStarsGroup3D.visible || !gaiaPatches.length) {
     return null;
   }
+  const dotSpan = Math.max(1e-10, 1.0 - minDot);
+  const gndMaskPick = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
+  const atmoExtPick = (typeof showAtmosphere === "undefined" || showAtmosphere) ? 0.85 : 0.0;
   let best = null;
   let bestScore = -Infinity;
 
@@ -3493,14 +3591,14 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
       const s = patch.stars[i];
       if (s.mag > magLimit + 0.25) break; // ממוין לפי בהירות עולה מ-ORDER BY Gmag ASC
       const sinAlt = s.dir.dot(localUp);
-      if (sinAlt < -0.005) continue;
-      const tAlt = Math.max(0, Math.min(1, sinAlt / 0.26));
+      if (gndMaskPick && sinAlt < -0.005) continue;
+      const tAlt = Math.max(0, Math.min(1, Math.max(0, sinAlt) / 0.26));
       const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
-      if (s.mag + (1.0 - smoothAlt) * 0.85 > magLimit + 0.2) continue;
+      if (s.mag + (1.0 - smoothAlt) * atmoExtPick > magLimit + 0.2) continue;
 
       const dot = localRayDir.dot(s.dir);
       if (dot >= minDot) {
-        const score = dot - s.mag * 0.00004;
+        const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
         if (score > bestScore) {
           bestScore = score;
           best = s;
@@ -3584,6 +3682,37 @@ function populateHebDropdowns(hYear, hMonth, hDay) {
   selDay.value = String(Math.min(hDay, daysCount));
 }
 
+function getChanukahDisplayLabel(hDay, hMonth, hYear, isAfterSunset, HDate) {
+  let chanukahDay = null; // 0 = כ״ד כסלו (ערב חנוכה), 1..8 = ימי חנוכה
+  if (hMonth === 9) {
+    if (hDay === 24) chanukahDay = 0;
+    else if (hDay >= 25) chanukahDay = hDay - 24;
+  } else if (hMonth === 10) {
+    const kislevDays = HDate.daysInMonth(9, hYear);
+    const d = (kislevDays - 24) + hDay;
+    if (d >= 1 && d <= 8) chanukahDay = d;
+  }
+  if (chanukahDay === null) return null;
+
+  const hebOrd = ["", "א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "ז׳", "ח׳"];
+  const fmtCandles = (n) => (n === 1 ? "נר 1" : `${n} נרות`);
+
+  if (chanukahDay === 0) {
+    // ליל כ״ד כסלו (מוצאי כ״ג) עדיין אינו חנוכה; ביום כ״ד כסלו זהו ערב חנוכה
+    return isAfterSunset ? null : "ערב חנוכה (הערב: נר 1)";
+  }
+  if (isAfterSunset) {
+    // אחרי השקיעה: התאריך העברי כבר התקדם ללילה החדש, ולכן מדליקים בדיוק chanukahDay נרות
+    const prefix = chanukahDay === 8 ? "זאת חנוכה" : "חנוכה";
+    return `${prefix} — ליל ${hebOrd[chanukahDay]} (מדליקים ${fmtCandles(chanukahDay)})`;
+  }
+  // במהלך היום (לפני השקיעה): מציין את יום החנוכה הנוכחי ואת ההדלקה של הערב הקרוב
+  if (chanukahDay === 8) {
+    return "זאת חנוכה (יום ח׳)";
+  }
+  return `חנוכה — יום ${hebOrd[chanukahDay]} (הערב: ${fmtCandles(chanukahDay + 1)})`;
+}
+
 function updateHebrewDateUI(isAfterSunset = false) {
   if (!window.hebcal || !activeDate) return;
   const { HDate, HebrewCalendar, Molad } = window.hebcal;
@@ -3598,9 +3727,24 @@ function updateHebrewDateUI(isAfterSunset = false) {
   // 1. עדכון תגית התאריך העברי בסרגל העליון
   const hebEl = document.getElementById("textHebrewDate");
   const israelKeys = ["jerusalem", "bneibrak", "modiinilit", "haifa", "beersheba", "safed", "beitar", "tel_aviv", "eilat"];
-  const isIsrael = israelKeys.includes(activeLocationKey);
+  const activeLoc = typeof LOCATIONS !== "undefined" ? LOCATIONS[activeLocationKey] : null;
+  const isIsrael = israelKeys.includes(activeLocationKey) || Boolean(
+    activeLoc && activeLoc.lat >= 29.4 && activeLoc.lat <= 33.4 && activeLoc.lon >= 34.2 && activeLoc.lon <= 35.9
+  );
   const events = HebrewCalendar.getHolidaysOnDate(hd, isIsrael) || [];
-  const holidayNames = events.map(ev => ev.render("he-x-NoNikud"));
+
+  // תיקון חנוכה לפי השקיעה: מחליף את ספירת הנרות של Hebcal (המוצמדת ליום הלועזי) בספירה הלכתית מדויקת
+  const holidayNames = [];
+  events.forEach(ev => {
+    const desc = typeof ev.getDesc === "function" ? ev.getDesc() : "";
+    const txt = ev.render("he-x-NoNikud");
+    if (desc.startsWith("Chanukah") || txt.startsWith("חנוכה")) return;
+    holidayNames.push(txt);
+  });
+  const chanukahLabel = getChanukahDisplayLabel(hDay, hMonth, hYear, isAfterSunset, HDate);
+  if (chanukahLabel) {
+    holidayNames.unshift(chanukahLabel);
+  }
 
   if (hebEl) {
     const dateStr = hd.renderGematriya(true);
@@ -12665,8 +12809,9 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     if (pickedMinor) return pickedMinor;
   }
 
-  const maxAngleRad = Math.max(0.05, Math.min(1.0, fovDeg * 0.016)) * DEG_TO_RAD;
+  const maxAngleRad = Math.max(0.004, Math.min(1.0, fovDeg * 0.018)) * DEG_TO_RAD;
   const minDot = Math.cos(maxAngleRad);
+  const dotSpan = Math.max(1e-10, 1.0 - minDot);
   const localUp = currentStarLocalUp;
 
   let bestStar = null;
@@ -12688,52 +12833,59 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
 
     const dot = localRayDir.dot(s.dir);
     if (dot >= minDot) {
-      const score = dot - (s.mag * 0.00004);
+      // ניקוד זוויתי מנורמל לכל רמת זום: הכוכב שהסמן מצביע עליו מנצח, עם הטיה קלה בלבד לבהירות
+      const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
       if (score > bestScore) {
         bestScore = score;
         bestStar = s;
       }
     }
   }
-  // בדיקת כוכבי עומק מ-Gaia DR3 שנטענו בזום
-  if ((!bestStar || bestStar.mag > 7.5) && isGroundMode && typeof findNearestGaiaStar === "function") {
+
+  // בדיקת כוכבי עומק מ-Gaia DR3 שנטענו בזום (מנצחים אם הם קרובים יותר לסמן)
+  if (isGroundMode && typeof findNearestGaiaStar === "function") {
     const gaiaStar = findNearestGaiaStar(localRayDir, minDot, localUp, currentStarMagLimit);
-    if (gaiaStar && (!bestStar || localRayDir.dot(gaiaStar.dir) > localRayDir.dot(bestStar.dir) + 0.00001)) {
-      bestStar = gaiaStar;
+    if (gaiaStar) {
+      const gScore = ((localRayDir.dot(gaiaStar.dir) - minDot) / dotSpan) - (gaiaStar.mag * 0.035);
+      if (!bestStar || gScore > bestScore) {
+        bestStar = gaiaStar;
+        bestScore = gScore;
+      }
     }
   }
 
-  // בדיקת מוקדי מטרות מטאורים פעילים (אם אין כוכב בהיר בדיוק מתחת לסמן)
-  if (!bestStar || bestStar.mag > 3.5) {
-    if (showMeteorShowersLayer && meteorRadiantsGroup3D && meteorRadiantsGroup3D.visible) {
-      const mMinDot = Math.cos(Math.max(0.14, Math.min(1.5, fovDeg * 0.025)) * DEG_TO_RAD);
-      let bestM = null, bestMDot = mMinDot;
-      for (let i = 0; i < meteorRadiantObjects.length; i++) {
-        const m = meteorRadiantObjects[i];
-        if (!m.sprite.visible) continue;
-        const dot = localRayDir.dot(m.dir);
-        if (dot > bestMDot) { bestMDot = dot; bestM = m; }
-      }
-      if (bestM) return bestM;
-    }
+  // אם יש כוכב אמיתי תחת הסמן — הוא תמיד בעדיפות ראשונה (גם בתוך כימה, אוריון וערפיליות!)
+  if (bestStar) return bestStar;
 
-    // בדיקת גלקסיות, ערפיליות וצבירי כוכבים גלויים
-    if (showDeepSkyLayer && dsoGroup3D && dsoGroup3D.visible) {
-      let bestDso = null, bestDsoScore = -Infinity;
-      for (let i = 0; i < dsoObjectsList.length; i++) {
-        const dso = dsoObjectsList[i];
-        if (!dso.pickableNow) continue;
-        const capDeg = Math.max(0.18, Math.min(1.4, Math.max(fovDeg * 0.02, dso.dsoData.angRadiusDeg * 0.65)));
-        const dot = localRayDir.dot(dso.dir);
-        if (dot >= Math.cos(capDeg * DEG_TO_RAD)) {
-          const score = dot - dso.mag * 0.0001;
-          if (score > bestDsoScore) { bestDsoScore = score; bestDso = dso; }
-        }
-      }
-      if (bestDso) return bestDso;
+  // בדיקת מוקדי מטרות מטאורים פעילים (כשאין כוכב ישירות מתחת לסמן)
+  if (showMeteorShowersLayer && meteorRadiantsGroup3D && meteorRadiantsGroup3D.visible) {
+    const mMinDot = Math.cos(Math.max(0.14, Math.min(1.5, fovDeg * 0.025)) * DEG_TO_RAD);
+    let bestM = null, bestMDot = mMinDot;
+    for (let i = 0; i < meteorRadiantObjects.length; i++) {
+      const m = meteorRadiantObjects[i];
+      if (!m.sprite.visible) continue;
+      const dot = localRayDir.dot(m.dir);
+      if (dot > bestMDot) { bestMDot = dot; bestM = m; }
     }
+    if (bestM) return bestM;
   }
-  return bestStar;
+
+  // בדיקת גלקסיות, ערפיליות וצבירי כוכבים גלויים (ברקע הערפילי שבין הכוכבים)
+  if (showDeepSkyLayer && dsoGroup3D && dsoGroup3D.visible) {
+    let bestDso = null, bestDsoScore = -Infinity;
+    for (let i = 0; i < dsoObjectsList.length; i++) {
+      const dso = dsoObjectsList[i];
+      if (!dso.pickableNow) continue;
+      const capDeg = Math.max(0.18, Math.min(1.4, Math.max(fovDeg * 0.02, dso.dsoData.angRadiusDeg * 0.65)));
+      const dot = localRayDir.dot(dso.dir);
+      if (dot >= Math.cos(capDeg * DEG_TO_RAD)) {
+        const score = dot - dso.mag * 0.0001;
+        if (score > bestDsoScore) { bestDsoScore = score; bestDso = dso; }
+      }
+    }
+    if (bestDso) return bestDso;
+  }
+  return null;
 }
 
 function bindSkyHoverTooltip() {
