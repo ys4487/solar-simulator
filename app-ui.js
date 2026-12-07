@@ -1021,6 +1021,9 @@ if (typeof initSkySearchUI === "function") {
 if (typeof initStellariumToolsUI === "function") {
   initStellariumToolsUI();
 }
+if (typeof initHorizonLandscapesUI === "function") {
+  initHorizonLandscapesUI();
+}
 if (typeof initSkyAdvancedUI === "function") {
   initSkyAdvancedUI();
 }

@@ -250,7 +250,7 @@ function bindGroundControls() {
 
     const sens = (threeCamera ? threeCamera.fov : 60) / 60;
     groundAzimuthDeg = ((groundAzimuthDeg - dx * 0.25 * sens) % 360 + 360) % 360;
-    const minGroundEl = (typeof showGroundHorizon === 'undefined' || showGroundHorizon) ? -5 : -89;
+    const minGroundEl = (typeof getMinGroundElevationDeg === 'function') ? getMinGroundElevationDeg() : ((typeof showGroundHorizon === 'undefined' || showGroundHorizon) ? -5 : -89);
     groundElevationDeg = Math.max(minGroundEl, Math.min(89, groundElevationDeg + dy * 0.22 * sens));
   });
 
@@ -401,6 +401,7 @@ function exitGroundHorizonMode() {
   if (typeof resetGaiaStarsForSpaceMode === "function") resetGaiaStarsForSpaceMode();
   if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();
   if (typeof resetStellariumToolsForSpaceMode === "function") resetStellariumToolsForSpaceMode();
+  if (typeof resetHorizonLandscapesForSpaceMode === "function") resetHorizonLandscapesForSpaceMode();
   if (typeof resetSkyAdvancedForSpaceMode === "function") resetSkyAdvancedForSpaceMode();
   const skySearchP = document.getElementById("skySearchPanel");
   if (skySearchP) skySearchP.classList.add("hidden");
@@ -467,7 +468,8 @@ function setGroundLookDirection(azDeg, elDeg = 18, instant = false) {
   isGroundLockActive = false;
   groundLockSettled = false;
   const cleanAz = ((azDeg % 360) + 360) % 360;
-  const cleanEl = Math.max(-5, Math.min(89, elDeg));
+  const minElNow = (typeof getMinGroundElevationDeg === 'function') ? getMinGroundElevationDeg() : -5;
+  const cleanEl = Math.max(minElNow, Math.min(89, elDeg));
   if (instant || !lastHorizonBasis.valid) {
     groundTargetDir = null;
     groundAzimuthDeg = cleanAz;
@@ -925,7 +927,11 @@ function updateGroundHorizonCamera() {
   const atmoOn = (typeof showAtmosphere === "undefined") ? true : showAtmosphere;
   const gndOn = (typeof showGroundHorizon === "undefined") ? true : showGroundHorizon;
 
-  if (groundDiscMesh) groundDiscMesh.visible = gndOn;
+  const photoLandscapeActive = (typeof isPhotoLandscapeActiveAndReady === "function") && isPhotoLandscapeActiveAndReady();
+  if (groundDiscMesh) groundDiscMesh.visible = gndOn && !photoLandscapeActive;
+  if (groundHorizonRing) {
+    groundHorizonRing.visible = gndOn && (!photoLandscapeActive || (typeof showAzGrid !== "undefined" && showAzGrid));
+  }
   if (groundSkyDomeMesh) groundSkyDomeMesh.visible = atmoOn;
 
   if (groundSkyMat) {
@@ -1003,6 +1009,9 @@ function updateGroundHorizonCamera() {
     if (typeof updateStellariumTools3D === "function") {
       updateStellariumTools3D(sunAltRad, eclipseDark);
     }
+    if (typeof updateHorizonLandscapes3D === "function") {
+      updateHorizonLandscapes3D(sunAltRad, eclipseDark, sunLocalDir, moonSkyGlow);
+    }
     if (typeof updateMotionTrail3D === "function" || typeof updateSolarAnalemma3D === "function") {
       const tzTr = getLocationTimezone(activeLocationKey, activeDate);
       const { jd: jdTr } = getUtcJulianData(activeDate, activeMinuteOfDay, tzTr);
@@ -1077,7 +1086,7 @@ function updateGroundHorizonCamera() {
   }
 
   if (desiredDir) {
-    const minElBound = (typeof showGroundHorizon === 'undefined' || showGroundHorizon) ? -5 : -89;
+    const minElBound = (typeof getMinGroundElevationDeg === 'function') ? getMinGroundElevationDeg() : ((typeof showGroundHorizon === 'undefined' || showGroundHorizon) ? -5 : -89);
     const targetEl = Math.max(minElBound, Math.min(89, Math.asin(Math.max(-1, Math.min(1, desiredDir.dot(worldUp)))) * RAD_TO_DEG));
     const targetAz = ((Math.atan2(desiredDir.dot(worldEast), desiredDir.dot(worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
     const dAz = ((targetAz - groundAzimuthDeg + 540) % 360) - 180;

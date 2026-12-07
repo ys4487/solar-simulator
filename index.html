@@ -291,13 +291,25 @@
                 </div>
                 <input id="rangeBortleScale" type="range" min="1" max="9" step="1" value="4" class="w-full h-1.5 bg-slate-800 rounded-lg accent-amber-400 cursor-pointer">
               </div>
-              <div class="flex items-center justify-between gap-2">
-                <span class="text-[10px] text-slate-300 shrink-0">קו רקיע:</span>
-                <select id="selectHorizonLandscape" class="flex-1 bg-slate-900 text-sky-300 text-[11px] rounded border border-slate-700 px-1.5 py-0.5 cursor-pointer">
-                  <option value="clean" selected>קו אופק נקי (0°)</option>
-                  <option value="desert">מדבר ונגב (360°)</option>
-                  <option value="jerusalem">הרי ירושלים (360°)</option>
-                </select>
+              <div class="space-y-1.5">
+                <div class="flex items-center justify-between gap-2">
+                  <span class="text-[10px] text-slate-300 shrink-0">נוף אופק:</span>
+                  <select id="selectHorizonLandscape" class="flex-1 bg-slate-900 text-sky-300 text-[11px] rounded border border-slate-700 px-1.5 py-0.5 cursor-pointer">
+                    <option value="clean" selected>קו אופק נקי (0°)</option>
+                    <option value="negev">🏜️ מצפה רמון — שפת המכתש</option>
+                    <option value="coast">🌊 חוף הים התיכון (מערב)</option>
+                    <option value="jerusalem">🏛️ הרי ירושלים וטרסות</option>
+                    <option value="galilee">🌲 גליל עליון ואחו ירוק</option>
+                    <option value="city">🏙️ גג עירוני — גוש דן</option>
+                  </select>
+                </div>
+                <div class="flex items-center justify-between gap-2">
+                  <button id="btnUploadCustomLandscape" type="button" class="w-full px-2 py-1 rounded bg-slate-900/90 hover:bg-slate-800 border border-slate-700/90 text-[10px] text-slate-300 hover:text-sky-300 transition cursor-pointer">
+                    📁 טען תמונת אופק 360° מהמחשב
+                  </button>
+                  <input id="inputCustomLandscapeFile" type="file" accept="image/*" class="hidden">
+                </div>
+                <div id="landscapeLoadStatus" class="hidden text-[10px] text-amber-300/90 leading-snug bg-slate-900/80 border border-amber-500/30 rounded px-2 py-1"></div>
               </div>
             </div>
             <div class="mt-2 pt-2 border-t border-slate-700/80 space-y-1.5 text-[11px]">
@@ -909,6 +921,7 @@
   <script src="astro-panel.js"></script>
   <script src="sky-search.js"></script>
   <script src="stellarium-tools.js"></script>
+  <script src="horizon-landscapes.js"></script>
   <script src="sky-advanced.js"></script>
 
   <!-- 4. תצוגות D3, לוח עברי וממשק משתמש -->
