@@ -1547,18 +1547,32 @@ function animate3D() {
         threeControls.target.lerp(worldPos, 0.048);
 
         let effRadius = focusedTarget.userData.radius || 3.0;
+        let customRealIdealDist = null;
         if (isRealScaleSpace) {
           if (focusedTarget.userData.id === "sun") effRadius = 696340 * SPACE_UNITS_PER_KM;
-          else if (focusedTarget.userData.radiusKm) effRadius = focusedTarget.userData.radiusKm * SPACE_UNITS_PER_KM;
+          else if (focusedTarget.userData.radiusKm) effRadius = Math.max(0.00025, focusedTarget.userData.radiusKm * SPACE_UNITS_PER_KM);
           else if (focusedTarget.userData.isMoon) effRadius = 1737.4 * SPACE_UNITS_PER_KM;
           else effRadius = 3000 * SPACE_UNITS_PER_KM;
+
+          // במעבר צמוד לכדור הארץ במצב AU (כגון אפופיס 2029): מסגור שמציג יחד את האסטרואיד ואת כדור הארץ
+          if (focusedTarget.userData.isMinorBody && threeEarthMesh) {
+            const ePosW = new THREE.Vector3();
+            threeEarthMesh.getWorldPosition(ePosW);
+            const dEarthW = worldPos.distanceTo(ePosW);
+            if (dEarthW < 0.25) {
+              customRealIdealDist = Math.max(0.032, Math.min(0.28, dEarthW * 2.6));
+            }
+          }
         }
 
         threeControls.maxDistance = isRealScaleSpace ? 14000 : 1500;
-        threeControls.minDistance = focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0;
+        const rawMinDist = focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0;
+        threeControls.minDistance = isRealScaleSpace ? Math.max(0.0012, rawMinDist) : rawMinDist;
 
         if (isZoomingToTarget) {
-          const idealDistance = isRealScaleSpace ? effRadius * 4.8 : (effRadius * 4.8 + 6);
+          const idealDistance = isRealScaleSpace
+            ? (customRealIdealDist !== null ? customRealIdealDist : Math.max(0.0024, effRadius * 4.8))
+            : (effRadius * 4.8 + 6);
           const camOffset = threeCamera.position.clone().sub(threeControls.target);
           const distDiff = Math.abs(camOffset.length() - idealDistance);
           if (distDiff > Math.max(0.0005, idealDistance * 0.08)) {

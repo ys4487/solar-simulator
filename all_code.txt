@@ -8506,7 +8506,7 @@ const MINOR_BODY_EVENTS = {
   halebopp_1997:    { bodyId: "halebopp",    y: 1997, m: 4,  d: 1,  utcMin: 1110, label: "שביט הייל-בופ 1997" },
   neowise_2020:     { bodyId: "neowise",     y: 2020, m: 7,  d: 21, utcMin: 1140, label: "שביט ניאווייז 2020" },
   tsuchinshan_2024: { bodyId: "tsuchinshan", y: 2024, m: 10, d: 14, utcMin: 1020, label: "צוצ׳ינשאן-אטלס 2024" },
-  apophis_2029:     { bodyId: "apophis",     y: 2029, m: 4,  d: 13, utcMin: 1306, label: "מעבר אפופיס 2029" }
+  apophis_2029:     { bodyId: "apophis",     y: 2029, m: 4,  d: 13, utcMin: 1306, label: "מעבר אפופיס 2029", requireRealScaleInSpace: true }
 };
 
 // מיפוי רציף של מרחק הליוצנטרי (AU) לרדיוס התצוגה הנוחה (תואם במדויק לטבעות כוכבי הלכת)
@@ -8984,55 +8984,16 @@ function computeOsculatingElementsFromState(pos, vel) {
   return { a, e, q, incDeg, periodYears };
 }
 
-// מיפוי תלת-ממדי אחיד המשמש הן את מיקום הגוף והן כל נקודה בקו המסלול שלו —
-// מבטיח שכל 15 הגופים הקטנים יושבים בדיוק מוחלט (0.000 סטייה) על קו המסלול שלהם בכל זום ובשתי התצוגות!
+// מיפוי תלת-ממדי אחיד ונקי (ללא עיוות עדשה) המשמש הן את מיקום הגוף והן כל קודקוד בקו המסלול שלו —
+// מבטיח שכל 15 הגופים הקטנים יושבים בדיוק מוחלט (0.000 סטייה) על קו המסלול שלהם בשתי התצוגות!
 function mapMinorBodyPointToSpace3D(ptAU, earthHelioAU, earthWorldPos, realScale) {
   if (realScale) {
     return ptAU.clone().multiplyScalar(72.0);
   }
   const rAU = ptAU.length();
-  const pHelio = rAU > 1e-9
+  return rAU > 1e-9
     ? ptAU.clone().multiplyScalar(mapHelioAuToDisplayRadius(rAU) / rAU)
     : new THREE.Vector3();
-
-  if (!earthHelioAU || !earthWorldPos) return pHelio;
-
-  const gx = ptAU.x - earthHelioAU.x;
-  const gy = ptAU.y - earthHelioAU.y;
-  const gz = ptAU.z - earthHelioAU.z;
-  const dAU = Math.hypot(gx, gy, gz);
-  const R_INFLUENCE = 0.20; // AU — מעטפת דחייה חלקה סביב כדור הארץ המוגדל (R=3.2) בתצוגה הנוחה
-  if (dAU >= R_INFLUENCE) return pHelio;
-
-  const invD = 1.0 / Math.max(1e-12, dAU);
-  const gdx = gx * invD, gdy = gy * invD, gdz = gz * invD;
-
-  const rx = pHelio.x - earthWorldPos.x;
-  const ry = pHelio.y - earthWorldPos.y;
-  const rz = pHelio.z - earthWorldPos.z;
-  const rH = Math.hypot(rx, ry, rz);
-  const invRH = 1.0 / Math.max(1e-9, rH);
-  const pdx = rx * invRH, pdy = ry * invRH, pdz = rz * invRH;
-
-  const td = Math.max(0.0, Math.min(1.0, (dAU - 0.006) / 0.06));
-  const sd = td * td * (3.0 - 2.0 * td);
-  let odx = gdx * (1.0 - sd) + pdx * sd;
-  let ody = gdy * (1.0 - sd) + pdy * sd;
-  let odz = gdz * (1.0 - sd) + pdz * sd;
-  const odLen = Math.hypot(odx, ody, odz) || 1.0;
-  odx /= odLen; ody /= odLen; odz /= odLen;
-
-  const tp = dAU / R_INFLUENCE;
-  const decay = (1.0 - tp * tp) * (1.0 - tp * tp);
-  const pushR = 3.85 * decay;
-  const rEff = dAU * 56.0 * (1.0 - sd) + rH * sd;
-  const rOut = Math.sqrt(rEff * rEff + pushR * pushR);
-
-  return new THREE.Vector3(
-    earthWorldPos.x + odx * rOut,
-    earthWorldPos.y + ody * rOut,
-    earthWorldPos.z + odz * rOut
-  );
 }
 
 // בניית קו מסלול אוסקולטורי חי מתוך (pos, vel) — מעוגן בדיוק על האנומליה הנוכחית של הגוף
@@ -9104,8 +9065,9 @@ function buildNBodyFlybyOrbitGeometry(b, jd, realScale, earthHelioAU, earthWorld
 
   // איסוף נקודות זמן: גסות רחוק מכדוה״א, צפופות מאוד (דקות) סביב רגע המעבר caJd וסביב jd הנוכחי
   const tSet = [];
-  for (let t = tStart; t <= tEnd; t += 2.5) tSet.push(t);
-  for (let dt = -12; dt <= 12; dt += 0.25) tSet.push(caJd + dt);
+  for (let t = tStart; t <= tEnd; t += 2.0) tSet.push(t);
+  for (let dt = -35; dt <= 35; dt += 0.5) tSet.push(caJd + dt);
+  for (let dt = -12; dt <= 12; dt += 0.2) tSet.push(caJd + dt);
   for (let dt = -1.5; dt <= 1.5; dt += 1.0 / 48.0) tSet.push(caJd + dt);
   for (let dt = -0.15; dt <= 0.15; dt += 1.0 / 288.0) tSet.push(caJd + dt);
   for (let dt = -3.0; dt <= 3.0; dt += 0.15) tSet.push(jd + dt);
@@ -9868,12 +9830,8 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
         const isApophisFlybyWindow = Boolean(
           b.earthRelativeAnchor && isNBodyNow && Math.abs(jd - b.earthRelativeAnchor.jd) <= 320
         );
-        const isCloseEarth = !isRealScaleSpace && deltaAU < 0.22;
         let jdBucket;
-        if (isCloseEarth) {
-          // קרוב לכדוה״א בתצוגה הנוחה: עדכון צפוף כדי שמעטפת הדחייה סביב כדוה״א תשב בול על האסטרואיד
-          jdBucket = Math.floor(jd * (deltaAU < 0.02 ? 720 : 24));
-        } else if (isApophisFlybyWindow) {
+        if (isApophisFlybyWindow) {
           jdBucket = Math.floor(jd / 1.5);
         } else {
           const stepD = b.category === "dwarf" ? 60 : (b.category === "comet" ? 6 : 12);
@@ -9915,7 +9873,7 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
           item.glowMat.opacity = 0.88;
         }
       } else {
-        if (earthWorldPos && deltaAU < 0.025) {
+        if (earthWorldPos && deltaAU < 0.015) {
           item.mesh.scale.setScalar(0.38);
         } else if (b.squash) {
           item.mesh.scale.set(b.squash[0], b.squash[1], b.squash[2]);
@@ -10124,6 +10082,14 @@ function jumpToMinorBodyEvent(eventKey) {
       setSharedLayerForCurrentMode(kMap[targetItem.data.category], true);
     } else {
       setMinorBodyCategoryVisible(targetItem.data.category, true);
+    }
+  }
+
+  // במעבר קיצוני הצמוד לכדור הארץ (אפופיס 2029) במבט חלל — עוברים אוטומטית למרחקים אמיתיים (AU)
+  // כדי לראות את כדור הארץ, הירח והמעבר ב-38,015 ק״מ בקנה מידה פיזיקלי אמיתי 1:1
+  if (ev.requireRealScaleInSpace && !isGroundMode && activeView === "solar" && !isRealScaleSpace) {
+    if (typeof toggleRealScaleSpace === "function") {
+      toggleRealScaleSpace();
     }
   }
 
@@ -17576,18 +17542,32 @@ function animate3D() {
         threeControls.target.lerp(worldPos, 0.048);
 
         let effRadius = focusedTarget.userData.radius || 3.0;
+        let customRealIdealDist = null;
         if (isRealScaleSpace) {
           if (focusedTarget.userData.id === "sun") effRadius = 696340 * SPACE_UNITS_PER_KM;
-          else if (focusedTarget.userData.radiusKm) effRadius = focusedTarget.userData.radiusKm * SPACE_UNITS_PER_KM;
+          else if (focusedTarget.userData.radiusKm) effRadius = Math.max(0.00025, focusedTarget.userData.radiusKm * SPACE_UNITS_PER_KM);
           else if (focusedTarget.userData.isMoon) effRadius = 1737.4 * SPACE_UNITS_PER_KM;
           else effRadius = 3000 * SPACE_UNITS_PER_KM;
+
+          // במעבר צמוד לכדור הארץ במצב AU (כגון אפופיס 2029): מסגור שמציג יחד את האסטרואיד ואת כדור הארץ
+          if (focusedTarget.userData.isMinorBody && threeEarthMesh) {
+            const ePosW = new THREE.Vector3();
+            threeEarthMesh.getWorldPosition(ePosW);
+            const dEarthW = worldPos.distanceTo(ePosW);
+            if (dEarthW < 0.25) {
+              customRealIdealDist = Math.max(0.032, Math.min(0.28, dEarthW * 2.6));
+            }
+          }
         }
 
         threeControls.maxDistance = isRealScaleSpace ? 14000 : 1500;
-        threeControls.minDistance = focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0;
+        const rawMinDist = focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0;
+        threeControls.minDistance = isRealScaleSpace ? Math.max(0.0012, rawMinDist) : rawMinDist;
 
         if (isZoomingToTarget) {
-          const idealDistance = isRealScaleSpace ? effRadius * 4.8 : (effRadius * 4.8 + 6);
+          const idealDistance = isRealScaleSpace
+            ? (customRealIdealDist !== null ? customRealIdealDist : Math.max(0.0024, effRadius * 4.8))
+            : (effRadius * 4.8 + 6);
           const camOffset = threeCamera.position.clone().sub(threeControls.target);
           const distDiff = Math.abs(camOffset.length() - idealDistance);
           if (distDiff > Math.max(0.0005, idealDistance * 0.08)) {
