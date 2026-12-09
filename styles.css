@@ -72,7 +72,7 @@ body {
   pointer-events: none;
 }
 .drawer-hidden {
-  transform: translateX(110%);
+  transform: translateX(calc(100% + 2rem));
   opacity: 0;
   pointer-events: none;
 }
@@ -137,15 +137,14 @@ canvas {
     font-size: 12px !important;
   }
 
-  /* 3. לוח הבקרה הנפתח: מכסה את כל המסך נקי מלמעלה עד למטה */
-  aside {
-    top: 0 !important;
-    bottom: 0 !important;
-    width: 100vw !important;
-    max-width: 100vw !important;
-    height: 100dvh !important;
+  /* 3. לוח הבקרה הנפתח: מותאם נקי לגובה אזור התצוגה מתחת לסרגל העליון */
+  aside#infoDrawer {
+    top: 0.5rem !important;
+    right: 0.5rem !important;
+    width: calc(100% - 1rem) !important;
+    max-width: calc(100% - 1rem) !important;
+    max-height: calc(100% - 1rem) !important;
     z-index: 60 !important;
-    padding-bottom: 3rem !important;
   }
 
   /* הקטנת ריווחים קלה בכרטיסים כדי שייכנס יותר תוכן */
@@ -231,4 +230,57 @@ canvas {
 /* === מצב ראיית לילה אדום (Night Mode — בסגנון סטלריום) === */
 body.night-red-mode {
   filter: sepia(100%) hue-rotate(-52deg) saturate(380%) brightness(0.76) contrast(1.06);
+}
+/* === כפתורי אייקון אחידים לסרגל התחתון (חלל + אופק) === */
+.hud-icon-btn {
+  width: 2.25rem;
+  height: 2.25rem;
+  border-radius: 0.75rem;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 1rem;
+  line-height: 1;
+  transition: background-color 0.18s ease, border-color 0.18s ease, color 0.18s ease, transform 0.12s ease;
+  cursor: pointer;
+  flex-shrink: 0;
+}
+.hud-icon-btn:active {
+  transform: scale(0.94);
+}
+
+/* שורה בתפריט פעולות + כפתור עזרה (?) */
+.menu-item-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.35rem;
+}
+.help-info-btn {
+  width: 1.15rem;
+  height: 1.15rem;
+  border-radius: 9999px;
+  border: 1px solid rgba(56, 189, 248, 0.35);
+  background: rgba(15, 23, 42, 0.9);
+  color: #7dd3fc;
+  font-size: 10px;
+  font-weight: 800;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  cursor: pointer;
+  transition: background-color 0.15s ease, color 0.15s ease, border-color 0.15s ease;
+}
+.help-info-btn:hover {
+  background: rgba(56, 189, 248, 0.25);
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #ffffff;
+}
+.menu-accordion summary {
+  list-style: none;
+}
+.menu-accordion summary::-webkit-details-marker {
+  display: none;
 }

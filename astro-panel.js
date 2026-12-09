@@ -15,12 +15,15 @@ const ZODIAC_SIGN_NAMES = [
 function toggleAstroInfoPanel(force) {
   isAstroInfoPanelOpen = typeof force === "boolean" ? force : !isAstroInfoPanelOpen;
   const panel = document.getElementById("astroInfoPanel");
-  const btn = document.getElementById("btnToggleAstroInfo");
+  const btnHor = document.getElementById("btnToggleAstroInfo");
+  const btnSpc = document.getElementById("btnToggleAstroInfoSpace");
   if (panel) panel.classList.toggle("hidden", !isAstroInfoPanelOpen);
-  if (btn) btn.classList.toggle("active-nav-btn", isAstroInfoPanelOpen);
+  if (btnHor) btnHor.classList.toggle("active-nav-btn", isAstroInfoPanelOpen);
+  if (btnSpc) btnSpc.classList.toggle("active-nav-btn", isAstroInfoPanelOpen);
   if (isAstroInfoPanelOpen) {
     lastAstroPanelRenderMs = 0;
     if (isGroundMode) updateGroundHorizonCamera();
+    else updateAstroInfoPanel(true);
   }
 }
 
@@ -129,17 +132,54 @@ function getCachedBodyRiseTransitSet(bodyName, observer, locKey, activeDateObj, 
   return res;
 }
 
+function resolveSpaceFocusedInfoTarget() {
+  if (!focusedTarget) return { selStar: null, tracked: null, isEarth: false };
+  if (focusedTarget === threeEarthMesh) return { selStar: null, tracked: null, isEarth: true };
+  if (focusedTarget === threeSunMesh || focusedTarget === threeMoonMesh) {
+    return { selStar: null, tracked: focusedTarget, isEarth: false };
+  }
+  const pObj = threePlanets.find(p => p.mesh === focusedTarget);
+  if (pObj) {
+    if (pObj.data.isEarth) return { selStar: null, tracked: null, isEarth: true };
+    return { selStar: null, tracked: focusedTarget, isEarth: false };
+  }
+  if (typeof minorBodiesList !== "undefined" && minorBodiesList.length) {
+    for (let i = 0; i < minorBodiesList.length; i++) {
+      const it = minorBodiesList[i];
+      if (it.mesh === focusedTarget) return { selStar: it.pickObj, tracked: null, isEarth: false };
+      if (it.charonObj && it.charonObj.mesh === focusedTarget) return { selStar: it.charonObj.pickObj, tracked: null, isEarth: false };
+    }
+  }
+  if (typeof saturnMoonsList !== "undefined" && saturnMoonsList.length) {
+    const sm = saturnMoonsList.find(m => m.mesh === focusedTarget);
+    if (sm && sm.pickObj) return { selStar: sm.pickObj, tracked: null, isEarth: false };
+  }
+  return { selStar: null, tracked: focusedTarget, isEarth: false };
+}
+
 function updateAstroInfoPanel(force = false) {
-  if (!isAstroInfoPanelOpen || !isGroundMode) return;
+  if (!isAstroInfoPanelOpen || (activeView !== "horizon" && activeView !== "solar")) return;
   const panel = document.getElementById("astroInfoPanel");
   const titleEl = document.getElementById("astroInfoTitle");
   const subEl = document.getElementById("astroInfoSubtitle");
   const bodyEl = document.getElementById("astroInfoBody");
   if (!panel || !titleEl || !subEl || !bodyEl) return;
 
-  const targetKey = groundSelectedStar
-    ? `star_${groundSelectedStar.hipId || groundSelectedStar.name}`
-    : (groundTrackedTarget ? `obj_${groundTrackedTarget.uuid}` : "none");
+  let activeSelStar = isGroundMode ? groundSelectedStar : null;
+  let activeTracked = isGroundMode ? groundTrackedTarget : null;
+  let isEarthSpace = false;
+  if (!isGroundMode) {
+    const resolved = resolveSpaceFocusedInfoTarget();
+    activeSelStar = resolved.selStar;
+    activeTracked = resolved.tracked;
+    isEarthSpace = resolved.isEarth;
+  }
+
+  const targetKey = isEarthSpace
+    ? "space_earth"
+    : (activeSelStar
+      ? `star_${activeSelStar.hipId || activeSelStar.name}_${isGroundMode ? 1 : 0}`
+      : (activeTracked ? `obj_${activeTracked.uuid}_${isGroundMode ? 1 : 0}` : `none_${isGroundMode ? 1 : 0}`));
 
   const nowMs = performance.now();
   if (!force && targetKey === lastAstroPanelTargetKey && (nowMs - lastAstroPanelRenderMs) < 95) {
@@ -148,10 +188,12 @@ function updateAstroInfoPanel(force = false) {
   lastAstroPanelRenderMs = nowMs;
   lastAstroPanelTargetKey = targetKey;
 
-  if (targetKey === "none") {
+  if (targetKey.startsWith("none_")) {
     titleEl.textContent = "פרטי גרם שמיים";
-    subEl.textContent = "בחר כוכב או כוכב לכת בשמיים";
-    bodyEl.innerHTML = `<div class="text-slate-400 py-6 text-center">לחץ על כוכב, כוכב לכת, השמש או הירח במבט האופק כדי להציג נתונים אסטרונומיים מלאים בזמן אמת.</div>`;
+    subEl.textContent = isGroundMode ? "בחר כוכב או כוכב לכת בשמיים" : "לחץ על גרם שמיים במערכת השמש";
+    bodyEl.innerHTML = isGroundMode
+      ? `<div class="text-slate-400 py-6 text-center">לחץ על כוכב, כוכב לכת, השמש או הירח במבט האופק כדי להציג נתונים אסטרונומיים מלאים בזמן אמת.</div>`
+      : `<div class="text-slate-400 py-6 text-center">לחץ על השמש, כדור הארץ, הירח, כוכב לכת, ירח או שביט במערכת השמש כדי להציג נתונים אסטרונומיים מלאים בזמן אמת.</div>`;
     return;
   }
 
@@ -190,8 +232,49 @@ function updateAstroInfoPanel(force = false) {
   let riseStr = "—", transitStr = "—", setStr = "—";
   let conLabel = "";
 
-  if (groundSelectedStar) {
-    const s = groundSelectedStar;
+  // כרטיס ייעודי לכדור הארץ במבט החלל / כדור הארץ והירח
+  if (isEarthSpace) {
+    const row = (label, val, ltr = false, highlight = false) => `
+      <div class="flex items-baseline justify-between gap-2 py-0.5 border-b border-slate-800/50 last:border-b-0">
+        <span class="text-slate-400 shrink-0">${label}:</span>
+        <span ${ltr ? 'dir="ltr"' : ""} class="tabular-nums text-left font-medium ${highlight ? "text-amber-300" : "text-slate-100"}">${val}</span>
+      </div>
+    `;
+    const earthHelio = Astronomy.HelioVector("Earth", tAstro);
+    const rSunAU = Math.hypot(earthHelio.x, earthHelio.y, earthHelio.z);
+    const rSunKm = rSunAU * 149597870.7;
+    const lightSec = rSunAU * 499.004784;
+    const moonDistKm = moonEq.dist * 149597870.7;
+    const moonIllum = Astronomy.Illumination("Moon", tAstro);
+    const eSunEcl = eqToEclipticSph(sunEq.vec, toblDeg);
+
+    titleEl.textContent = "🌍 כדור הארץ (Earth)";
+    subEl.textContent = "כוכב הלכת השלישי מהשמש";
+    let html = "";
+    html += row("סוג", "כוכב לכת ארצי", false, true);
+    html += row("רדיוס משווני / ממוצע", "6,378 ק״מ / 6,371 ק״מ", false);
+    html += row("מרחק מהשמש", `${rSunAU.toFixed(5)} AU (${(rSunKm / 1e6).toFixed(2)}M ק״מ)`, true, true);
+    html += row("זמן הגעת אור השמש", `${Math.floor(lightSec / 60)} דק׳ ${(lightSec % 60).toFixed(1)} שנ׳`, false);
+    html += row("נטיית ציר הסיבוב (בתאריך)", fmtAstroDMS(toblDeg, false), true);
+    html += row("מהירות מסלולית ממוצעת", "29.78 ק״מ לשנייה", false);
+    html += row("מזל השמש הנראה מכדוה״א", fmtZodiacPosition(eSunEcl.lon), false, true);
+
+    html += `<div class="pt-1.5 pb-0.5 text-[10px] font-bold text-sky-400">📍 נקודת התצפית הפעילה</div>`;
+    html += row("מיקום נבחר", loc.name, false, true);
+    html += row("קואורדינטות (רוחב / אורך)", `${loc.lat.toFixed(4)}° / ${loc.lon.toFixed(4)}°`, true);
+    html += row("גובה מעל פני הים", `${Math.max(0, Number(loc.elevation) || 0).toLocaleString()} מטר`, false);
+    html += row("זמן כוכבים ממוצע / נדמה", `${fmtAstroHMS(lastMeanHours)} / ${fmtAstroHMS(lastAppHours)}`, true);
+
+    html += `<div class="pt-1.5 pb-0.5 text-[10px] font-bold text-sky-400">☀️🌙 השמש והירח מהמיקום כרגע</div>`;
+    html += row("אזימוט/גובה שמשי", `${fmtAstroDMS(sunHor.azimuth, true)} / ${fmtAstroDMS(sunHor.altitude, true)}`, true);
+    html += row("אזימוט/גובה ירחי", `${fmtAstroDMS(moonHor.azimuth, true)} / ${fmtAstroDMS(moonHor.altitude, true)}`, true);
+    html += row("מרחק הירח / אחוז הארה", `${Math.round(moonDistKm).toLocaleString()} ק״מ • ${(moonIllum.phase_fraction * 100).toFixed(1)}%`, false);
+    bodyEl.innerHTML = html;
+    return;
+  }
+
+  if (activeSelStar) {
+    const s = activeSelStar;
     title = s.name;
     if (s.isPlanetMoon && s.mesh && threeEarthMesh) {
       const md = s.moonData;
@@ -256,14 +339,36 @@ function updateAstroInfoPanel(force = false) {
           ? `${Math.floor(lightSec / 60)} דק׳ ${(lightSec % 60).toFixed(0)} שנ׳`
           : `${Math.floor(lightSec / 3600)} ש׳ ${Math.floor((lightSec % 3600) / 60)} דק׳`);
 
-      const pYrs = typeof getMinorBodyOrbitPeriodYears === "function" ? getMinorBodyOrbitPeriodYears(md) : null;
-      extraRows.push(["מרחק מכדור הארץ", s.deltaAU < 0.05 ? `${Math.round(distKm).toLocaleString()} ק״מ (${s.deltaAU.toFixed(5)} AU)` : `${s.deltaAU.toFixed(4)} AU (${Math.round(distKm / 1e6).toLocaleString()}M ק״מ)`, true]);
+      const liveOsc = s.liveOsc || null;
+      const pYrs = liveOsc
+        ? liveOsc.periodYears
+        : (typeof getMinorBodyOrbitPeriodYears === "function" ? getMinorBodyOrbitPeriodYears(md) : null);
+      const effE = liveOsc ? liveOsc.e : md.e;
+      const effInc = liveOsc ? liveOsc.incDeg : md.inc;
+
+      if (s.deltaAU < 0.01) {
+        const surfKm = typeof s.surfaceAltKm === "number" ? s.surfaceAltKm : Math.max(0, distKm - 6371.0);
+        extraRows.push(["מרחק ממרכז כדור הארץ", `${Math.round(distKm).toLocaleString()} ק״מ (${s.deltaAU.toFixed(5)} AU)`, true]);
+        extraRows.push(["גובה משוער מעל פני הקרקע", `${Math.round(surfKm).toLocaleString()} ק״מ`, false]);
+        if (isGroundMode && typeof s.topoDistKm === "number" && Math.abs(s.topoDistKm - distKm) > 150) {
+          extraRows.push(["מרחק אלכסוני מהצופה", `${Math.round(s.topoDistKm).toLocaleString()} ק״מ`, false]);
+        }
+      } else {
+        extraRows.push(["מרחק מכדור הארץ", s.deltaAU < 0.05 ? `${Math.round(distKm).toLocaleString()} ק״מ (${s.deltaAU.toFixed(5)} AU)` : `${s.deltaAU.toFixed(4)} AU (${Math.round(distKm / 1e6).toLocaleString()}M ק״מ)`, true]);
+      }
       extraRows.push(["מרחק מהשמש", `${s.rAU.toFixed(4)} AU`, true]);
       extraRows.push(["זמן הגעת האור", lightStr, false]);
       extraRows.push(["אילונגציה / זווית פאזה", `${s.elongDeg.toFixed(1)}° / ${s.phaseDeg.toFixed(1)}°`, true]);
       extraRows.push(["קוטר משוער", md.radiusKm < 1 ? `${Math.round(md.radiusKm * 2000).toLocaleString()} מטר` : `${Math.round(md.radiusKm * 2).toLocaleString()} ק״מ`, false]);
-      extraRows.push(["זמן הקפה סביב השמש", pYrs ? `${pYrs.toFixed(2)} שנים` : "מסלול פתוח / אלפי שנים", false]);
-      extraRows.push(["אקסצנטריות / נטייה", `e=${md.e.toFixed(4)} • i=${md.inc.toFixed(1)}°`, true]);
+      extraRows.push(["זמן הקפה סביב השמש", pYrs ? `${pYrs.toFixed(2)} שנים (${Math.round(pYrs * 365.25).toLocaleString()} ימים)` : "מסלול פתוח / אלפי שנים", false]);
+      extraRows.push(["אקסצנטריות / נטייה", `e=${effE.toFixed(4)} • i=${effInc.toFixed(2)}°`, true]);
+      extraRows.push([
+        "מודל חישוב מסלול",
+        md.useAstroPluto
+          ? "JPL DE405 (כבידה מלאה)"
+          : (s.isNBody ? "N-Body חי (שמש + 8 כוכבי לכת + ירח)" : "קפלרי (מחוץ לחלון ה-N-Body)"),
+        false
+      ]);
       if (md.discovery) extraRows.push(["גילוי", md.discovery, false]);
       if (md.note) extraRows.push(["מאפיין", md.note, false]);
     } else if (s.isSatellite && s.satData) {
@@ -354,24 +459,24 @@ function updateAstroInfoPanel(force = false) {
       riseStr = fmtAstroClockH(transitH - halfDaySolarH);
       setStr = fmtAstroClockH(transitH + halfDaySolarH);
     }
-  } else if (groundTrackedTarget) {
+  } else if (activeTracked) {
     let bodyName = null;
     let radiusKm = 0;
 
-    if (groundTrackedTarget === threeSunMesh) {
+    if (activeTracked === threeSunMesh) {
       bodyName = "Sun";
       title = "☀️ השמש (Sun)";
       subtitle = "כוכב מערכת השמש (G2V)";
       typeLabel = "כוכב (שמש)";
       radiusKm = 696340;
-    } else if (groundTrackedTarget === threeMoonMesh) {
+    } else if (activeTracked === threeMoonMesh) {
       bodyName = "Moon";
       title = "🌙 הירח (Moon)";
       subtitle = "לוויין טבעי של כדור הארץ";
       typeLabel = "ירח";
       radiusKm = 1737.4;
     } else {
-      const pObj = threePlanets.find(p => p.mesh === groundTrackedTarget);
+      const pObj = threePlanets.find(p => p.mesh === activeTracked);
       if (pObj) {
         bodyName = ASTRO_BODY_MAP[pObj.data.id] || null;
         title = `🪐 ${pObj.data.name} (${bodyName || pObj.data.id})`;
@@ -379,9 +484,9 @@ function updateAstroInfoPanel(force = false) {
         typeLabel = "כוכב לכת";
         radiusKm = pObj.data.radiusKm || 3000;
       } else {
-        title = groundTrackedTarget.userData?.name || "גרם שמיים";
-        subtitle = "ירח גליליאני של צדק";
-        typeLabel = "ירח של צדק";
+        title = activeTracked.userData?.name || "גרם שמיים";
+        subtitle = "ירח טבעי במערכת השמש";
+        typeLabel = "ירח";
       }
     }
 
@@ -441,7 +546,7 @@ function updateAstroInfoPanel(force = false) {
       const obsPos = new THREE.Vector3();
       const tPos = new THREE.Vector3();
       threeEarthMesh.getWorldPosition(obsPos);
-      groundTrackedTarget.getWorldPosition(tPos);
+      activeTracked.getWorldPosition(tPos);
       const dirEcl = tPos.sub(obsPos).normalize();
       if (typeof unrefractWorldDir === "function" && typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid) {
         unrefractWorldDir(dirEcl, lastHorizonBasis.worldUp, dirEcl);
@@ -524,5 +629,7 @@ function updateAstroInfoPanel(force = false) {
 
   bodyEl.innerHTML = html;
 }
+
+
 
 

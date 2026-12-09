@@ -429,7 +429,6 @@ function exitGroundHorizonMode() {
 
   if (groundHorizonGroup) groundHorizonGroup.visible = false;
   if (groundReticleEl) groundReticleEl.style.display = "none";
-  toggleAstroInfoPanel(false);
   resetDeepSkyForSpaceMode();
   if (typeof resetGaiaStarsForSpaceMode === "function") resetGaiaStarsForSpaceMode();
   if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();
@@ -821,17 +820,14 @@ function getIdealGroundZoomFov() {
 }
 
 function updateGroundAutoZoomButton() {
-  const lbl = document.getElementById("labelGroundAutoZoom");
   const btn = document.getElementById("btnGroundAutoZoom");
-  if (!lbl || !btn) return;
+  if (!btn) return;
   const hasTarget = Boolean(groundTrackedTarget || groundSelectedStar);
   const isZoomedIn = groundTargetFov < 25;
 
   if (isZoomedIn && (!hasTarget || groundTargetFov <= getIdealGroundZoomFov() * 1.35)) {
-    lbl.textContent = "הרחק (\\)";
     btn.classList.add("active-nav-btn");
   } else {
-    lbl.textContent = "זום לעצם (/)";
     btn.classList.remove("active-nav-btn");
   }
 }
@@ -1454,7 +1450,7 @@ function updateGroundHorizonCamera() {
       const tAzDeg = ((Math.atan2(tDir.dot(worldEast), tDir.dot(worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
       selectedInfoText = ` | ${icon} ${tName} (גובה ${tAltDeg}°, אזימוט ${tAzDeg.toFixed(1)}°${distText})`;
     }
-    hudEl.textContent = `📍 ${loc.name} | מבט: ${dirName} (${Math.round(groundAzimuthDeg)}°) | גובה מבט: ${Math.round(groundElevationDeg)}° | גובה שמש: ${sunDeg}° | גובה ירח: ${moonDegText}${selectedInfoText}`;
+    hudEl.textContent = `מבט: ${dirName} (${Math.round(groundAzimuthDeg)}°) | גובה מבט: ${Math.round(groundElevationDeg)}° | גובה שמש: ${sunDeg}° | גובה ירח: ${moonDegText}${selectedInfoText}`;
   }
 }
 
@@ -1493,5 +1489,7 @@ function findNearestSunMoonInHorizon(rayWorldDir, fovDeg) {
   }
   return bestMesh;
 }
+
+
 
 

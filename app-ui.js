@@ -101,7 +101,7 @@ function updateHalachicTable() {
   d3.select("#statMoonAge").text(`${zmanim.moonAge.toFixed(1)} ימים`);
 
   const locName = LOCATIONS[activeLocationKey].name;
-  d3.select("#headerCityName").text(locName);
+  updateHeaderCityBadge();
   d3.select("#badgeCurrentCityTable").text(locName);
 
   let badgeLabel = "לילה";
@@ -131,6 +131,15 @@ function updateHalachicTable() {
 /* =========================================================================
    7. VIEW NAVIGATION & EVENT LISTENERS
    ========================================================================= */
+function updateHeaderCityBadge() {
+  const loc = LOCATIONS[activeLocationKey];
+  const el = document.getElementById("headerCityName");
+  if (!el || !loc) return;
+  const latStr = typeof loc.lat === "number" ? loc.lat.toFixed(2) : "0.00";
+  const lonStr = typeof loc.lon === "number" ? loc.lon.toFixed(2) : "0.00";
+  el.innerHTML = `<span>📍 ${loc.name}</span><span dir="ltr" class="text-slate-400 font-sci-fi text-[10px]">(${latStr}°, ${lonStr}°)</span>`;
+}
+
 function switchView(viewName) {
   activeView = viewName;
 
@@ -166,27 +175,42 @@ function switchView(viewName) {
   const orbitMenuWrapperEl = document.getElementById("orbitMenuWrapper");
   const solarBtnRow = document.getElementById("solarBtnRow");
   const horizonBtnRow = document.getElementById("horizonBtnRow");
-  const earthZoomStatusEl = document.getElementById("earthZoomStatus");
+  const toggleHudBtn = document.getElementById("btnToggleBottomHud");
+  document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+  document.getElementById("skySearchPanel")?.classList.add("hidden");
+  document.getElementById("obsToolsPanel")?.classList.add("hidden");
 
   if (viewName === "solar") {
     exitGroundHorizonMode();
     if (orbitMenuWrapperEl && solarBtnRow) {
-      solarBtnRow.insertBefore(orbitMenuWrapperEl, earthZoomStatusEl || null);
+      solarBtnRow.appendChild(orbitMenuWrapperEl);
     }
     solarControls.classList.remove("hidden");
     if (horizonControls) horizonControls.classList.add("hidden");
+    if (toggleHudBtn) toggleHudBtn.classList.remove("hidden");
     initSolarSystem3D();
+    if (typeof applySharedLayerPrefsForMode === "function") applySharedLayerPrefsForMode("space");
+    if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
   } else if (viewName === "horizon") {
     if (orbitMenuWrapperEl && horizonBtnRow) {
       horizonBtnRow.appendChild(orbitMenuWrapperEl);
     }
     solarControls.classList.add("hidden");
     if (horizonControls) horizonControls.classList.remove("hidden");
+    if (toggleHudBtn) toggleHudBtn.classList.remove("hidden");
     enterGroundHorizonMode();
+    if (typeof applySharedLayerPrefsForMode === "function") applySharedLayerPrefsForMode("horizon");
+    if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
   } else {
     exitGroundHorizonMode();
+    if (typeof toggleAstroInfoPanel === "function") toggleAstroInfoPanel(false);
     solarControls.classList.add("hidden");
     if (horizonControls) horizonControls.classList.add("hidden");
+    if (toggleHudBtn) toggleHudBtn.classList.add("hidden");
+  }
+
+  if (typeof updateBottomHudTogglePosition === "function") {
+    requestAnimationFrame(updateBottomHudTogglePosition);
   }
 
   if (viewName === "azimuth") initAzimuthViewD3();
@@ -393,11 +417,7 @@ document.getElementById("selectLocation").addEventListener("change", (e) => {
   if (typeof refreshSelectedCityVisuals === "function") {
     refreshSelectedCityVisuals();
   }
-  const loc = LOCATIONS[activeLocationKey];
-  const statusEl = document.getElementById("earthZoomStatus");
-  if (statusEl && loc) {
-    statusEl.textContent = `📍 נבחר: ${loc.name} (${loc.lat.toFixed(2)}°, ${loc.lon.toFixed(2)}°)`;
-  }
+  updateHeaderCityBadge();
   refreshActiveView();
   updateHalachicTable();
 });
@@ -595,7 +615,107 @@ try {
   }
 } catch (e) {}
 
-// --- תפריט שליטה במסלולים וקווים ---
+// --- תפריט פעולות (מותאם למסך הפעיל + מצב עצמאי לכל מסך עבור השכבות המשותפות) ---
+const VIEW_LAYER_PREFS = {
+  space: {
+    zodiacGrid: false,
+    otherConstellations: false,
+    milkyWay: true,
+    satellites: true,
+    satelliteOrbits: false,
+    minorDwarf: true,
+    minorAsteroid: true,
+    minorComet: true
+  },
+  horizon: {
+    zodiacGrid: false,
+    otherConstellations: false,
+    milkyWay: true,
+    satellites: true,
+    satelliteOrbits: false,
+    minorDwarf: true,
+    minorAsteroid: true,
+    minorComet: true
+  }
+};
+
+const SHARED_LAYER_CHECKBOX_MAP = {
+  space: {
+    zodiacGrid: "chkSpaceZodiacGrid",
+    otherConstellations: "chkSpaceOtherConstellations",
+    milkyWay: "chkSpaceMilkyWay",
+    satellites: "chkSpaceSatellites",
+    satelliteOrbits: "chkSpaceSatelliteOrbits",
+    minorDwarf: "chkSpaceMinorDwarfs",
+    minorAsteroid: "chkSpaceMinorAsteroids",
+    minorComet: "chkSpaceMinorComets"
+  },
+  horizon: {
+    zodiacGrid: "chkHorizonZodiacGrid",
+    otherConstellations: "chkHorizonOtherConstellations",
+    milkyWay: "chkHorizonMilkyWay",
+    satellites: "chkHorizonSatellites",
+    satelliteOrbits: "chkHorizonSatelliteOrbits",
+    minorDwarf: "chkHorizonMinorDwarfs",
+    minorAsteroid: "chkHorizonMinorAsteroids",
+    minorComet: "chkHorizonMinorComets"
+  }
+};
+
+function applySingleSharedLayerToEngine(layerKey, val) {
+  const on = Boolean(val);
+  if (layerKey === "zodiacGrid" && typeof setOrbitLayerVisible === "function") setOrbitLayerVisible("zodiacGrid", on);
+  else if (layerKey === "otherConstellations" && typeof setOtherConstellationsVisible === "function") setOtherConstellationsVisible(on);
+  else if (layerKey === "milkyWay" && typeof setMilkyWayVisible === "function") setMilkyWayVisible(on);
+  else if (layerKey === "satellites" && typeof setSatellitesVisible === "function") setSatellitesVisible(on);
+  else if (layerKey === "satelliteOrbits" && typeof setSatelliteOrbitsVisible === "function") setSatelliteOrbitsVisible(on);
+  else if (layerKey === "minorDwarf" && typeof setMinorBodyCategoryVisible === "function") setMinorBodyCategoryVisible("dwarf", on);
+  else if (layerKey === "minorAsteroid" && typeof setMinorBodyCategoryVisible === "function") setMinorBodyCategoryVisible("asteroid", on);
+  else if (layerKey === "minorComet" && typeof setMinorBodyCategoryVisible === "function") setMinorBodyCategoryVisible("comet", on);
+}
+
+function setSharedLayerForCurrentMode(layerKey, val) {
+  const mode = isGroundMode ? "horizon" : "space";
+  if (!(layerKey in VIEW_LAYER_PREFS[mode])) return;
+  VIEW_LAYER_PREFS[mode][layerKey] = Boolean(val);
+  const cbId = SHARED_LAYER_CHECKBOX_MAP[mode][layerKey];
+  const cb = cbId ? document.getElementById(cbId) : null;
+  if (cb) cb.checked = Boolean(val);
+  applySingleSharedLayerToEngine(layerKey, val);
+}
+
+function applySharedLayerPrefsForMode(mode) {
+  const isHor = (mode === "horizon");
+  const spaceBox = document.getElementById("orbitMenuSpaceView");
+  const horBox = document.getElementById("orbitMenuHorizonView");
+  const titleEl = document.getElementById("orbitMenuTitle");
+  if (spaceBox) spaceBox.classList.toggle("hidden", isHor);
+  if (horBox) horBox.classList.toggle("hidden", !isHor);
+  if (titleEl) titleEl.textContent = isHor ? "☰ תפריט פעולות — מבט אופק" : "☰ תפריט פעולות — מערכת השמש";
+
+  const prefs = VIEW_LAYER_PREFS[isHor ? "horizon" : "space"];
+  const cbMap = SHARED_LAYER_CHECKBOX_MAP[isHor ? "horizon" : "space"];
+  Object.keys(prefs).forEach(k => {
+    const cb = document.getElementById(cbMap[k]);
+    if (cb) cb.checked = Boolean(prefs[k]);
+    applySingleSharedLayerToEngine(k, prefs[k]);
+  });
+}
+
+function syncSpaceAllOrbitsState(checked) {
+  const on = Boolean(checked);
+  VIEW_LAYER_PREFS.space.zodiacGrid = on;
+  VIEW_LAYER_PREFS.space.satelliteOrbits = on;
+  const cbZ = document.getElementById("chkSpaceZodiacGrid");
+  if (cbZ) cbZ.checked = on;
+  const cbSat = document.getElementById("chkSpaceSatelliteOrbits");
+  if (cbSat) cbSat.checked = on;
+  ["chkMinorOrbitDwarfs", "chkMinorOrbitAsteroids", "chkMinorOrbitComets"].forEach(id => {
+    const el = document.getElementById(id);
+    if (el) el.checked = on;
+  });
+}
+
 const btnOrbitMenu = document.getElementById("btnOrbitMenu");
 const orbitMenuPanel = document.getElementById("orbitMenuPanel");
 const orbitMenuWrapper = document.getElementById("orbitMenuWrapper");
@@ -617,6 +737,8 @@ if (btnOrbitMenu && orbitMenuPanel) {
   });
 
   document.addEventListener("click", (e) => {
+    const helpModal = document.getElementById("infoHelpModal");
+    if (helpModal && !helpModal.classList.contains("hidden") && helpModal.contains(e.target)) return;
     if (orbitMenuWrapper && !orbitMenuWrapper.contains(e.target)) {
       orbitMenuPanel.classList.add("hidden");
     }
@@ -627,10 +749,6 @@ if (chkToggleAllOrbits) {
   chkToggleAllOrbits.addEventListener("change", (e) => {
     const checked = e.target.checked;
     orbitItemCheckboxes.forEach(cb => { cb.checked = checked; });
-    const chkMinorOrbitsEl = document.getElementById("chkMinorOrbits");
-    if (chkMinorOrbitsEl) chkMinorOrbitsEl.checked = checked;
-    const chkSatOrbitsEl = document.getElementById("chkSatelliteOrbits");
-    if (chkSatOrbitsEl) chkSatOrbitsEl.checked = checked;
     if (typeof setAllOrbitLayersVisible === "function") {
       setAllOrbitLayersVisible(checked);
     }
@@ -649,13 +767,50 @@ orbitItemCheckboxes.forEach(cb => {
   });
 });
 
-// --- קיפול ופתיחה חלקה של הסרגל התחתון (מערכת השמש + מבט אופק) ---
+// חיבור 8 השכבות המשותפות — בנפרד לחלל ובנפרד לאופק
+["space", "horizon"].forEach(mode => {
+  const cbMap = SHARED_LAYER_CHECKBOX_MAP[mode];
+  Object.keys(cbMap).forEach(layerKey => {
+    const el = document.getElementById(cbMap[layerKey]);
+    if (!el) return;
+    el.addEventListener("change", (e) => {
+      VIEW_LAYER_PREFS[mode][layerKey] = Boolean(e.target.checked);
+      const isCurrent = (mode === "horizon") === Boolean(isGroundMode);
+      if (isCurrent) {
+        applySingleSharedLayerToEngine(layerKey, e.target.checked);
+      }
+    });
+  });
+});
+
+// --- קיפול ופתיחה חלקה של הסרגל התחתון (חלל + אופק) עם הצמדה חכמה ללא התנגשות ---
 const btnToggleBottomHud = document.getElementById("btnToggleBottomHud");
 const solarHudBar = document.getElementById("solarOverlayControls");
 const horizonHudBar = document.getElementById("horizonOverlayControls");
 const iconToggleBottomHud = document.getElementById("iconToggleBottomHud");
 const labelToggleBottomHud = document.getElementById("labelToggleBottomHud");
 let isBottomHudCollapsed = false;
+
+function updateBottomHudTogglePosition() {
+  if (!btnToggleBottomHud || btnToggleBottomHud.classList.contains("hidden")) return;
+  if (isBottomHudCollapsed) {
+    btnToggleBottomHud.style.bottom = "8px";
+    return;
+  }
+  const activeBar = (horizonHudBar && !horizonHudBar.classList.contains("hidden"))
+    ? horizonHudBar
+    : ((solarHudBar && !solarHudBar.classList.contains("hidden")) ? solarHudBar : null);
+  const barH = activeBar ? activeBar.offsetHeight : 40;
+  // הסרגל ממוקם ב-bottom-4 (16px) — הכפתור נצמד בדיוק 8px מעליו
+  btnToggleBottomHud.style.bottom = `${Math.max(58, barH + 24)}px`;
+}
+
+if (typeof ResizeObserver !== "undefined") {
+  const hudResizeObs = new ResizeObserver(() => updateBottomHudTogglePosition());
+  if (solarHudBar) hudResizeObs.observe(solarHudBar);
+  if (horizonHudBar) hudResizeObs.observe(horizonHudBar);
+}
+window.addEventListener("resize", updateBottomHudTogglePosition);
 
 if (btnToggleBottomHud) {
   btnToggleBottomHud.addEventListener("click", () => {
@@ -664,10 +819,9 @@ if (btnToggleBottomHud) {
     if (horizonHudBar) horizonHudBar.classList.toggle("bottom-hud-collapsed", isBottomHudCollapsed);
     if (iconToggleBottomHud) iconToggleBottomHud.textContent = isBottomHudCollapsed ? "▴" : "▾";
     if (labelToggleBottomHud) labelToggleBottomHud.classList.toggle("hidden", !isBottomHudCollapsed);
-
-    btnToggleBottomHud.classList.toggle("bottom-24", !isBottomHudCollapsed);
-    btnToggleBottomHud.classList.toggle("bottom-2", isBottomHudCollapsed);
+    updateBottomHudTogglePosition();
   });
+  requestAnimationFrame(updateBottomHudTogglePosition);
 }
 
 // --- מתגי קו התאריך ההלכתי (3D) ---
@@ -681,14 +835,8 @@ document.getElementById("chkDateLineTukachinsky")?.addEventListener("change", (e
     setHalachicDateLineVisible("tukachinsky", e.target.checked);
   }
 });
-document.getElementById("chkOtherConstellations")?.addEventListener("change", (e) => {
-  if (typeof setOtherConstellationsVisible === "function") {
-    setOtherConstellationsVisible(e.target.checked);
-  }
-});
-document.getElementById("chkMilkyWay")?.addEventListener("change", (e) => {
-  if (typeof setMilkyWayVisible === "function") setMilkyWayVisible(e.target.checked);
-});
+
+// --- שכבות אופק ייעודיות ---
 document.getElementById("chkDeepSkyObjects")?.addEventListener("change", (e) => {
   if (typeof setDeepSkyVisible === "function") setDeepSkyVisible(e.target.checked);
 });
@@ -701,17 +849,219 @@ document.getElementById("chkDsoLabels")?.addEventListener("change", (e) => {
 document.getElementById("chkGaiaDeepStars")?.addEventListener("change", (e) => {
   if (typeof setGaiaDeepStarsVisible === "function") setGaiaDeepStarsVisible(e.target.checked);
 });
-document.getElementById("chkMinorDwarfs")?.addEventListener("change", (e) => {
-  if (typeof setMinorBodyCategoryVisible === "function") setMinorBodyCategoryVisible("dwarf", e.target.checked);
+
+// --- 3 מתגי מסלול נפרדים לגופים הקטנים (חלל בלבד) ---
+document.getElementById("chkMinorOrbitDwarfs")?.addEventListener("change", (e) => {
+  if (typeof setMinorOrbitCategoryVisible === "function") setMinorOrbitCategoryVisible("dwarf", e.target.checked);
 });
-document.getElementById("chkMinorAsteroids")?.addEventListener("change", (e) => {
-  if (typeof setMinorBodyCategoryVisible === "function") setMinorBodyCategoryVisible("asteroid", e.target.checked);
+document.getElementById("chkMinorOrbitAsteroids")?.addEventListener("change", (e) => {
+  if (typeof setMinorOrbitCategoryVisible === "function") setMinorOrbitCategoryVisible("asteroid", e.target.checked);
 });
-document.getElementById("chkMinorComets")?.addEventListener("change", (e) => {
-  if (typeof setMinorBodyCategoryVisible === "function") setMinorBodyCategoryVisible("comet", e.target.checked);
+document.getElementById("chkMinorOrbitComets")?.addEventListener("change", (e) => {
+  if (typeof setMinorOrbitCategoryVisible === "function") setMinorOrbitCategoryVisible("comet", e.target.checked);
 });
-document.getElementById("chkMinorOrbits")?.addEventListener("change", (e) => {
-  if (typeof setMinorOrbitsVisible === "function") setMinorOrbitsVisible(e.target.checked);
+
+// --- מילון הסברים לבאנר העזרה (?) בתפריט הפעולות ---
+const MENU_HELP_TOPICS = {
+  moonNodes: {
+    icon: "☊",
+    title: "מסלול הירח וצמתי התלי (ראש וזנב התלי)",
+    body: "מסלול הירח נטוי בכ-5.14° ביחס למישור המילקה של השמש. שתי הנקודות האדומות הן נקודות החיתוך (ראש התלי וזנב התלי) — רק כשהירח חולף קרוב אליהן במולד או במילוא מתרחשים ליקויי חמה ולבנה.",
+    tip: "שימושי במיוחד להבנת תזמון ליקויים ומחזור הדראקוני של הירח."
+  },
+  minorDwarfs: {
+    icon: "🪐",
+    title: "כוכבי לכת ננסיים",
+    body: "גופים כדוריים המקיפים את השמש (פלוטו והירח שלו כארון, קרס, אריס, האומיה ומאקה-מאקה), בעלי מסלולים אליפטיים ונטויים במיוחד — רובם בחגורת קויפר מעבר לנפטון.",
+    tip: "במבט אופק ניתן לחפש את פלוטו ולעשות עליו זום עמוק כדי לראות את הירח כארון מסתובב סביבו."
+  },
+  minorAsteroids: {
+    icon: "🪨",
+    title: "אסטרואידים ראשיים וקרובי-ארץ",
+    body: "מציג את האסטרואידים הגדולים וסטה, פאלאס ויונו שבחגורת האסטרואידים, וכן את האסטרואיד קרוב-הארץ אפופיס שיחלוף קרוב במיוחד לכדור הארץ באפריל 2029.",
+    tip: "אפשר לקפוץ ישירות למעבר אפופיס 2029 מתוך לוח הבקרה."
+  },
+  minorComets: {
+    icon: "☄️",
+    title: "שביטים וזנבות יונים ואבק",
+    body: "מציג שביטים היסטוריים ופעילים (האלי, אנקה, 67P, הייל-בופ, ניאווייז וצוצ׳ינשאן-אטלס) עם קומה זוהרת, זנב יונים כחול המצביע הרחק מהשמש וזנב אבק מעוקל שמתעצמים בהתקרבותם לשמש.",
+    tip: "קפיצה לשנים כמו 1986, 1997, 2020 או 2024 תציג את השביטים בשיא בהירותם."
+  },
+  zodiacGrid: {
+    icon: "♈",
+    title: "קווי 12 המזלות ומישור המילקה",
+    body: "מציג את קו המילקה (מסלולה השנתי של השמש בשמיים), רצועת המזלות ברוחב ±22° המחולקת ל-12 משבצות של 30°, וקווי 12 קבוצות המזלות האמיתיות.",
+    tip: "מאפשר לראות במבט אחד באיזה מזל נמצאים כרגע השמש, הירח וכוכבי הלכת."
+  },
+  otherConstellations: {
+    icon: "✨",
+    title: "76 קבוצות הכוכבים הנוספות",
+    body: "מציג את קווי הדמויות של שאר 76 קבוצות הכוכבים הרשמיות (כגון הדובה הגדולה, אוריון, קסיופאה וברבור), שמשלימות יחד עם 12 המזלות את כל 88 קבוצות השמיים.",
+    tip: "מצוין לזיהוי מהיר של כוכבים ומציאת כוכב הצפון דרך הדובה הגדולה."
+  },
+  constBounds: {
+    icon: "🗺️",
+    title: "גבולות קבוצות כוכבים (IAU)",
+    body: "מציג את קווי הגבול הרשמיים של האיגוד האסטרונומי הבינלאומי (IAU) המחלקים את כל כיפת השמיים ל-88 אזורים מדויקים — כך שכל כוכב או גלקסיה שייכים לקבוצה מוגדרת.",
+    tip: "קיצור מקלדת מהיר במבט אופק: B."
+  },
+  constArt: {
+    icon: "🎨",
+    title: "איורי קבוצות כוכבים",
+    body: "מקרין על שמי הלילה את האיורים הקלאסיים של 88 קבוצות הכוכבים (בסגנון סטלריום), מיושרים במדויק על כוכבי העוגן האמיתיים של כל קבוצה.",
+    tip: "קיצור מקלדת מהיר במבט אופק: R."
+  },
+  milkyWay: {
+    icon: "🌌",
+    title: "שביל החלב (מישור הגלקסיה)",
+    body: "מציג את רצועת הכוכבים וענני האבק של הגלקסיה שלנו לפי הקואורדינטות הגלקטיות האמיתיות, כולל הבליטה המרכזית בכיוון קבוצת קשת ובקע האבק הגדול.",
+    tip: "נראות שביל החלב מושפעת אוטומטית מסולם זיהום האור (Bortle) ומאור הירח."
+  },
+  dso: {
+    icon: "🌀",
+    title: "גרמי שמיים עמוקים (DSO)",
+    body: "Deep Sky Objects — שכבה הכוללת מאות גלקסיות, ערפיליות וצבירי כוכבים (כגון גלקסיית אנדרומדה, ערפילית אוריון וכימה) עם צילומי אסטרו-צילום אמיתיים שנטענים בחדות גבוהה כשמגדילים אליהם.",
+    tip: "הדלק גם את תוויות ה-DSO או השתמש בחיפוש הכוכבים כדי לקפוץ לכל ערפילית."
+  },
+  meteorShowers: {
+    icon: "🌠",
+    title: "מטרות מטאורים ומוקדי הקרנה (Radiants)",
+    body: "מציג את מוקדי ההקרנה של 44 מטרות המטאורים הפעילים בתאריך הנבחר (כגון הפרסאידים באוגוסט והג׳מינידים בדצמבר) ומייצר מטאורים חיים הבוקעים מהם.",
+    tip: "לחיצה על אייקון המוקד בשמיים מציגה ב„פרטי עצם” את קצב השיא (ZHR) וגוף המקור."
+  },
+  gaia: {
+    icon: "🔭",
+    title: "כוכבי עומק בזום (Gaia DR3)",
+    body: "בזום טלסקופי עמוק, המערכת שולפת בזמן אמת כוכבים חלשים במיוחד (עד בהירות 16) ממאגר לוויין החלל האירופי Gaia DR3 עבור האזור שאליו אתה מביט.",
+    tip: "דורש חיבור אינטרנט פעיל וממלא את שדה הראייה בטלסקופ במאות כוכבים אמיתיים."
+  },
+  satellites: {
+    icon: "🛰️",
+    title: "תחנת החלל הבינלאומית (ISS) ולוויינים",
+    body: "עוקב בזמן אמת (חישוב SGP4) אחר תחנת החלל הבינלאומית, טלסקופ החלל האבל ותחנת טיאנגונג — כולל האם הלוויין מואר כרגע באור שמש או נסתר בצל כדור הארץ.",
+    tip: "בלחצן 🌠 (הלילה) תוכל לקפוץ בלחיצה אחת למעבר הקרוב של ה-ISS מעל עירך."
+  },
+  dateLineChazonIsh: {
+    icon: "🌐",
+    title: "קו התאריך — שיטת החזון איש / בעל המאור",
+    body: "מציג על גלובוס כדור הארץ את קו האורך 90° מזרחית לירושלים (125.23°E), שבו לפי שיטת בעל המאור והחזון איש מתחיל היום ההלכתי (השבת ומועדים) בחלקי מזרח אסיה ואוסטרליה.",
+    tip: "כדי לראות את הקו בבירור, עבור למסך „כדור הארץ והירח” וסובב את הגלובוס למזרח אסיה."
+  },
+  dateLineTukachinsky: {
+    icon: "🌐",
+    title: "קו התאריך — שיטת הרב טוקצ׳ינסקי",
+    body: "מציג על הגלובוס את קו האורך הנגדי ב-180° מירושלים (144.77°W באוקיינוס השקט), שבו לפי שיטת הרב יחיאל מיכל טוקצ׳ינסקי עובר קו התאריך ההלכתי.",
+    tip: "ניתן להדליק את שתי השיטות במקביל כדי להשוות את האזור השנוי במחלוקת."
+  },
+  bortle: {
+    icon: "🌃",
+    title: "סולם זיהום אור (Bortle 1–9)",
+    body: "מדד אסטרונומי בין 1 (שמי מדבר חשוכים לחלוטין) ל-9 (מרכז עיר מואר). משפיע באופן פיזיקלי על זוהר האופק, על ניגודיות שביל החלב ועל מספר הכוכבים הנראים בעין.",
+    tip: "לצפייה מיטבית בשביל החלב ובערפיליות, הורד את הסליידר לכיוון 1–2."
+  },
+  eqGrid: {
+    icon: "🧭",
+    title: "רשת משוונית (RA / Dec)",
+    body: "רשת קואורדינטות הצמודה לכיפת השמיים ומסתובבת איתה סביב הקוטב השמיימי (כוכב הצפון). משמשת אסטרונומים לאיתור קבוע של כוכבים, גלקסיות וערפיליות לפי עלייה ישרה (RA) ונטייה (Dec).",
+    tip: "קיצור מקלדת במבט אופק: E."
+  },
+  azGrid: {
+    icon: "📐",
+    title: "רשת אזימוטלית (אזימוט / גובה)",
+    body: "רשת קואורדינטות הקבועה לקרקע ולאופק של הצופה: קווים אנכיים לאזימוט (0° צפון, 90° מזרח, 180° דרום, 270° מערב) ומעגלים אופקיים לגובה במעלות מעל האופק (0° עד 90° בזניט).",
+    tip: "קיצור מקלדת במבט אופק: Z. שימושי מאוד למדידת גובה השמש והירח מעל האופק."
+  },
+  meridian: {
+    icon: "🟡",
+    title: "קו המרידיאן המקומי",
+    body: "הקשת העוברת בדיוק מצפון דרך הזניט (מרכז השמיים מעל הראש) ועד לדרום. ברגע שגרם שמיים חוצה את קו המרידיאן הוא מגיע לשיא גובהו היומי (חצות היום עבור השמש).",
+    tip: "קיצור מקלדת במבט אופק: ; (נקודה-פסיק)."
+  },
+  celEquator: {
+    icon: "🔵",
+    title: "קו המשווה השמיימי (Dec = 0°)",
+    body: "השלכה של קו המשווה של כדור הארץ על כיפת השמיים. בימי שוויון האביב והסתיו השמש חוצה את הקו הזה, והוא מפריד בין חצי כיפת השמיים הצפונית לדרומית.",
+    tip: "קיצור מקלדת במבט אופק: . (נקודה)."
+  },
+  oculars: {
+    icon: "🔭",
+    title: "סימולטור עינית טלסקופ ומצלמה (Oculars)",
+    body: "מצייר במרכז המסך מסגרת מדויקת של שדה הראייה שתראה דרך משקפת (10×50), טלסקופ 8 אינץ׳ עם עיניות שונות או מצלמת Full-Frame עם עדשת 200mm — כדי לתכנן תצפית או צילום מראש.",
+    tip: "בצע זום פנימה על הירח, שבתאי או אנדרומדה כדי לראות איך הם ממלאים את העינית."
+  },
+  angleRuler: {
+    icon: "📐",
+    title: "מד מרחק זוויתי בשמיים",
+    body: "מאפשר ללחוץ ולגרור בין כל שתי נקודות או כוכבים בשמיים כדי למדוד את המרחק הזוויתי המדויק ביניהם במעלות, דקות ושניות קשת.",
+    tip: "לסיום המדידה לחץ Esc או כבה את הכפתור בתפריט."
+  },
+  motionTrails: {
+    icon: "➰",
+    title: "שובל תנועה ונסיגה (Trails)",
+    body: "מצייר על רקע הכוכבים את מסלול התנועה של העצם הנבחר (או של מאדים כברירת מחדל) לאורך חודשים קדימה ואחורה — ומדגים בצורה מרהיבה את תופעת לולאת הנסיגה (Retrograde) של כוכבי הלכת.",
+    tip: "קיצור מקלדת במבט אופק: T. בחר כוכב לכת או את הירח כדי לראות את מסלולו."
+  },
+  analemma: {
+    icon: "♾️",
+    title: "עקומת אנלמה שנתית לשמש",
+    body: "מציגה את צורת הספרה 8 שהשמש מציירת בשמיים אם מצלמים אותה בדיוק באותה שעה בכל יום לאורך השנה — תוצאה של נטיית ציר כדור הארץ (23.44°) ומסלולו האליפטי (משוואת הזמן).",
+    tip: "הנקודות מסמנות את מיקום השמש ב-1 לכל חודש באותה שעה."
+  },
+  gyroCompass: {
+    icon: "🧭",
+    title: "מצפן חי בנייד (Gyroscope)",
+    body: "משתמש בחיישני המצפן והג׳ירוסקופ של הטלפון הנייד כדי להזיז את מפת השמיים בזמן אמת בהתאם לכיוון שאליו אתה מכוון את המכשיר.",
+    tip: "פועל במכשירים ניידים (באייפון נדרשת גישה מאובטחת ב-HTTPS ואישור חיישנים)."
+  }
+};
+
+function openMenuHelpModal(topicKey) {
+  const modal = document.getElementById("infoHelpModal");
+  const info = MENU_HELP_TOPICS[topicKey];
+  if (!modal || !info) return;
+  const icoEl = document.getElementById("infoHelpIcon");
+  const ttlEl = document.getElementById("infoHelpTitle");
+  const bodyEl = document.getElementById("infoHelpBody");
+  const tipEl = document.getElementById("infoHelpTip");
+  if (icoEl) icoEl.textContent = info.icon || "ℹ️";
+  if (ttlEl) ttlEl.textContent = info.title || "הסבר";
+  if (bodyEl) bodyEl.textContent = info.body || "";
+  if (tipEl) {
+    if (info.tip) {
+      tipEl.textContent = `💡 ${info.tip}`;
+      tipEl.classList.remove("hidden");
+    } else {
+      tipEl.classList.add("hidden");
+    }
+  }
+  modal.classList.remove("hidden");
+  modal.classList.add("flex");
+}
+
+function closeMenuHelpModal() {
+  const modal = document.getElementById("infoHelpModal");
+  if (!modal) return;
+  modal.classList.add("hidden");
+  modal.classList.remove("flex");
+}
+
+document.querySelectorAll(".help-info-btn").forEach(btn => {
+  btn.addEventListener("click", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    openMenuHelpModal(btn.dataset.help);
+  });
+});
+document.getElementById("btnCloseInfoHelpX")?.addEventListener("click", closeMenuHelpModal);
+document.getElementById("btnCloseInfoHelpOk")?.addEventListener("click", closeMenuHelpModal);
+document.getElementById("infoHelpModal")?.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "infoHelpModal") closeMenuHelpModal();
+});
+document.addEventListener("keydown", (e) => {
+  const modal = document.getElementById("infoHelpModal");
+  if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) {
+    closeMenuHelpModal();
+  }
 });
 document.querySelectorAll(".minor-event-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -1028,7 +1378,11 @@ if (typeof initSkyAdvancedUI === "function") {
   initSkyAdvancedUI();
 }
 
+updateHeaderCityBadge();
+
 // הפעלה בטוחה במקרה שמודול hebcal סיים להיטען לפני app-ui.js
 if (window.hebcal && typeof window.initHebrewCalendarUI === "function") {
   window.initHebrewCalendarUI();
 }
+
+

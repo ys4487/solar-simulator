@@ -486,7 +486,7 @@ function addDsoMeshToSky(item, parentRadius, celNorthDir, createFallbackMesh = t
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide
     });
-    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(mat, "dsoFallback");
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(mat, "dsoFallback", true);
 
     mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(dir).multiplyScalar(skyR);
@@ -1543,5 +1543,7 @@ function renderDeepSkyLabelsOverlay() {
     renderStellariumToolsOverlay2D(ctx, cssW, cssH, camPos, fovNow);
   }
 }
+
+
 
 

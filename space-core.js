@@ -73,43 +73,73 @@ const GLSL_SKY_REFRACT_FUNCS = `
   }
 `;
 
-function attachSkyRefractionToMaterial(mat, cacheTag = "skyRefr") {
+function attachSkyRefractionToMaterial(mat, cacheTag = "skyRefr", useWorldSpace = false) {
   if (!mat || mat._skyRefractionAttached) return mat;
   mat._skyRefractionAttached = true;
-  mat.customProgramCacheKey = () => `sky_refract_${cacheTag}_v1`;
+  mat.customProgramCacheKey = () => `sky_refract_${cacheTag}_${useWorldSpace ? "w" : "l"}_v2`;
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uSkyRefractActive = SKY_REFRACTION_UNIFORMS.uSkyRefractActive;
-    shader.uniforms.uSkyObsPos = SKY_REFRACTION_UNIFORMS.uSkyObsPos;
-    shader.uniforms.uSkyWorldUp = SKY_REFRACTION_UNIFORMS.uSkyWorldUp;
-    shader.vertexShader = shader.vertexShader
-      .replace(
-        "#include <common>",
-        `#include <common>
-         uniform float uSkyRefractActive;
-         uniform vec3 uSkyObsPos;
-         uniform vec3 uSkyWorldUp;
-         ${GLSL_SKY_REFRACT_FUNCS}`
-      )
-      .replace(
-        "#include <project_vertex>",
-        `vec4 mvPosition = vec4( transformed, 1.0 );
-         #ifdef USE_INSTANCING
-           mvPosition = instanceMatrix * mvPosition;
-         #endif
-         if (uSkyRefractActive > 0.5) {
-           vec4 wPosRefr = modelMatrix * mvPosition;
-           vec3 relObs = wPosRefr.xyz - uSkyObsPos;
-           float rLen = length(relObs);
-           if (rLen > 0.001) {
-             vec3 appDir = skyRefractDir(relObs / rLen, uSkyWorldUp);
-             wPosRefr.xyz = uSkyObsPos + appDir * rLen;
+    if (useWorldSpace) {
+      shader.uniforms.uSkyObsPos = SKY_REFRACTION_UNIFORMS.uSkyObsPos;
+      shader.uniforms.uSkyWorldUp = SKY_REFRACTION_UNIFORMS.uSkyWorldUp;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+           uniform float uSkyRefractActive;
+           uniform vec3 uSkyObsPos;
+           uniform vec3 uSkyWorldUp;
+           ${GLSL_SKY_REFRACT_FUNCS}`
+        )
+        .replace(
+          "#include <project_vertex>",
+          `vec4 mvPosition = vec4( transformed, 1.0 );
+           #ifdef USE_INSTANCING
+             mvPosition = instanceMatrix * mvPosition;
+           #endif
+           if (uSkyRefractActive > 0.5) {
+             vec4 wPosRefr = modelMatrix * mvPosition;
+             vec3 relObs = wPosRefr.xyz - uSkyObsPos;
+             float rLen = length(relObs);
+             if (rLen > 0.001) {
+               vec3 appDir = skyRefractDir(relObs / rLen, uSkyWorldUp);
+               wPosRefr.xyz = uSkyObsPos + appDir * rLen;
+             }
+             mvPosition = viewMatrix * wPosRefr;
+           } else {
+             mvPosition = modelViewMatrix * mvPosition;
            }
-           mvPosition = viewMatrix * wPosRefr;
-         } else {
+           gl_Position = projectionMatrix * mvPosition;`
+        );
+    } else {
+      // שבירה אטמוספרית במרחב המקומי (uSkyLocalUp + modelViewMatrix בלבד) —
+      // עובד ב-100% גם על LineBasicMaterial וגם על MeshBasicMaterial ב-Three.js r128 ללא תלות ב-viewMatrix!
+      shader.uniforms.uSkyLocalUp = SKY_REFRACTION_UNIFORMS.uSkyLocalUp;
+      shader.vertexShader = shader.vertexShader
+        .replace(
+          "#include <common>",
+          `#include <common>
+           uniform float uSkyRefractActive;
+           uniform vec3 uSkyLocalUp;
+           ${GLSL_SKY_REFRACT_FUNCS}`
+        )
+        .replace(
+          "#include <project_vertex>",
+          `vec3 refrPos = transformed;
+           if (uSkyRefractActive > 0.5) {
+             float rLen = length(transformed);
+             if (rLen > 0.001) {
+               refrPos = skyRefractDir(transformed / rLen, normalize(uSkyLocalUp)) * rLen;
+             }
+           }
+           vec4 mvPosition = vec4( refrPos, 1.0 );
+           #ifdef USE_INSTANCING
+             mvPosition = instanceMatrix * mvPosition;
+           #endif
            mvPosition = modelViewMatrix * mvPosition;
-         }
-         gl_Position = projectionMatrix * mvPosition;`
-      );
+           gl_Position = projectionMatrix * mvPosition;`
+        );
+    }
   };
   return mat;
 }
@@ -171,6 +201,7 @@ function setAllOrbitLayersVisible(visible) {
   applyOrbitLayersVisibility();
   if (typeof setMinorOrbitsVisible === "function") setMinorOrbitsVisible(visible);
   if (typeof setSatelliteOrbitsVisible === "function") setSatelliteOrbitsVisible(visible);
+  if (typeof syncSpaceAllOrbitsState === "function") syncSpaceAllOrbitsState(visible);
 }
 let isHorizonCleanSky = true; // ברירת מחדל: שמיים נקיים (רק שמש, ירח ומזלות)
 let lastRealMoonDistER = 60.268;
@@ -1427,6 +1458,7 @@ function focusOnObject(obj) {
   isZoomingToTarget = true;
   const btnReset = document.getElementById("btnResetCamera");
   if (btnReset) btnReset.classList.remove("hidden");
+  if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
 }
 
 function resetCameraToOverview() {
@@ -1436,6 +1468,7 @@ function resetCameraToOverview() {
   cameraTargetPos.set(0, 160, 320);
   const btnReset = document.getElementById("btnResetCamera");
   if (btnReset) btnReset.classList.add("hidden");
+  if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
 }
 
 function onWindowResize3D() {
@@ -1565,6 +1598,7 @@ function animate3D() {
       }
       threeControls.update();
       updateEarthZoomLabels();
+      if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel();
     }
 
     updateUnifiedLabelSizes();
@@ -2106,9 +2140,7 @@ function toggleRealScaleSpace() {
   const btn = document.getElementById("btnToggleRealScale");
   if (btn) {
     btn.classList.toggle("active-nav-btn", isRealScaleSpace);
-    btn.innerHTML = isRealScaleSpace
-      ? "<span>📏</span><span>מרחקים: אמיתיים (AU)</span>"
-      : "<span>📏</span><span>מרחקים: תצוגה נוחה</span>";
+    btn.title = isRealScaleSpace ? "מרחקים: אמיתיים (AU)" : "מרחקים: תצוגה נוחה";
   }
 
   applySpaceRealSizes(isRealScaleSpace);
@@ -2127,5 +2159,7 @@ function toggleHorizonCleanSky() {
     btn.textContent = isHorizonCleanSky ? "✨ שמיים נקיים: פעיל" : "🪐 הצג את כל כוכבי הלכת";
   }
 }
+
+
 
 

@@ -270,9 +270,8 @@ function selectCityAndDive(cityOrId, diveImmediately = false) {
   if (typeof refreshActiveView === "function") refreshActiveView();
   if (typeof updateHalachicTable === "function") updateHalachicTable();
 
-  const statusEl = document.getElementById("earthZoomStatus");
-  if (statusEl) {
-    statusEl.textContent = `📍 נבחר: ${city.name}, ${city.country} (${city.lat.toFixed(2)}°, ${city.lon.toFixed(2)}°)`;
+  if (typeof updateHeaderCityBadge === "function") {
+    updateHeaderCityBadge();
   }
 
   if (diveImmediately && typeof switchView === "function") {
@@ -380,3 +379,5 @@ function updateEarthZoomLabels() {
     }
   }
 }
+
+

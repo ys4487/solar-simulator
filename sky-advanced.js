@@ -301,8 +301,9 @@ function ensureConstellationArtLoaded() {
   }
 
   const bases = [
-    "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v23.4/skycultures/western/",
-    "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v1.2/skycultures/western/"
+    "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v1.2/skycultures/western/",
+    "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v0.22.2/skycultures/western/",
+    "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v23.4/skycultures/western/"
   ];
 
   const loadFab = (baseIdx) => {
@@ -377,13 +378,13 @@ function ensureConstellationArtLoaded() {
 function updateConstellationExtras3D(nightFactor, localUp) {
   const gndOn = (typeof showGroundHorizon === "undefined") ? true : showGroundHorizon;
   if (constBoundsLine3D) {
-    constBoundsLine3D.visible = showConstellationBounds && isGroundMode && nightFactor > 0.04;
+    constBoundsLine3D.visible = showConstellationBounds && isGroundMode;
     if (constBoundsLine3D.material) {
-      constBoundsLine3D.material.opacity = Math.min(0.32, nightFactor * 0.34);
+      constBoundsLine3D.material.opacity = Math.min(0.42, 0.24 + nightFactor * 0.18);
     }
   }
   if (constArtGroup3D) {
-    const artVis = showConstellationArt && isGroundMode && nightFactor > 0.05;
+    const artVis = showConstellationArt && isGroundMode;
     constArtGroup3D.visible = artVis;
     if (artVis) {
       for (let i = 0; i < constArtEntries.length; i++) {
@@ -395,7 +396,7 @@ function updateConstellationExtras3D(nightFactor, localUp) {
         }
         const hFade = gndOn ? Math.min(1.0, Math.max(0.0, (sinAlt + 0.18) / 0.35)) : 1.0;
         e.mesh.visible = true;
-        e.mat.opacity = Math.min(0.28, nightFactor * hFade * 0.27);
+        e.mat.opacity = Math.min(0.32, (0.15 + nightFactor * 0.17) * hFade);
       }
     }
   }
@@ -454,7 +455,7 @@ function createSatelliteGlowTexture() {
 
 function setSatellitesVisible(v) {
   showSatellitesLayer = Boolean(v);
-  const cb = document.getElementById("chkSatellites");
+  const cb = document.getElementById(isGroundMode ? "chkHorizonSatellites" : "chkSpaceSatellites");
   if (cb) cb.checked = showSatellitesLayer;
   if (satellitesGlobeGroup) satellitesGlobeGroup.visible = showSatellitesLayer && !isGroundMode;
   if (satellitesHorizonGroup) satellitesHorizonGroup.visible = showSatellitesLayer && isGroundMode;
@@ -462,7 +463,7 @@ function setSatellitesVisible(v) {
 
 function setSatelliteOrbitsVisible(v) {
   showSatelliteOrbits = Boolean(v);
-  const cb = document.getElementById("chkSatelliteOrbits");
+  const cb = document.getElementById(isGroundMode ? "chkHorizonSatelliteOrbits" : "chkSpaceSatelliteOrbits");
   if (cb) cb.checked = showSatelliteOrbits;
   satellitesRuntime.forEach(item => {
     if (item.globeTrackLine) {
@@ -919,7 +920,8 @@ function jumpToNextSatellitePass(satId = "iss") {
   activeDate = new Date(localDt.getUTCFullYear(), localDt.getUTCMonth(), localDt.getUTCDate());
   activeMinuteOfDay = localDt.getUTCHours() * 60 + localDt.getUTCMinutes() + localDt.getUTCSeconds() / 60;
 
-  setSatellitesVisible(true);
+  if (typeof setSharedLayerForCurrentMode === "function") setSharedLayerForCurrentMode("satellites", true);
+  else setSatellitesVisible(true);
   if (typeof sliderTime !== "undefined" && sliderTime) sliderTime.value = Math.floor(activeMinuteOfDay);
   if (typeof textClock !== "undefined" && textClock && typeof formatTime === "function") {
     textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
@@ -1295,8 +1297,7 @@ function initSkyAdvancedUI() {
   if (advUiInitialized) return;
   advUiInitialized = true;
 
-  document.getElementById("chkSatellites")?.addEventListener("change", (e) => setSatellitesVisible(e.target.checked));
-  document.getElementById("chkSatelliteOrbits")?.addEventListener("change", (e) => setSatelliteOrbitsVisible(e.target.checked));
+  // מתגי הלוויינים מנוהלים בנפרד לכל מסך (חלל / אופק) דרך app-ui.js
   document.getElementById("chkConstNames88")?.addEventListener("change", (e) => setConstellationNames88Visible(e.target.checked));
   document.getElementById("chkConstBounds")?.addEventListener("change", (e) => setConstellationBoundsVisible(e.target.checked));
   document.getElementById("chkConstArt")?.addEventListener("change", (e) => setConstellationArtVisible(e.target.checked));
@@ -1316,5 +1317,7 @@ function initSkyAdvancedUI() {
     else if (k === "t" || e.code === "KeyT") { e.preventDefault(); setMotionTrailsVisible(!showMotionTrails); }
   });
 }
+
+
 
 

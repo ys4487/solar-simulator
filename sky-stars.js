@@ -26,7 +26,7 @@ function buildZodiacSphere3D() {
     for (let i = 0; i <= 180; i++) {
       pts.push(eclipticToVec3(i * 2, latDeg));
     }
-    const ringMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    const ringMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity, depthWrite: false });
     if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(ringMat, "zodiacRing");
     const ringLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
@@ -43,7 +43,8 @@ function buildZodiacSphere3D() {
   const dividerMat = new THREE.LineBasicMaterial({
     color: 0x38bdf8,
     transparent: true,
-    opacity: 0.24
+    opacity: 0.28,
+    depthWrite: false
   });
   if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(dividerMat, "zodiacDiv");
   for (let deg = 0; deg < 360; deg += 30) {
@@ -806,5 +807,7 @@ function bindSkyHoverTooltip() {
     }
   });
 }
+
+
 
 

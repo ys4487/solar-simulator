@@ -12,6 +12,11 @@ const minorBodyCategoryState = {
   asteroid: true,
   comet: true
 };
+const minorOrbitCategoryState = {
+  dwarf: false,
+  asteroid: false,
+  comet: false
+};
 let showMinorOrbits = false;
 
 let minorBodiesRootGroup = null;
@@ -43,7 +48,7 @@ const MINOR_BODIES_DATA = [
     discovery: "1801 (ג׳וזפה פיאצי)", note: "הגוף הגדול ביותר בחגורת האסטרואידים שבין מאדים לצדק"
   },
   {
-    id: "haumea", category: "dwarf",
+    id: "haumea", category: "dwarf", nbodyEpochJD: 2461041.5, nbodySpanDays: 3650,
     heb: "האומיה", eng: "136108 Haumea", typeLabel: "כוכב לכת ננסי (חגורת קויפר)",
     q: 34.647, e: 0.19642, inc: 28.214, Omega: 122.167, omega: 239.041, Tp: 2499824.5,
     radiusKm: 780.0, displayRadius: 1.15, squash: [1.38, 0.72, 1.0], H: 0.23, G: 0.15, color: 0xe2e8f0,
@@ -51,7 +56,7 @@ const MINOR_BODIES_DATA = [
     discovery: "2004", note: "בעל צורה אליפסואידית מוארכת עקב סיבוב עצמי מהיר במיוחד (3.9 שעות)"
   },
   {
-    id: "makemake", category: "dwarf",
+    id: "makemake", category: "dwarf", nbodyEpochJD: 2461041.5, nbodySpanDays: 3650,
     heb: "מאקה-מאקה", eng: "136472 Makemake", typeLabel: "כוכב לכת ננסי (חגורת קויפר)",
     q: 38.105, e: 0.16126, inc: 28.984, Omega: 79.620, omega: 294.834, Tp: 2497080.5,
     radiusKm: 715.0, displayRadius: 1.12, H: -0.20, G: 0.15, color: 0xd9a17c,
@@ -59,7 +64,7 @@ const MINOR_BODIES_DATA = [
     discovery: "2005 (מייק בראון ועמיתיו)", note: "אחד הגופים הבהירים בחגורת קויפר, בעל פני שטח קפואים אדמדמים"
   },
   {
-    id: "eris", category: "dwarf",
+    id: "eris", category: "dwarf", nbodyEpochJD: 2461041.5, nbodySpanDays: 3650,
     heb: "אריס", eng: "136199 Eris", typeLabel: "כוכב לכת ננסי (הדיסקה המפוזרת)",
     q: 38.271, e: 0.43607, inc: 44.040, Omega: 35.951, omega: 151.639, Tp: 2544432.5,
     radiusKm: 1163.0, displayRadius: 1.38, H: -1.17, G: 0.15, color: 0xf1f5f9,
@@ -96,9 +101,15 @@ const MINOR_BODIES_DATA = [
     id: "apophis", category: "asteroid",
     heb: "אפופיס", eng: "99942 Apophis", typeLabel: "אסטרואיד קרוב-ארץ (NEA / אטן)",
     q: 0.746072, e: 0.1911953, inc: 3.33137, Omega: 204.4460, omega: 126.4019, Tp: 2462337.44195,
+    nbodySpanDays: 1600,
+    earthRelativeAnchor: {
+      jd: 2462240.4069444446, // 2029-04-13 21:46:00 UTC — שיא הקרבה (38,015 ק״מ ממרכז כדוה״א / ~31,644 ק״מ מהקרקע)
+      dPos: [-0.00012883099, 0.00004353470, -0.00021466608],
+      dVel: [ 0.00365158909, 0.00105164800, -0.00197821032]
+    },
     radiusKm: 0.185, displayRadius: 0.68, H: 19.7, G: 0.15, color: 0xfb923c,
     Wdot: 280.0,
-    discovery: "2004", note: "יחלוף ב-13 באפריל 2029 במרחק של ~31,600 ק״מ מפני כדוה״א (קרוב מלווייני תקשורת!)"
+    discovery: "2004", note: "יחלוף ב-13 באפריל 2029 (21:46 UTC / 14.4 00:46 שעון ישראל) במרחק 38,015 ק״מ ממרכז כדוה״א (~31,644 ק״מ מהקרקע — קרוב מלווייני תקשורת!)"
   },
 
   // --- 6 שביטים מפורסמים ---
@@ -106,6 +117,10 @@ const MINOR_BODIES_DATA = [
     id: "halley", category: "comet",
     heb: "שביט האלי", eng: "1P/Halley", typeLabel: "שביט מחזורי (מסלול הפוך)",
     q: 0.587104, e: 0.967123, inc: 162.2393, Omega: 58.8601, omega: 111.8466, Tp: 2446470.9589,
+    nbodySpanDays: 3650,
+    extraAnchors: [
+      { q: 0.59278, e: 0.96658, inc: 161.96, Omega: 59.396, omega: 112.05, Tp: 2474035.22 }
+    ],
     radiusKm: 5.5, displayRadius: 0.82, m0: 4.0, nMag: 4.0, color: 0x67e8f9,
     tailScale: 1.15, discovery: "מתועד מ-240 לפנה״ס (אדמונד האלי, 1705)",
     note: "השביט המפורסם בהיסטוריה (מחזור ~75.5 שנים; מקור מטרות האוריונידים והאטא אקווארידים). שיא הבא: יולי 2061"
@@ -195,7 +210,7 @@ function mapHelioAuToDisplayRadius(rAU) {
 
 // פותר קפלר אוניברסלי לכל סוגי המסלולים: אליפטי (e<1), פרבולי (e≈1) והיפרבולי (e>1)
 // מחזיר מיקום ומהירות במערכת Three.js אקליפטית J2000 (יחידות AU ו-AU/יום)
-function solveMinorBodyHelioPosVel(b, jd) {
+function solveMinorBodyKeplerPosVel(b, jd) {
   const dt = jd - b.Tp;
   const q = b.q;
   const e = b.e;
@@ -314,6 +329,506 @@ function solveMinorBodyHelioPosVel(b, jd) {
     vel: new THREE.Vector3(vex, vez, -vey),
     rAU: Math.max(0.01, r)
   };
+}
+
+
+/* =========================================================================
+   מנוע אינטגרציה כבידתית N-Body (Runge-Kutta 4 + אינטרפולציית Hermite)
+   • כולל משיכת כבידה מלאה של השמש + 8 כוכבי הלכת + הירח (מונעי astronomy-engine)
+   • שומר מטמון (Cache) לפי עוגני JPL/אוסקולציה לריצה חלקה ב-60fps
+   • במעברים קיצוניים (כגון אפופיס 2029) עובר לצעדים של 5 דקות — דיוק תת-קילומטרי!
+   ========================================================================= */
+const NBODY_GM_SUN = MINOR_K_GAUSS * MINOR_K_GAUSS;
+const NBODY_GM_EARTH = NBODY_GM_SUN / 332946.0487;
+const NBODY_GM_MOON  = NBODY_GM_SUN / 27068700.3875;
+const NBODY_PLANETS = [
+  { name: "Mercury", gm: NBODY_GM_SUN / 6023600.0 },
+  { name: "Venus",   gm: NBODY_GM_SUN / 408523.71 },
+  { name: "Earth",   gm: NBODY_GM_EARTH },
+  { name: "Mars",    gm: NBODY_GM_SUN / 3098708.0 },
+  { name: "Jupiter", gm: NBODY_GM_SUN / 1047.3486 },
+  { name: "Saturn",  gm: NBODY_GM_SUN / 3497.898 },
+  { name: "Uranus",  gm: NBODY_GM_SUN / 22902.98 },
+  { name: "Neptune", gm: NBODY_GM_SUN / 19412.24 }
+];
+const NBODY_PLANET_GRID_STEP = 2.0; // ימים — משותף לכל 14 הגופים למהירות שיא
+const nbodyPlanetGridCache = new Map();
+const nbodyBodyAnchorCaches = new Map();
+
+function nbodyEarthPosAt(jd) {
+  const dt = new Date((jd - 2440587.5) * 86400000.0);
+  const v = astroEqjToThreeEcliptic(Astronomy.HelioVector("Earth", dt));
+  return [v.x, v.y, v.z];
+}
+
+function nbodyEarthVelAt(jd) {
+  const h = 0.005;
+  const p1 = nbodyEarthPosAt(jd + h);
+  const p0 = nbodyEarthPosAt(jd - h);
+  const inv2h = 0.5 / h;
+  return [(p1[0] - p0[0]) * inv2h, (p1[1] - p0[1]) * inv2h, (p1[2] - p0[2]) * inv2h];
+}
+
+function getNBodyPlanetGridRow(gridIdx) {
+  let row = nbodyPlanetGridCache.get(gridIdx);
+  if (row) return row;
+  if (nbodyPlanetGridCache.size > 2600) nbodyPlanetGridCache.clear();
+  const jd = gridIdx * NBODY_PLANET_GRID_STEP;
+  const utc = new Date((jd - 2440587.5) * 86400000.0);
+  row = new Float64Array(NBODY_PLANETS.length * 3);
+  for (let i = 0; i < NBODY_PLANETS.length; i++) {
+    const v = astroEqjToThreeEcliptic(Astronomy.HelioVector(NBODY_PLANETS[i].name, utc));
+    row[i * 3]     = v.x;
+    row[i * 3 + 1] = v.y;
+    row[i * 3 + 2] = v.z;
+  }
+  nbodyPlanetGridCache.set(gridIdx, row);
+  return row;
+}
+
+const _nbAccOut = [0, 0, 0];
+function computeNBodyAccel(rx, ry, rz, jd, highPrecEarth) {
+  // 1. כבידת השמש (איבר מרכזי)
+  const r2 = rx * rx + ry * ry + rz * rz + 1e-18;
+  const invR3 = -NBODY_GM_SUN / (r2 * Math.sqrt(r2));
+  let ax = rx * invR3;
+  let ay = ry * invR3;
+  let az = rz * invR3;
+
+  // 2. כבידת 8 כוכבי הלכת (איבר ישיר + איבר עקיף של תאוצת השמש במערכת הליוצנטרית)
+  const gPos = jd / NBODY_PLANET_GRID_STEP;
+  const gi = Math.floor(gPos);
+  const gf = gPos - gi;
+  const row0 = getNBodyPlanetGridRow(gi);
+  const row1 = getNBodyPlanetGridRow(gi + 1);
+  const omf = 1.0 - gf;
+
+  let ex = 0, ey = 0, ez = 0;
+  for (let i = 0; i < NBODY_PLANETS.length; i++) {
+    let px, py, pz;
+    if (i === 2 && highPrecEarth) {
+      const utc = new Date((jd - 2440587.5) * 86400000.0);
+      const ev = astroEqjToThreeEcliptic(Astronomy.HelioVector("Earth", utc));
+      px = ev.x; py = ev.y; pz = ev.z;
+      ex = px; ey = py; ez = pz;
+    } else {
+      const idx = i * 3;
+      px = row0[idx] * omf + row1[idx] * gf;
+      py = row0[idx + 1] * omf + row1[idx + 1] * gf;
+      pz = row0[idx + 2] * omf + row1[idx + 2] * gf;
+      if (i === 2) { ex = px; ey = py; ez = pz; }
+    }
+    const dx = px - rx, dy = py - ry, dz = pz - rz;
+    const d2 = dx * dx + dy * dy + dz * dz + 1e-16;
+    const invD3 = 1.0 / (d2 * Math.sqrt(d2));
+    const p2 = px * px + py * py + pz * pz + 1e-16;
+    const invP3 = 1.0 / (p2 * Math.sqrt(p2));
+    const gm = NBODY_PLANETS[i].gm;
+    ax += gm * (dx * invD3 - px * invP3);
+    ay += gm * (dy * invD3 - py * invP3);
+    az += gm * (dz * invD3 - pz * invP3);
+  }
+
+  // 3. כבידת הירח של כדור הארץ (חשובה במעברים קרובים לכדוה״א כמו אפופיס!)
+  if (highPrecEarth) {
+    const utc = new Date((jd - 2440587.5) * 86400000.0);
+    const mv = astroEqjToThreeEcliptic(Astronomy.GeoMoon(utc));
+    const mx = ex + mv.x, my = ey + mv.y, mz = ez + mv.z;
+    const dx = mx - rx, dy = my - ry, dz = mz - rz;
+    const d2 = dx * dx + dy * dy + dz * dz + 1e-16;
+    const invD3 = 1.0 / (d2 * Math.sqrt(d2));
+    const m2 = mx * mx + my * my + mz * mz + 1e-16;
+    const invM3 = 1.0 / (m2 * Math.sqrt(m2));
+    ax += NBODY_GM_MOON * (dx * invD3 - mx * invM3);
+    ay += NBODY_GM_MOON * (dy * invD3 - my * invM3);
+    az += NBODY_GM_MOON * (dz * invD3 - mz * invM3);
+  }
+
+  _nbAccOut[0] = ax;
+  _nbAccOut[1] = ay;
+  _nbAccOut[2] = az;
+  return _nbAccOut;
+}
+
+function chooseNBodyStepDays(rx, ry, rz, jd) {
+  const rSun = Math.sqrt(rx * rx + ry * ry + rz * rz);
+  // בדיקת מרחק מכדור הארץ באמצעות רשת כוכבי הלכת המהירה
+  const gPos = jd / NBODY_PLANET_GRID_STEP;
+  const gi = Math.floor(gPos);
+  const gf = gPos - gi;
+  const row0 = getNBodyPlanetGridRow(gi);
+  const row1 = getNBodyPlanetGridRow(gi + 1);
+  const ex = row0[6] * (1 - gf) + row1[6] * gf;
+  const ey = row0[7] * (1 - gf) + row1[7] * gf;
+  const ez = row0[8] * (1 - gf) + row1[8] * gf;
+  const dEarth = Math.hypot(rx - ex, ry - ey, rz - ez);
+
+  if (dEarth < 0.003) return { h: 1.0 / 288.0, hiEarth: true };  // 5 דקות בלבד — דיוק תת-קילומטרי במעבר אפופיס!
+  if (dEarth < 0.018) return { h: 1.0 / 48.0,  hiEarth: true };  // 30 דקות
+  if (dEarth < 0.085) return { h: 0.25,        hiEarth: true };  // 6 שעות
+  if (rSun < 0.55)    return { h: 0.5,         hiEarth: false };
+  if (rSun < 1.35)    return { h: 2.0,         hiEarth: false };
+  if (rSun < 3.5)     return { h: 5.0,         hiEarth: false };
+  if (rSun < 12.0)    return { h: 10.0,        hiEarth: false };
+  return { h: 16.0, hiEarth: false };
+}
+
+function rk4StepNBody(state, jd, h, hiEarth) {
+  const rx = state[0], ry = state[1], rz = state[2];
+  const vx = state[3], vy = state[4], vz = state[5];
+
+  const a1 = computeNBodyAccel(rx, ry, rz, jd, hiEarth);
+  const k1vx = a1[0], k1vy = a1[1], k1vz = a1[2];
+
+  const h2 = 0.5 * h;
+  const r2x = rx + h2 * vx,   r2y = ry + h2 * vy,   r2z = rz + h2 * vz;
+  const v2x = vx + h2 * k1vx, v2y = vy + h2 * k1vy, v2z = vz + h2 * k1vz;
+  const a2 = computeNBodyAccel(r2x, r2y, r2z, jd + h2, hiEarth);
+  const k2vx = a2[0], k2vy = a2[1], k2vz = a2[2];
+
+  const r3x = rx + h2 * v2x,  r3y = ry + h2 * v2y,  r3z = rz + h2 * v2z;
+  const v3x = vx + h2 * k2vx, v3y = vy + h2 * k2vy, v3z = vz + h2 * k2vz;
+  const a3 = computeNBodyAccel(r3x, r3y, r3z, jd + h2, hiEarth);
+  const k3vx = a3[0], k3vy = a3[1], k3vz = a3[2];
+
+  const r4x = rx + h * v3x,   r4y = ry + h * v3y,   r4z = rz + h * v3z;
+  const v4x = vx + h * k3vx,  v4y = vy + h * k3vy,  v4z = vz + h * k3vz;
+  const a4 = computeNBodyAccel(r4x, r4y, r4z, jd + h, hiEarth);
+  const k4vx = a4[0], k4vy = a4[1], k4vz = a4[2];
+
+  const h6 = h / 6.0;
+  return [
+    rx + h6 * (vx + 2 * v2x + 2 * v3x + v4x),
+    ry + h6 * (vy + 2 * v2y + 2 * v3y + v4y),
+    rz + h6 * (vz + 2 * v2z + 2 * v3z + v4z),
+    vx + h6 * (k1vx + 2 * k2vx + 2 * k3vx + k4vx),
+    vy + h6 * (k1vy + 2 * k2vy + 2 * k3vy + k4vy),
+    vz + h6 * (k1vz + 2 * k2vz + 2 * k3vz + k4vz)
+  ];
+}
+
+function getMinorBodyAnchors(b) {
+  if (b._resolvedAnchors) return b._resolvedAnchors;
+  const span = b.nbodySpanDays || (b.category === "comet" ? 2200 : 3650);
+  const list = [];
+  if (b.earthRelativeAnchor) {
+    list.push({
+      key: `${b.id}_er0`,
+      jd: b.earthRelativeAnchor.jd,
+      span,
+      earthRel: b.earthRelativeAnchor
+    });
+  } else {
+    const ep0 = typeof b.nbodyEpochJD === "number" ? b.nbodyEpochJD : b.Tp;
+    list.push({ key: `${b.id}_a0`, jd: ep0, span, elem: b });
+  }
+  if (Array.isArray(b.extraAnchors)) {
+    b.extraAnchors.forEach((ea, idx) => {
+      list.push({ key: `${b.id}_ex${idx}`, jd: ea.Tp, span, elem: ea });
+    });
+  }
+  b._resolvedAnchors = list;
+  return list;
+}
+
+function getOrCreateNBodyCache(anchor) {
+  let cache = nbodyBodyAnchorCaches.get(anchor.key);
+  if (cache) return cache;
+
+  let st0;
+  if (anchor.earthRel) {
+    const ep = nbodyEarthPosAt(anchor.jd);
+    const ev = nbodyEarthVelAt(anchor.jd);
+    const dp = anchor.earthRel.dPos;
+    const dv = anchor.earthRel.dVel;
+    st0 = [ep[0] + dp[0], ep[1] + dp[1], ep[2] + dp[2], ev[0] + dv[0], ev[1] + dv[1], ev[2] + dv[2]];
+  } else {
+    const k0 = solveMinorBodyKeplerPosVel(anchor.elem, anchor.jd);
+    st0 = [k0.pos.x, k0.pos.y, k0.pos.z, k0.vel.x, k0.vel.y, k0.vel.z];
+  }
+
+  cache = {
+    t0: anchor.jd,
+    // מערכי קדימה (t >= t0, סדר עולה) ואחורה (t <= t0, סדר יורד) להרחבה O(1) ללא הזזת זיכרון
+    fwdT: [anchor.jd], fwdS: [st0],
+    bwdT: [anchor.jd], bwdS: [st0]
+  };
+  nbodyBodyAnchorCaches.set(anchor.key, cache);
+  return cache;
+}
+
+function extendNBodyBranch(times, states, targetJd, dirSign) {
+  let curT = times[times.length - 1];
+  let curS = states[states.length - 1];
+  let guard = 0;
+  while ((dirSign > 0 ? curT < targetJd : curT > targetJd) && guard < 4000) {
+    const cfg = chooseNBodyStepDays(curS[0], curS[1], curS[2], curT);
+    const h = dirSign * cfg.h;
+    curS = rk4StepNBody(curS, curT, h, cfg.hiEarth);
+    curT += h;
+    times.push(curT);
+    states.push(curS);
+    guard++;
+  }
+}
+
+function evalHermiteFromBranch(times, states, jd, ascending) {
+  const n = times.length;
+  if (n === 1 || jd === times[0]) {
+    const s = states[0];
+    return { pos: new THREE.Vector3(s[0], s[1], s[2]), vel: new THREE.Vector3(s[3], s[4], s[5]), rAU: Math.max(0.01, Math.hypot(s[0], s[1], s[2])), isNBody: true };
+  }
+  let lo = 0, hi = n - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (ascending ? (times[mid] <= jd) : (times[mid] >= jd)) lo = mid;
+    else hi = mid;
+  }
+  const t0 = times[lo], t1 = times[hi];
+  const s0 = states[lo], s1 = states[hi];
+  const dt = t1 - t0;
+  if (Math.abs(dt) < 1e-12) {
+    return { pos: new THREE.Vector3(s0[0], s0[1], s0[2]), vel: new THREE.Vector3(s0[3], s0[4], s0[5]), rAU: Math.max(0.01, Math.hypot(s0[0], s0[1], s0[2])), isNBody: true };
+  }
+  const u = Math.max(0, Math.min(1, (jd - t0) / dt));
+  const u2 = u * u, u3 = u2 * u;
+
+  // פולינומי בסיס Cubic Hermite (רציפות C1 מלאה במיקום ובמהירות)
+  const h00 = 2 * u3 - 3 * u2 + 1;
+  const h10 = (u3 - 2 * u2 + u) * dt;
+  const h01 = -2 * u3 + 3 * u2;
+  const h11 = (u3 - u2) * dt;
+
+  // נגזרת מדויקת עבור וקטור המהירות
+  const invDt = 1.0 / dt;
+  const dh00 = (6 * u2 - 6 * u) * invDt;
+  const dh10 = 3 * u2 - 4 * u + 1;
+  const dh01 = (-6 * u2 + 6 * u) * invDt;
+  const dh11 = 3 * u2 - 2 * u;
+
+  const px = h00 * s0[0] + h10 * s0[3] + h01 * s1[0] + h11 * s1[3];
+  const py = h00 * s0[1] + h10 * s0[4] + h01 * s1[1] + h11 * s1[4];
+  const pz = h00 * s0[2] + h10 * s0[5] + h01 * s1[2] + h11 * s1[5];
+
+  const vx = dh00 * s0[0] + dh10 * s0[3] + dh01 * s1[0] + dh11 * s1[3];
+  const vy = dh00 * s0[1] + dh10 * s0[4] + dh01 * s1[1] + dh11 * s1[4];
+  const vz = dh00 * s0[2] + dh10 * s0[5] + dh01 * s1[2] + dh11 * s1[5];
+
+  return {
+    pos: new THREE.Vector3(px, py, pz),
+    vel: new THREE.Vector3(vx, vy, vz),
+    rAU: Math.max(0.01, Math.hypot(px, py, pz)),
+    isNBody: true
+  };
+}
+
+// חישוב אלמנטים אוסקולטוריים חיים מתוך וקטור מיקום ומהירות (מדגים שינוי מסלול אפופיס ב-2029!)
+function computeOsculatingElementsFromState(pos, vel) {
+  const rx = pos.x, ry = pos.y, rz = pos.z;
+  const vx = vel.x, vy = vel.y, vz = vel.z;
+  const r = Math.hypot(rx, ry, rz);
+  const v2 = vx * vx + vy * vy + vz * vz;
+  if (r < 1e-8 || v2 < 1e-12) return null;
+
+  // תנע זוויתי h = r × v (במערכת Three.js אקליפטית: Y = צפון אקליפטי)
+  const hx = ry * vz - rz * vy;
+  const hy = rz * vx - rx * vz;
+  const hz = rx * vy - ry * vx;
+  const h = Math.hypot(hx, hy, hz);
+  if (h < 1e-10) return null;
+
+  const invA = (2.0 / r) - (v2 / NBODY_GM_SUN);
+  const a = Math.abs(invA) > 1e-8 ? (1.0 / invA) : Infinity;
+
+  // וקטור אקסצנטריות e = (v × h) / GM - r / |r|
+  const ex = (vy * hz - vz * hy) / NBODY_GM_SUN - rx / r;
+  const ey = (vz * hx - vx * hz) / NBODY_GM_SUN - ry / r;
+  const ez = (vx * hy - vy * hx) / NBODY_GM_SUN - rz / r;
+  const e = Math.hypot(ex, ey, ez);
+
+  const incDeg = Math.acos(Math.max(-1, Math.min(1, hy / h))) * RAD_TO_DEG;
+  const periodYears = (a > 0 && isFinite(a) && e < 0.9999) ? Math.pow(a, 1.5) : null;
+  const q = (isFinite(a) && a > 0) ? a * (1.0 - e) : ((h * h) / (NBODY_GM_SUN * (1.0 + e)));
+  return { a, e, q, incDeg, periodYears };
+}
+
+// מיפוי תלת-ממדי אחיד המשמש הן את מיקום הגוף והן כל נקודה בקו המסלול שלו —
+// מבטיח שכל 15 הגופים הקטנים יושבים בדיוק מוחלט (0.000 סטייה) על קו המסלול שלהם בכל זום ובשתי התצוגות!
+function mapMinorBodyPointToSpace3D(ptAU, earthHelioAU, earthWorldPos, realScale) {
+  if (realScale) {
+    return ptAU.clone().multiplyScalar(72.0);
+  }
+  const rAU = ptAU.length();
+  const pHelio = rAU > 1e-9
+    ? ptAU.clone().multiplyScalar(mapHelioAuToDisplayRadius(rAU) / rAU)
+    : new THREE.Vector3();
+
+  if (!earthHelioAU || !earthWorldPos) return pHelio;
+
+  const gx = ptAU.x - earthHelioAU.x;
+  const gy = ptAU.y - earthHelioAU.y;
+  const gz = ptAU.z - earthHelioAU.z;
+  const dAU = Math.hypot(gx, gy, gz);
+  const R_INFLUENCE = 0.20; // AU — מעטפת דחייה חלקה סביב כדור הארץ המוגדל (R=3.2) בתצוגה הנוחה
+  if (dAU >= R_INFLUENCE) return pHelio;
+
+  const invD = 1.0 / Math.max(1e-12, dAU);
+  const gdx = gx * invD, gdy = gy * invD, gdz = gz * invD;
+
+  const rx = pHelio.x - earthWorldPos.x;
+  const ry = pHelio.y - earthWorldPos.y;
+  const rz = pHelio.z - earthWorldPos.z;
+  const rH = Math.hypot(rx, ry, rz);
+  const invRH = 1.0 / Math.max(1e-9, rH);
+  const pdx = rx * invRH, pdy = ry * invRH, pdz = rz * invRH;
+
+  const td = Math.max(0.0, Math.min(1.0, (dAU - 0.006) / 0.06));
+  const sd = td * td * (3.0 - 2.0 * td);
+  let odx = gdx * (1.0 - sd) + pdx * sd;
+  let ody = gdy * (1.0 - sd) + pdy * sd;
+  let odz = gdz * (1.0 - sd) + pdz * sd;
+  const odLen = Math.hypot(odx, ody, odz) || 1.0;
+  odx /= odLen; ody /= odLen; odz /= odLen;
+
+  const tp = dAU / R_INFLUENCE;
+  const decay = (1.0 - tp * tp) * (1.0 - tp * tp);
+  const pushR = 3.85 * decay;
+  const rEff = dAU * 56.0 * (1.0 - sd) + rH * sd;
+  const rOut = Math.sqrt(rEff * rEff + pushR * pushR);
+
+  return new THREE.Vector3(
+    earthWorldPos.x + odx * rOut,
+    earthWorldPos.y + ody * rOut,
+    earthWorldPos.z + odz * rOut
+  );
+}
+
+// בניית קו מסלול אוסקולטורי חי מתוך (pos, vel) — מעוגן בדיוק על האנומליה הנוכחית של הגוף
+function buildOsculatingOrbitGeometryFromState(pos, vel, realScale, earthHelioAU, earthWorldPos) {
+  const r = pos.length();
+  const v2 = vel.lengthSq();
+  if (r < 1e-6 || v2 < 1e-12) return null;
+
+  const hVec = pos.clone().cross(vel);
+  const hMag = hVec.length();
+  if (hMag < 1e-9) return null;
+
+  const eVec = vel.clone().cross(hVec).divideScalar(NBODY_GM_SUN).sub(pos.clone().divideScalar(r));
+  const e = eVec.length();
+  const p = (hMag * hMag) / NBODY_GM_SUN;
+
+  const pHat = e > 1e-5 ? eVec.clone().divideScalar(e) : pos.clone().normalize();
+  const hHat = hVec.clone().divideScalar(hMag);
+  const qHat = hHat.clone().cross(pHat).normalize();
+
+  const xNow = pos.dot(pHat);
+  const yNow = pos.dot(qHat);
+  const nuNow = Math.atan2(yNow, xNow);
+
+  const pts = [];
+  const pushPt = (xOrb, yOrb) => {
+    const v = pHat.clone().multiplyScalar(xOrb).addScaledVector(qHat, yOrb);
+    pts.push(mapMinorBodyPointToSpace3D(v, earthHelioAU, earthWorldPos, realScale));
+  };
+
+  if (e < 0.992) {
+    const a = p / Math.max(1e-6, 1.0 - e * e);
+    const sq = Math.sqrt(Math.max(0, 1.0 - e * e));
+    const E0 = Math.atan2(yNow / Math.max(1e-9, a * sq), (xNow / Math.max(1e-9, a)) + e);
+    const steps = e > 0.7 ? 512 : 360;
+    for (let i = 0; i <= steps; i++) {
+      // דגימה מרוכזת סביב מיקום הגוף הנוכחי (E0) כך שנקודה אחת יושבת בול על מרכז הגוף!
+      const s = (i / steps) * 2.0 - 1.0; // -1..+1
+      const frac = 0.45 * s + 0.55 * s * s * s;
+      const E = E0 + frac * Math.PI;
+      pushPt(a * (Math.cos(E) - e), a * sq * Math.sin(E));
+    }
+  } else {
+    const maxR = Math.max(r * 1.15, realScale ? 45.0 : 55.0);
+    const cosNuMin = Math.max(-0.995, (p / maxR - 1.0) / Math.max(0.01, e));
+    const nuMax = Math.max(Math.abs(nuNow) + 0.05, Math.acos(Math.max(-0.995, Math.min(0.995, cosNuMin))));
+    const steps = 320;
+    const nuList = [];
+    for (let i = 0; i <= steps; i++) {
+      nuList.push(-nuMax + (i / steps) * (2.0 * nuMax));
+    }
+    // הבטחת קודקוד בדיוק על האנומליה הנוכחית nuNow
+    nuList.push(nuNow);
+    nuList.sort((a, b2) => a - b2);
+    for (let i = 0; i < nuList.length; i++) {
+      const nu = nuList[i];
+      const rad = p / Math.max(0.005, 1.0 + e * Math.cos(nu));
+      pushPt(rad * Math.cos(nu), rad * Math.sin(nu));
+    }
+  }
+  return new THREE.BufferGeometry().setFromPoints(pts);
+}
+
+// בניית קו מסלול N-Body אמיתי ישירות מתוך אינטגרציית הכבידה (מראה את ההסטה החיה של אפופיס סביב כדוה״א ב-2029!)
+function buildNBodyFlybyOrbitGeometry(b, jd, realScale, earthHelioAU, earthWorldPos) {
+  const caJd = b.earthRelativeAnchor ? b.earthRelativeAnchor.jd : jd;
+  const tStart = Math.min(jd - 210, caJd - 190);
+  const tEnd   = Math.max(jd + 240, caJd + 230);
+
+  // איסוף נקודות זמן: גסות רחוק מכדוה״א, צפופות מאוד (דקות) סביב רגע המעבר caJd וסביב jd הנוכחי
+  const tSet = [];
+  for (let t = tStart; t <= tEnd; t += 2.5) tSet.push(t);
+  for (let dt = -12; dt <= 12; dt += 0.25) tSet.push(caJd + dt);
+  for (let dt = -1.5; dt <= 1.5; dt += 1.0 / 48.0) tSet.push(caJd + dt);
+  for (let dt = -0.15; dt <= 0.15; dt += 1.0 / 288.0) tSet.push(caJd + dt);
+  for (let dt = -3.0; dt <= 3.0; dt += 0.15) tSet.push(jd + dt);
+  tSet.push(jd, caJd, tStart, tEnd);
+  tSet.sort((a, b2) => a - b2);
+
+  const pts = [];
+  let prevT = -1e18;
+  for (let i = 0; i < tSet.length; i++) {
+    const t = tSet[i];
+    if (t - prevT < 1e-5) continue;
+    prevT = t;
+    const sol = solveMinorBodyHelioPosVel(b, t);
+    pts.push(mapMinorBodyPointToSpace3D(sol.pos, earthHelioAU, earthWorldPos, realScale));
+  }
+  if (pts.length < 2) return null;
+  return new THREE.BufferGeometry().setFromPoints(pts);
+}
+
+// פונקציית השער הראשית: בוחרת אוטומטית בין מנוע ה-N-Body החי (בתוך חלון העוגן) לגיבוי קפלרי רחוק
+function solveMinorBodyHelioPosVel(b, jd) {
+  if (typeof Astronomy === "undefined") {
+    const k = solveMinorBodyKeplerPosVel(b, jd);
+    k.isNBody = false;
+    return k;
+  }
+
+  const anchors = getMinorBodyAnchors(b);
+  let bestAnchor = null;
+  let bestDist = Infinity;
+  for (let i = 0; i < anchors.length; i++) {
+    const d = Math.abs(jd - anchors[i].jd);
+    if (d <= anchors[i].span && d < bestDist) {
+      bestDist = d;
+      bestAnchor = anchors[i];
+    }
+  }
+  if (!bestAnchor) {
+    const k = solveMinorBodyKeplerPosVel(b, jd);
+    k.isNBody = false;
+    return k;
+  }
+
+  const cache = getOrCreateNBodyCache(bestAnchor);
+  if (jd >= cache.t0) {
+    if (jd > cache.fwdT[cache.fwdT.length - 1]) {
+      extendNBodyBranch(cache.fwdT, cache.fwdS, jd, +1);
+    }
+    return evalHermiteFromBranch(cache.fwdT, cache.fwdS, jd, true);
+  } else {
+    if (jd < cache.bwdT[cache.bwdT.length - 1]) {
+      extendNBodyBranch(cache.bwdT, cache.bwdS, jd, -1);
+    }
+    return evalHermiteFromBranch(cache.bwdT, cache.bwdS, jd, false);
+  }
 }
 
 function getMinorBodyOrbitPeriodYears(b) {
@@ -769,21 +1284,34 @@ function setMinorBodyCategoryVisible(cat, visible) {
   }
 }
 
+function setMinorOrbitCategoryVisible(cat, visible) {
+  if (cat in minorOrbitCategoryState) {
+    minorOrbitCategoryState[cat] = Boolean(visible);
+    showMinorOrbits = minorOrbitCategoryState.dwarf || minorOrbitCategoryState.asteroid || minorOrbitCategoryState.comet;
+    applyMinorBodiesSpaceVisibility();
+  }
+}
+
 function setMinorOrbitsVisible(visible) {
-  showMinorOrbits = Boolean(visible);
+  const on = Boolean(visible);
+  minorOrbitCategoryState.dwarf = on;
+  minorOrbitCategoryState.asteroid = on;
+  minorOrbitCategoryState.comet = on;
+  showMinorOrbits = on;
   applyMinorBodiesSpaceVisibility();
 }
 
 function applyMinorBodiesSpaceVisibility() {
   if (!minorBodiesList.length) return;
-  const hideOrbits = isGroundMode || !showMinorOrbits;
   // בדיוק כמו בשאר כוכבי הלכת: בתצוגה נוחה התוויות מוסתרות ומתגלות בריחוף בלבד, ובמצב AU הן קבועות
   const showPermanentLabels = isRealScaleSpace && !isGroundMode;
 
   minorBodiesList.forEach(item => {
-    const catOn = Boolean(minorBodyCategoryState[item.data.category]);
+    const cat = item.data.category;
+    const catOn = Boolean(minorBodyCategoryState[cat]);
+    const orbOn = Boolean(minorOrbitCategoryState[cat]);
     item.group.visible = catOn;
-    item.orbitLine.visible = catOn && !hideOrbits;
+    item.orbitLine.visible = catOn && orbOn && !isGroundMode;
     if (item.label) {
       item.label.visible = catOn && showPermanentLabels;
     }
@@ -794,9 +1322,7 @@ function rebuildMinorOrbitsIfNeeded() {
   if (minorLastOrbitScaleMode === isRealScaleSpace) return;
   minorLastOrbitScaleMode = isRealScaleSpace;
   minorBodiesList.forEach(item => {
-    const newGeo = buildMinorBodyOrbitGeometry(item.data, isRealScaleSpace);
-    if (item.orbitLine.geometry) item.orbitLine.geometry.dispose();
-    item.orbitLine.geometry = newGeo;
+    item._orbitBuildKey = "";
   });
 }
 
@@ -838,22 +1364,32 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
       return;
     }
 
-    // 1. מיקום הליוצנטרי מדויק ב-AU (עבור פלוטו — JPL DE405/421 דרך astronomy-engine!)
-    let posAU, velAU, rAU;
+    // 1. מיקום הליוצנטרי מדויק ב-AU (פלוטו דרך JPL DE405; שאר 14 הגופים דרך מנוע ה-N-Body RK4 החי)
+    let posAU, velAU, rAU, isNBodyNow = false;
     if (b.useAstroPluto && useAstroEngine) {
       posAU = astroEqjToThreeEcliptic(Astronomy.HelioVector("Pluto", utcDate));
       rAU = Math.max(0.01, posAU.length());
-      velAU = new THREE.Vector3(0, 0, 0);
+      const dtPluto = 2.0;
+      const pNext = astroEqjToThreeEcliptic(Astronomy.HelioVector("Pluto", new Date(utcDate.getTime() + dtPluto * 86400000)));
+      const pPrev = astroEqjToThreeEcliptic(Astronomy.HelioVector("Pluto", new Date(utcDate.getTime() - dtPluto * 86400000)));
+      velAU = pNext.sub(pPrev).divideScalar(2.0 * dtPluto);
+      isNBodyNow = true;
     } else {
       const sol = solveMinorBodyHelioPosVel(b, jd);
       posAU = sol.pos;
       velAU = sol.vel;
       rAU = sol.rAU;
+      isNBodyNow = Boolean(sol.isNBody);
     }
 
     item.helioAU.copy(posAU);
     item.helioVelAU.copy(velAU);
     item.rAU = rAU;
+
+    // אלמנטים אוסקולטוריים חיים (מראים בזמן אמת את שינוי המסלול במעברים קרובים כמו אפופיס 2029)
+    const liveOsc = (isNBodyNow && !b.useAstroPluto) ? computeOsculatingElementsFromState(posAU, velAU) : null;
+    item.pickObj.isNBody = isNBodyNow;
+    item.pickObj.liveOsc = liveOsc;
 
     // מיקום גאוצנטרי ב-AU (עם תיקון זמן אור במבט האופק!)
     let geoAU;
@@ -872,8 +1408,20 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
       geoAU = posAU.clone();
     }
 
-    const deltaAU = Math.max(0.0001, geoAU.length());
+    const deltaAU = Math.max(0.00004, geoAU.length());
     item.deltaAU = deltaAU;
+    const distCenterKm = deltaAU * MINOR_AU_KM;
+    const surfaceAltKm = Math.max(0, distCenterKm - 6371.0);
+
+    // במבט האופק, עבור מעברים קרובים מאוד (< 0.05 AU — כגון אפופיס 2029): פרלקסה טופוצנטרית מדויקת לפני כדוה״א!
+    let viewVecAU = geoAU;
+    let viewDeltaAU = deltaAU;
+    if (isGroundMode && deltaAU < 0.05 && typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid) {
+      viewVecAU = geoAU.clone().addScaledVector(lastHorizonBasis.worldUp, -(6371.0 / MINOR_AU_KM));
+      viewDeltaAU = Math.max(0.00002, viewVecAU.length());
+    }
+    item.pickObj.surfaceAltKm = surfaceAltKm;
+    item.pickObj.topoDistKm = viewDeltaAU * MINOR_AU_KM;
 
     // זווית פאזה ואילונגציה מהשמש + בהירות פיזיקלית אמיתית
     let phaseRad = 0, elongDeg = 0;
@@ -884,7 +1432,7 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
       const cosElong = Math.max(-1, Math.min(1, (rE * rE + deltaAU * deltaAU - rAU * rAU) / Math.max(1e-9, 2 * rE * deltaAU)));
       elongDeg = Math.acos(cosElong) * RAD_TO_DEG;
     }
-    const visMag = computeMinorBodyVisualMag(b, rAU, deltaAU, phaseRad);
+    const visMag = computeMinorBodyVisualMag(b, rAU, viewDeltaAU, phaseRad);
     item.visualMag = visMag;
 
     // פעילות שביט לפי מרחק מהשמש (מתעורר מתחת ל-~4.8 AU ופורח מתחת ל-2 AU)
@@ -899,12 +1447,13 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
 
     // 2. מיקום וגודל בסצנה התלת-ממדית
     if (isGroundMode && earthWorldPos) {
-      const dir = geoAU.clone().divideScalar(deltaAU);
-      const sceneDist = Math.min(9500, deltaAU * 72.0);
+      const dir = viewVecAU.clone().divideScalar(viewDeltaAU);
+      // מינימום 8 יחידות במבט אופק שומר על רזולוציית עומק ומונע הגדלה מלאכותית של הסלע במעברים צמודים
+      const sceneDist = Math.max(8.0, Math.min(9500, viewDeltaAU * 72.0));
       item.group.position.copy(earthWorldPos).addScaledVector(dir, sceneDist);
 
-      const angRad = b.radiusKm / (deltaAU * MINOR_AU_KM);
-      const targetWorldR = Math.max(0.00008, sceneDist * Math.tan(angRad));
+      const angRad = b.radiusKm / (viewDeltaAU * MINOR_AU_KM);
+      const targetWorldR = Math.max(0.000005, sceneDist * Math.tan(angRad));
       const realScale = targetWorldR / b.displayRadius;
       if (b.squash) {
         item.mesh.scale.set(realScale * b.squash[0], realScale * b.squash[1], realScale * b.squash[2]);
@@ -931,7 +1480,7 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
         if (b.category === "comet" && act > 0.04 && item.comaSprite) {
           // קומה פיזיקלית של השביט (רדיוס פיזי 15,000–250,000 ק"מ + רצפת נראות עדינה)
           const comaKm = (35000 + 210000 * act) * (b.tailScale || 1.0);
-          const comaAngRad = comaKm / (deltaAU * MINOR_AU_KM);
+          const comaAngRad = comaKm / (viewDeltaAU * MINOR_AU_KM);
           const physComaDiam = 2 * sceneDist * Math.tan(comaAngRad);
           const minGlowDiam = 2 * sceneDist * Math.tan((fovNow * 0.009 * (0.7 + act * 0.9)) * DEG_TO_RAD);
           const comaSize = Math.max(physComaDiam, minGlowDiam);
@@ -975,10 +1524,51 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
       // מצב מערכת השמש (3D Space)
       item.visibleInHorizon = false;
       item.group.visible = true;
-      item.orbitLine.visible = showMinorOrbits;
+      item.orbitLine.visible = Boolean(minorOrbitCategoryState[b.category]);
+      item.pickObj.mag = visMag;
+      item.pickObj.rAU = rAU;
+      item.pickObj.deltaAU = deltaAU;
+      item.pickObj.phaseDeg = phaseRad * RAD_TO_DEG;
+      item.pickObj.elongDeg = elongDeg;
+
+      // עדכון קו המסלול החי לכל 15 הגופים הקטנים (מסונכרן ב-100% למנוע ה-N-Body ולמיפוי התצוגה הנוחה/AU!)
+      if (item.orbitLine.visible) {
+        const isApophisFlybyWindow = Boolean(
+          b.earthRelativeAnchor && isNBodyNow && Math.abs(jd - b.earthRelativeAnchor.jd) <= 320
+        );
+        const isCloseEarth = !isRealScaleSpace && deltaAU < 0.22;
+        let jdBucket;
+        if (isCloseEarth) {
+          // קרוב לכדוה״א בתצוגה הנוחה: עדכון צפוף כדי שמעטפת הדחייה סביב כדוה״א תשב בול על האסטרואיד
+          jdBucket = Math.floor(jd * (deltaAU < 0.02 ? 720 : 24));
+        } else if (isApophisFlybyWindow) {
+          jdBucket = Math.floor(jd / 1.5);
+        } else {
+          const stepD = b.category === "dwarf" ? 60 : (b.category === "comet" ? 6 : 12);
+          jdBucket = Math.floor(jd / stepD);
+        }
+        const orbitKey = `${isRealScaleSpace ? 1 : 0}_${isNBodyNow ? 1 : 0}_${isApophisFlybyWindow ? 2 : 1}_${jdBucket}`;
+        if (item._orbitBuildKey !== orbitKey) {
+          let newOrbGeo = null;
+          if (isApophisFlybyWindow) {
+            newOrbGeo = buildNBodyFlybyOrbitGeometry(b, jd, isRealScaleSpace, earthHelioAU, earthWorldPos);
+          } else if (velAU && velAU.lengthSq() > 1e-12) {
+            newOrbGeo = buildOsculatingOrbitGeometryFromState(posAU, velAU, isRealScaleSpace, earthHelioAU, earthWorldPos);
+          } else {
+            newOrbGeo = buildMinorBodyOrbitGeometry(b, isRealScaleSpace);
+          }
+          if (newOrbGeo) {
+            if (item.orbitLine.geometry) item.orbitLine.geometry.dispose();
+            item.orbitLine.geometry = newOrbGeo;
+            item._orbitBuildKey = orbitKey;
+          }
+        }
+      }
+
+      // מיקום הגוף דרך אותה פונקציית מיפוי בדיוק כמו קו המסלול -> אפס סטייה בכל תצוגה ובכל זום!
+      item.group.position.copy(mapMinorBodyPointToSpace3D(posAU, earthHelioAU, earthWorldPos, isRealScaleSpace));
 
       if (isRealScaleSpace) {
-        item.group.position.copy(posAU).multiplyScalar(72.0);
         const realR = Math.max(0.00012, b.radiusKm * SPACE_UNITS_PER_KM);
         const s = realR / b.displayRadius;
         if (b.squash) item.mesh.scale.set(s * b.squash[0], s * b.squash[1], s * b.squash[2]);
@@ -993,10 +1583,13 @@ function updateMinorBodies3D(jd, utcDate, earthHelioAU, earthWorldPos) {
           item.glowMat.opacity = 0.88;
         }
       } else {
-        const displayR = mapHelioAuToDisplayRadius(rAU);
-        item.group.position.copy(posAU).multiplyScalar(displayR / Math.max(1e-6, rAU));
-        if (b.squash) item.mesh.scale.set(b.squash[0], b.squash[1], b.squash[2]);
-        else item.mesh.scale.setScalar(1.0);
+        if (earthWorldPos && deltaAU < 0.025) {
+          item.mesh.scale.setScalar(0.38);
+        } else if (b.squash) {
+          item.mesh.scale.set(b.squash[0], b.squash[1], b.squash[2]);
+        } else {
+          item.mesh.scale.setScalar(1.0);
+        }
         item.skyGlow.visible = false;
       }
 
@@ -1194,10 +1787,12 @@ function jumpToMinorBodyEvent(eventKey) {
   // מוודא שהקטגוריה דלוקה
   const targetItem = minorBodiesList.find(x => x.data.id === ev.bodyId);
   if (targetItem) {
-    setMinorBodyCategoryVisible(targetItem.data.category, true);
-    const cbMap = { dwarf: "chkMinorDwarfs", asteroid: "chkMinorAsteroids", comet: "chkMinorComets" };
-    const cb = document.getElementById(cbMap[targetItem.data.category]);
-    if (cb) cb.checked = true;
+    if (typeof setSharedLayerForCurrentMode === "function") {
+      const kMap = { dwarf: "minorDwarf", asteroid: "minorAsteroid", comet: "minorComet" };
+      setSharedLayerForCurrentMode(kMap[targetItem.data.category], true);
+    } else {
+      setMinorBodyCategoryVisible(targetItem.data.category, true);
+    }
   }
 
   if (typeof toggleDrawer === "function") toggleDrawer(false);
@@ -1215,5 +1810,7 @@ function jumpToMinorBodyEvent(eventKey) {
     }
   }
 }
+
+
 
 

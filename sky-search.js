@@ -440,10 +440,12 @@ function goToSkyObjectInHorizon(entry) {
 
   // הדלקה אוטומטית של שכבה אם המשתמש חיפש במפורש עצם שהשכבה שלו כבויה
   if (entry.minorCat && typeof setMinorBodyCategoryVisible === "function") {
-    setMinorBodyCategoryVisible(entry.minorCat, true);
-    const cbMap = { dwarf: "chkMinorDwarfs", asteroid: "chkMinorAsteroids", comet: "chkMinorComets" };
-    const cb = document.getElementById(cbMap[entry.minorCat]);
-    if (cb) cb.checked = true;
+    if (typeof setSharedLayerForCurrentMode === "function") {
+      const kMap = { dwarf: "minorDwarf", asteroid: "minorAsteroid", comet: "minorComet" };
+      setSharedLayerForCurrentMode(kMap[entry.minorCat], true);
+    } else {
+      setMinorBodyCategoryVisible(entry.minorCat, true);
+    }
   }
   if (entry.isDso && typeof setDeepSkyVisible === "function" && !showDeepSkyLayer) {
     setDeepSkyVisible(true);
@@ -637,5 +639,7 @@ function initSkySearchUI() {
     }
   });
 }
+
+
 
 

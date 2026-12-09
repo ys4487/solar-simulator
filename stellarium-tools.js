@@ -81,30 +81,35 @@ function syncCapsuleButtonVisuals() {
   const bAtmo = document.getElementById("btnCapAtmo");
   const bGnd = document.getElementById("btnCapGround");
   const bRed = document.getElementById("btnCapNightRed");
-  const bTools = document.getElementById("btnCapObsTools");
+  const bMenu = document.getElementById("btnOrbitMenu");
 
   if (bAtmo) {
     bAtmo.classList.toggle("text-sky-300", showAtmosphere);
     bAtmo.classList.toggle("bg-sky-500/20", showAtmosphere);
+    bAtmo.classList.toggle("border-sky-500/45", showAtmosphere);
     bAtmo.classList.toggle("text-slate-500", !showAtmosphere);
+    bAtmo.classList.toggle("border-slate-700/80", !showAtmosphere);
     bAtmo.title = showAtmosphere ? "אטמוספירה: פעילה (A — לחץ לכיבוי)" : "אטמוספירה: כבויה (A — לחץ להפעלה)";
   }
   if (bGnd) {
     bGnd.classList.toggle("text-emerald-300", showGroundHorizon);
     bGnd.classList.toggle("bg-emerald-500/20", showGroundHorizon);
+    bGnd.classList.toggle("border-emerald-500/45", showGroundHorizon);
     bGnd.classList.toggle("text-slate-500", !showGroundHorizon);
+    bGnd.classList.toggle("border-slate-700/80", !showGroundHorizon);
     bGnd.title = showGroundHorizon ? "קרקע ואופק: פעילים (G — לחץ להסתרה)" : "קרקע ואופק: מוסתרים (G — לחץ להחזרה)";
   }
   if (bRed) {
     bRed.classList.toggle("text-rose-400", isNightRedMode);
     bRed.classList.toggle("bg-rose-600/30", isNightRedMode);
+    bRed.classList.toggle("border-rose-500/60", isNightRedMode);
     bRed.classList.toggle("text-slate-400", !isNightRedMode);
+    bRed.classList.toggle("border-slate-700/90", !isNightRedMode);
     bRed.title = isNightRedMode ? "מצב לילה אדום: פעיל (N)" : "מצב לילה אדום (N — שומר על ראיית לילה)";
   }
-  if (bTools) {
+  if (bMenu && isGroundMode) {
     const toolsActive = activeOcularPreset !== "off" || isAngleRulerMode || isGyroCompassActive;
-    bTools.classList.toggle("text-amber-300", toolsActive);
-    bTools.classList.toggle("bg-amber-500/20", toolsActive);
+    bMenu.classList.toggle("border-amber-400/70", toolsActive);
   }
 }
 
@@ -960,7 +965,7 @@ function initStellariumToolsUI() {
       panel.classList.toggle("hidden", !opening);
       if (opening) {
         if (typeof fitUpwardPopupPanel === "function") fitUpwardPopupPanel(panel, btnTools);
-        if (stellariumObsTab === "tonight") renderWhatsUpTonightList();
+        renderWhatsUpTonightList();
       }
     });
 
@@ -996,7 +1001,10 @@ function initStellariumToolsUI() {
   });
   document.getElementById("btnToggleAngleRuler")?.addEventListener("click", () => {
     setAngleRulerMode(!isAngleRulerMode);
-    if (isAngleRulerMode && panel) panel.classList.add("hidden");
+    if (isAngleRulerMode) {
+      document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+      if (panel) panel.classList.add("hidden");
+    }
   });
   document.getElementById("btnToggleGyro")?.addEventListener("click", toggleGyroCompass);
 
@@ -1044,5 +1052,7 @@ function initStellariumToolsUI() {
 
   syncCapsuleButtonVisuals();
 }
+
+
 
 
