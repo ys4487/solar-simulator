@@ -174,11 +174,12 @@ function updateAstroInfoPanel(force = false) {
   const eqEqHours = tilt ? ((tilt.dpsi / 3600) * Math.cos(toblDeg * DEG_TO_RAD)) / 15 : 0;
   const lastMeanHours = ((lastAppHours - eqEqHours) % 24 + 24) % 24;
 
-  // מיקום השמש והירח (לתחתית הפאנל כמו בסטלריום)
+  // מיקום השמש והירח (לתחתית הפאנל כמו בסטלריום — מגיב למתג האטמוספירה A)
+  const horRefrArg = (typeof showAtmosphere === "undefined" || showAtmosphere) ? "normal" : undefined;
   const sunEq = Astronomy.Equator("Sun", tAstro, observer, true, true);
-  const sunHor = Astronomy.Horizon(tAstro, observer, sunEq.ra, sunEq.dec, "normal");
+  const sunHor = Astronomy.Horizon(tAstro, observer, sunEq.ra, sunEq.dec, horRefrArg);
   const moonEq = Astronomy.Equator("Moon", tAstro, observer, true, true);
-  const moonHor = Astronomy.Horizon(tAstro, observer, moonEq.ra, moonEq.dec, "normal");
+  const moonHor = Astronomy.Horizon(tAstro, observer, moonEq.ra, moonEq.dec, horRefrArg);
 
   let title = "", subtitle = "", typeLabel = "";
   let raJ2000H = 0, decJ2000D = 0, raDateH = 0, decDateD = 0;
@@ -203,6 +204,9 @@ function updateAstroInfoPanel(force = false) {
       threeEarthMesh.getWorldPosition(obsPos);
       s.mesh.getWorldPosition(tPos);
       const dirEcl = tPos.sub(obsPos).normalize();
+      if (typeof unrefractWorldDir === "function" && typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid) {
+        unrefractWorldDir(dirEcl, lastHorizonBasis.worldUp, dirEcl);
+      }
       const eps = 23.4392911 * DEG_TO_RAD;
       const vx = dirEcl.x, vy = -dirEcl.z, vz = dirEcl.y;
       const spJ = Astronomy.SphereFromVector(new Astronomy.Vector(
@@ -230,6 +234,9 @@ function updateAstroInfoPanel(force = false) {
       threeEarthMesh.getWorldPosition(obsPos);
       s.mesh.getWorldPosition(tPos);
       const dirEcl = tPos.sub(obsPos).normalize();
+      if (typeof unrefractWorldDir === "function" && typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid) {
+        unrefractWorldDir(dirEcl, lastHorizonBasis.worldUp, dirEcl);
+      }
       const eps = 23.4392911 * DEG_TO_RAD;
       const vx = dirEcl.x, vy = -dirEcl.z, vz = dirEcl.y;
       const spJ = Astronomy.SphereFromVector(new Astronomy.Vector(
@@ -314,7 +321,7 @@ function updateAstroInfoPanel(force = false) {
     raDateH = spEqd.lon / 15;
     decDateD = spEqd.lat;
 
-    const hor = Astronomy.Horizon(tAstro, observer, raDateH, decDateD, "normal");
+    const hor = Astronomy.Horizon(tAstro, observer, raDateH, decDateD, horRefrArg);
     azDeg = hor.azimuth;
     altDeg = hor.altitude;
 
@@ -381,7 +388,7 @@ function updateAstroInfoPanel(force = false) {
     if (bodyName) {
       const eqJ = Astronomy.Equator(bodyName, tAstro, observer, false, true);
       const eqD = Astronomy.Equator(bodyName, tAstro, observer, true, true);
-      const hor = Astronomy.Horizon(tAstro, observer, eqD.ra, eqD.dec, "normal");
+      const hor = Astronomy.Horizon(tAstro, observer, eqD.ra, eqD.dec, horRefrArg);
 
       raJ2000H = eqJ.ra;
       decJ2000D = eqJ.dec;
@@ -436,6 +443,9 @@ function updateAstroInfoPanel(force = false) {
       threeEarthMesh.getWorldPosition(obsPos);
       groundTrackedTarget.getWorldPosition(tPos);
       const dirEcl = tPos.sub(obsPos).normalize();
+      if (typeof unrefractWorldDir === "function" && typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid) {
+        unrefractWorldDir(dirEcl, lastHorizonBasis.worldUp, dirEcl);
+      }
       const eps = 23.4392911 * DEG_TO_RAD;
       const vx = dirEcl.x, vy = -dirEcl.z, vz = dirEcl.y;
       vEqj = new Astronomy.Vector(vx, vy * Math.cos(eps) - vz * Math.sin(eps), vy * Math.sin(eps) + vz * Math.cos(eps), tAstro);
@@ -446,7 +456,7 @@ function updateAstroInfoPanel(force = false) {
       const spD = Astronomy.SphereFromVector(vEqd);
       raDateH = spD.lon / 15;
       decDateD = spD.lat;
-      const hor = Astronomy.Horizon(tAstro, observer, raDateH, decDateD, "normal");
+      const hor = Astronomy.Horizon(tAstro, observer, raDateH, decDateD, horRefrArg);
       azDeg = hor.azimuth;
       altDeg = hor.altitude;
     }
@@ -494,7 +504,7 @@ function updateAstroInfoPanel(force = false) {
   html += row("עלייה ישרה/נטייה (J2000)", `${fmtAstroHMS(raJ2000H)} / ${fmtAstroDMS(decJ2000D)}`, true);
   html += row("עלייה ישרה/נטייה (בתאריך)", `${fmtAstroHMS(raDateH)} / ${fmtAstroDMS(decDateD)}`, true);
   html += row("זווית השעה/נטייה (apparent)", `${fmtAstroHMS(haHours)} / ${fmtAstroDMS(decDateD)}`, true);
-  html += row("אזימוט/גובה (apparent)", `${fmtAstroDMS(azDeg, true)} / ${fmtAstroDMS(altDeg, true)}`, true, true);
+  html += row(horRefrArg ? "אזימוט/גובה (apparent)" : "אזימוט/גובה (geometric)", `${fmtAstroDMS(azDeg, true)} / ${fmtAstroDMS(altDeg, true)}`, true, true);
 
   html += `<div class="pt-1.5 pb-0.5 text-[10px] font-bold text-sky-400">🌌 קואורדינטות גלקטיות ואקליפטיות</div>`;
   html += row("אורך/רוחב גלקטי", `${fmtAstroDMS(spGal.lon, true)} / ${fmtAstroDMS(spGal.lat, true)}`, true);
@@ -514,3 +524,5 @@ function updateAstroInfoPanel(force = false) {
 
   bodyEl.innerHTML = html;
 }
+
+

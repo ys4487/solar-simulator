@@ -194,6 +194,7 @@ function ensureConstellationBoundsLoaded() {
         opacity: 0.28,
         depthWrite: false
       });
+      if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(mat, "constBounds");
       constBoundsLine3D = new THREE.LineSegments(geo, mat);
       constBoundsLine3D.frustumCulled = false;
       constBoundsLine3D.visible = showConstellationBounds && isGroundMode;
@@ -282,6 +283,7 @@ function buildConstellationArtMesh(tex, v1, v2, v3, x1, y1, x2, y2, x3, y3, skyR
     blending: THREE.AdditiveBlending,
     side: THREE.DoubleSide
   });
+  if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(mat, "constArt");
   const mesh = new THREE.Mesh(geo, mat);
   mesh.frustumCulled = false;
   mesh.renderOrder = -2;
@@ -741,14 +743,15 @@ function updateSatellites3D(utcDate) {
       }
     }
 
-    // 2. מיקום וקשת מעבר במבט האופק
+    // 2. מיקום וקשת מעבר במבט האופק (כולל שבירה אטמוספרית כשהאטמוספירה פעילה)
     if (isGroundMode && item.horizonSprite && groundHorizonGroup) {
-      const visibleNow = !gndOn || elDeg > -0.5;
+      const appElDeg = elDeg + (typeof getAtmosphericRefractionDeg === "function" ? getAtmosphericRefractionDeg(elDeg) : 0);
+      const visibleNow = !gndOn || appElDeg >= 0.0;
       item.visibleInHorizon = visibleNow;
       item.horizonSprite.visible = visibleNow;
 
       const rSky = 320;
-      const elR = elDeg * DEG_TO_RAD;
+      const elR = appElDeg * DEG_TO_RAD;
       const azR = azDeg * DEG_TO_RAD;
       const lx = rSky * Math.cos(elR) * Math.sin(azR);
       const ly = rSky * Math.sin(elR);
@@ -762,9 +765,13 @@ function updateSatellites3D(utcDate) {
         const wDir = hDir.multiplyScalar(Math.cos(elR)).addScaledVector(worldUp, Math.sin(elR)).normalize();
         pk.dir.copy(wDir).applyQuaternion(threeZodiacGroup.quaternion.clone().invert()).normalize();
 
-        // חישוב RA/Dec J2000 לפאנל הנתונים
+        // חישוב RA/Dec J2000 אמיתי (ללא שבירה כפולה בפאנל הנתונים)
+        const trueElR = elDeg * DEG_TO_RAD;
+        const trueSatW = worldNorth.clone().multiplyScalar(Math.cos(azR)).addScaledVector(worldEast, Math.sin(azR))
+          .multiplyScalar(Math.cos(trueElR)).addScaledVector(worldUp, Math.sin(trueElR)).normalize();
+        const trueSatLocal = trueSatW.applyQuaternion(threeZodiacGroup.quaternion.clone().invert()).normalize();
         const eps = 23.4392911 * DEG_TO_RAD;
-        const eqV = pk.dir.clone().applyAxisAngle(new THREE.Vector3(1, 0, 0), eps).normalize();
+        const eqV = trueSatLocal.applyAxisAngle(new THREE.Vector3(1, 0, 0), eps).normalize();
         pk.decDeg = Math.asin(Math.max(-1, Math.min(1, eqV.y))) * RAD_TO_DEG;
         pk.raDeg = ((Math.atan2(-eqV.z, eqV.x) * RAD_TO_DEG) % 360 + 360) % 360;
       }
@@ -785,8 +792,9 @@ function updateSatellites3D(utcDate) {
             const p2 = satellite.propagate(item.satrec, dt);
             if (!p2 || !p2.position || isNaN(p2.position.x)) continue;
             const l2 = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(p2.position, satellite.gstime(dt)));
-            const e2 = l2.elevation;
-            if (!gndOn || e2 > -0.02) {
+            const e2Deg = l2.elevation * RAD_TO_DEG;
+            const e2 = (e2Deg + (typeof getAtmosphericRefractionDeg === "function" ? getAtmosphericRefractionDeg(e2Deg) : 0)) * DEG_TO_RAD;
+            if (!gndOn || e2 >= 0.0) {
               arcPts.push(new THREE.Vector3(
                 rSky * Math.cos(e2) * Math.sin(l2.azimuth),
                 rSky * Math.sin(e2),
@@ -1074,10 +1082,9 @@ function updateMotionTrail3D(jd, utcDate) {
   geo.setAttribute("color", new THREE.BufferAttribute(colArr.slice(0, count * 3), 3));
 
   if (!motionTrailLine3D) {
-    motionTrailLine3D = new THREE.Line(
-      geo,
-      new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.90, depthWrite: false })
-    );
+    const trailMat = new THREE.LineBasicMaterial({ vertexColors: true, transparent: true, opacity: 0.90, depthWrite: false });
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(trailMat, "motionTrail");
+    motionTrailLine3D = new THREE.Line(geo, trailMat);
     motionTrailLine3D.frustumCulled = false;
     threeZodiacGroup.add(motionTrailLine3D);
   } else {
@@ -1099,7 +1106,8 @@ function updateSolarAnalemma3D() {
   const yr = activeDate.getFullYear();
   const minBucket = Math.round(activeMinuteOfDay);
   const fixedTz = getLocationTimezone(activeLocationKey, activeDate);
-  const key = `${activeLocationKey}_${yr}_${minBucket}_${fixedTz}`;
+  const atmoRefrMode = (typeof showAtmosphere === "undefined" || showAtmosphere) ? "normal" : undefined;
+  const key = `${activeLocationKey}_${yr}_${minBucket}_${fixedTz}_${atmoRefrMode ? 1 : 0}`;
 
   if (key === analemmaLastKey && analemmaLine3D) {
     analemmaLine3D.visible = true;
@@ -1126,14 +1134,14 @@ function updateSolarAnalemma3D() {
   for (let d = 0; d <= 365; d += 4) {
     const dt = new Date(Date.UTC(yr, 0, 1 + d, 0, 0, 0) + (activeMinuteOfDay - fixedTz * 60) * 60000);
     const eq = Astronomy.Equator("Sun", dt, observer, true, true);
-    const hor = Astronomy.Horizon(dt, observer, eq.ra, eq.dec, "normal");
+    const hor = Astronomy.Horizon(dt, observer, eq.ra, eq.dec, atmoRefrMode);
     pts.push(altAzToRigVec(hor.altitude, hor.azimuth));
   }
 
   for (let m = 0; m < 12; m++) {
     const dt = new Date(Date.UTC(yr, m, 1, 0, 0, 0) + (activeMinuteOfDay - fixedTz * 60) * 60000);
     const eq = Astronomy.Equator("Sun", dt, observer, true, true);
-    const hor = Astronomy.Horizon(dt, observer, eq.ra, eq.dec, "normal");
+    const hor = Astronomy.Horizon(dt, observer, eq.ra, eq.dec, atmoRefrMode);
     analemmaMonthPoints.push({
       localPos: altAzToRigVec(hor.altitude, hor.azimuth),
       altDeg: hor.altitude,
@@ -1198,11 +1206,12 @@ function collectAdvancedSkyLabelCandidates(camPos, localUp, localCamFwd, zQuat, 
       const c = constellationCentroids88[i];
       const info = CONSTELLATIONS_88_HEB[c.id];
       if (!info) continue;
-      const sinAlt = c.dir.dot(localUp);
-      if (gndOn && sinAlt < 0.02) continue;
-      if (c.dir.dot(localCamFwd) < cosViewCone) continue;
+      const cAppDir = (typeof refractLocalDir === "function") ? refractLocalDir(c.dir, localUp) : c.dir;
+      const sinAlt = cAppDir.dot(localUp);
+      if (gndOn && sinAlt < 0.015) continue;
+      if (cAppDir.dot(localCamFwd) < cosViewCone) continue;
 
-      tmpW.copy(c.dir).applyQuaternion(zQuat).normalize();
+      tmpW.copy(cAppDir).applyQuaternion(zQuat).normalize();
       proj.copy(camPos).addScaledVector(tmpW, 100).project(threeCamera);
       if (proj.z > 1.0 || proj.z < -1.0) continue;
       const sx = (proj.x * 0.5 + 0.5) * cssW;
@@ -1235,7 +1244,7 @@ function renderAnalemmaOverlay2D(ctx, cssW, cssH) {
 
   for (let i = 0; i < analemmaMonthPoints.length; i++) {
     const mp = analemmaMonthPoints[i];
-    if (gndOn && mp.altDeg < -1.0) continue;
+    if (gndOn && mp.altDeg < 0.0) continue;
     tmpW.copy(mp.localPos).applyMatrix4(groundHorizonGroup.matrixWorld).project(threeCamera);
     if (tmpW.z > 1.0 || tmpW.z < -1.0) continue;
     const sx = (tmpW.x * 0.5 + 0.5) * cssW;
@@ -1307,3 +1316,5 @@ function initSkyAdvancedUI() {
     else if (k === "t" || e.code === "KeyT") { e.preventDefault(); setMotionTrailsVisible(!showMotionTrails); }
   });
 }
+
+

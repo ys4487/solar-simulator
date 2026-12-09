@@ -18,6 +18,101 @@ let isGroundLockActive = false;
 let groundReticleEl = null;
 let threeOrbitLines = [];
 let threeSkyLabels = [];
+
+// מנוע שבירה אטמוספרית אחיד לכל כיפת השמיים (נוסחת Saemundsson/Bennett זהה לסטלריום)
+const SKY_REFRACTION_UNIFORMS = {
+  uSkyRefractActive: { value: 0.0 },
+  uSkyObsPos:        { value: new THREE.Vector3() },
+  uSkyWorldUp:       { value: new THREE.Vector3(0, 1, 0) },
+  uSkyLocalUp:       { value: new THREE.Vector3(0, 1, 0) }
+};
+const threeSunVertScaleUniform = { value: 1.0 };
+
+const GLSL_SKY_REFRACT_FUNCS = `
+  float skyRefractDeg(float trueAltDeg) {
+    if (trueAltDeg <= -5.0) return 0.0;
+    float h = clamp(trueAltDeg, -1.0, 90.0);
+    float argRad = radians(h + 10.3 / (h + 5.11));
+    float rArcmin = max(0.0, 1.02 / tan(argRad) + 0.0019279);
+    float rDeg = rArcmin / 60.0;
+    if (trueAltDeg < -1.0) {
+      float t = clamp((trueAltDeg + 5.0) / 4.0, 0.0, 1.0);
+      rDeg *= t * t * (3.0 - 2.0 * t);
+    }
+    return rDeg;
+  }
+
+  vec3 skyRefractDir(vec3 d, vec3 up) {
+    float sinAlt = clamp(dot(d, up), -1.0, 1.0);
+    if (abs(sinAlt) >= 0.999999) return d;
+    float trueAltRad = asin(sinAlt);
+    float rDeg = skyRefractDeg(degrees(trueAltRad));
+    if (rDeg <= 1e-6) return d;
+    vec3 horiz = d - up * sinAlt;
+    float hLen = length(horiz);
+    if (hLen < 1e-6) return d;
+    float appAltRad = min(1.5707963, trueAltRad + radians(rDeg));
+    return (horiz / hLen) * cos(appAltRad) + up * sin(appAltRad);
+  }
+
+  vec3 skyUnrefractDir(vec3 appD, vec3 up) {
+    float sinAlt = clamp(dot(appD, up), -1.0, 1.0);
+    if (abs(sinAlt) >= 0.999999) return appD;
+    float appAltDeg = degrees(asin(sinAlt));
+    if (appAltDeg <= -5.0) return appD;
+    float h = appAltDeg;
+    h = appAltDeg - skyRefractDeg(h);
+    h = appAltDeg - skyRefractDeg(h);
+    h = appAltDeg - skyRefractDeg(h);
+    h = appAltDeg - skyRefractDeg(h);
+    vec3 horiz = appD - up * sinAlt;
+    float hLen = length(horiz);
+    if (hLen < 1e-6) return appD;
+    float trueAltRad = clamp(radians(h), -1.5707963, 1.5707963);
+    return (horiz / hLen) * cos(trueAltRad) + up * sin(trueAltRad);
+  }
+`;
+
+function attachSkyRefractionToMaterial(mat, cacheTag = "skyRefr") {
+  if (!mat || mat._skyRefractionAttached) return mat;
+  mat._skyRefractionAttached = true;
+  mat.customProgramCacheKey = () => `sky_refract_${cacheTag}_v1`;
+  mat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSkyRefractActive = SKY_REFRACTION_UNIFORMS.uSkyRefractActive;
+    shader.uniforms.uSkyObsPos = SKY_REFRACTION_UNIFORMS.uSkyObsPos;
+    shader.uniforms.uSkyWorldUp = SKY_REFRACTION_UNIFORMS.uSkyWorldUp;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+         uniform float uSkyRefractActive;
+         uniform vec3 uSkyObsPos;
+         uniform vec3 uSkyWorldUp;
+         ${GLSL_SKY_REFRACT_FUNCS}`
+      )
+      .replace(
+        "#include <project_vertex>",
+        `vec4 mvPosition = vec4( transformed, 1.0 );
+         #ifdef USE_INSTANCING
+           mvPosition = instanceMatrix * mvPosition;
+         #endif
+         if (uSkyRefractActive > 0.5) {
+           vec4 wPosRefr = modelMatrix * mvPosition;
+           vec3 relObs = wPosRefr.xyz - uSkyObsPos;
+           float rLen = length(relObs);
+           if (rLen > 0.001) {
+             vec3 appDir = skyRefractDir(relObs / rLen, uSkyWorldUp);
+             wPosRefr.xyz = uSkyObsPos + appDir * rLen;
+           }
+           mvPosition = viewMatrix * wPosRefr;
+         } else {
+           mvPosition = modelViewMatrix * mvPosition;
+         }
+         gl_Position = projectionMatrix * mvPosition;`
+      );
+  };
+  return mat;
+}
 let threeZodiacStars = [];
 let threeZodiacEdgesMat = null;
 let halachicDateLineChazonIsh = null;
@@ -527,6 +622,37 @@ function initSolarSystem3D() {
     map: createCelestialTexture("sun"),
     color: 0xffffff
   });
+  sunMat.customProgramCacheKey = () => "sun_horizon_flatten_v1";
+  sunMat.onBeforeCompile = (shader) => {
+    shader.uniforms.uSkyRefractActive = SKY_REFRACTION_UNIFORMS.uSkyRefractActive;
+    shader.uniforms.uSkyWorldUp = SKY_REFRACTION_UNIFORMS.uSkyWorldUp;
+    shader.uniforms.uBodyVertScale = threeSunVertScaleUniform;
+    shader.vertexShader = shader.vertexShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+         uniform float uSkyRefractActive;
+         uniform vec3 uSkyWorldUp;
+         uniform float uBodyVertScale;`
+      )
+      .replace(
+        "#include <project_vertex>",
+        `vec4 mvPosition = vec4( transformed, 1.0 );
+         #ifdef USE_INSTANCING
+           mvPosition = instanceMatrix * mvPosition;
+         #endif
+         if (uSkyRefractActive > 0.5 && uBodyVertScale < 0.9999) {
+           vec4 wPosF = modelMatrix * mvPosition;
+           vec3 cPosF = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+           vec3 offF = wPosF.xyz - cPosF;
+           wPosF.xyz -= uSkyWorldUp * (dot(offF, uSkyWorldUp) * (1.0 - uBodyVertScale));
+           mvPosition = viewMatrix * wPosF;
+         } else {
+           mvPosition = modelViewMatrix * mvPosition;
+         }
+         gl_Position = projectionMatrix * mvPosition;`
+      );
+  };
   threeSunMesh = new THREE.Mesh(sunGeo, sunMat);
   threeSunMesh.userData = { id: "sun", name: "שמש", radius: 14 };
   threeScene.add(threeSunMesh);
@@ -1086,7 +1212,8 @@ function initSolarSystem3D() {
         uMoonPerpER: { value: new THREE.Vector3(10, 0, 0) },
         uUmbraR: { value: 0.74 },
         uPenumbraR: { value: 1.30 },
-        uMoonR: { value: 0.2725 }
+        uMoonR: { value: 0.2725 },
+        uBodyVertScale: { value: 1.0 }
       };
 
       const mMat = new THREE.MeshStandardMaterial({
@@ -1096,19 +1223,42 @@ function initSolarSystem3D() {
       });
       mMat.uniforms = moonEclipseUniforms; // שומר על תאימות מלאה עם updatePlanetaryPositions3D
 
+      mMat.customProgramCacheKey = () => "moon_eclipse_flatten_v1";
       mMat.onBeforeCompile = (shader) => {
         Object.assign(shader.uniforms, moonEclipseUniforms);
+        shader.uniforms.uSkyRefractActive = SKY_REFRACTION_UNIFORMS.uSkyRefractActive;
+        shader.uniforms.uSkyWorldUp = SKY_REFRACTION_UNIFORMS.uSkyWorldUp;
 
         shader.vertexShader = shader.vertexShader
           .replace(
             "#include <common>",
             `#include <common>
+             uniform float uSkyRefractActive;
+             uniform vec3 uSkyWorldUp;
+             uniform float uBodyVertScale;
              varying vec3 vMoonWorldNormal;`
           )
           .replace(
             "#include <beginnormal_vertex>",
             `#include <beginnormal_vertex>
              vMoonWorldNormal = normalize(mat3(modelMatrix) * objectNormal);`
+          )
+          .replace(
+            "#include <project_vertex>",
+            `vec4 mvPosition = vec4( transformed, 1.0 );
+             #ifdef USE_INSTANCING
+               mvPosition = instanceMatrix * mvPosition;
+             #endif
+             if (uSkyRefractActive > 0.5 && uBodyVertScale < 0.9999) {
+               vec4 wPosF = modelMatrix * mvPosition;
+               vec3 cPosF = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
+               vec3 offF = wPosF.xyz - cPosF;
+               wPosF.xyz -= uSkyWorldUp * (dot(offF, uSkyWorldUp) * (1.0 - uBodyVertScale));
+               mvPosition = viewMatrix * wPosF;
+             } else {
+               mvPosition = modelViewMatrix * mvPosition;
+             }
+             gl_Position = projectionMatrix * mvPosition;`
           );
 
         shader.fragmentShader = shader.fragmentShader
@@ -1502,7 +1652,11 @@ function updatePlanetaryPositions3D() {
   const gmstRad = getNASA_GMST(daysFromJ2000);
 
   if (threeSunMesh) {
+    threeSunMesh.position.set(0, 0, 0);
     threeSunMesh.rotation.y = ((daysFromJ2000 / 25.38) * Math.PI * 2) % (Math.PI * 2);
+  }
+  if (threeSunCorona) {
+    threeSunCorona.position.set(0, 0, 0);
   }
 
   threePlanets.forEach(pObj => {
@@ -1973,3 +2127,5 @@ function toggleHorizonCleanSky() {
     btn.textContent = isHorizonCleanSky ? "✨ שמיים נקיים: פעיל" : "🪐 הצג את כל כוכבי הלכת";
   }
 }
+
+

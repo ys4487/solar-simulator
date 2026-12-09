@@ -48,6 +48,7 @@ let photoLandscapeMat = null;
 let photoMultiPanelGroup = null;
 let photoMultiPanelMeshes = [];   // [{ mesh, mat, isGround }]
 let photoMultiPanelSig = "";
+let photoMultiPanelAppliedEntry = null;
 let photoLandscapeCache = {};     // mode -> { type: "single"|"multi", status, ... }
 let photoLandscapeUiReady = false;
 
@@ -273,6 +274,7 @@ function ensureMultiPanelRig(panelCfg) {
   photoMultiPanelGroup = new THREE.Group();
   photoMultiPanelGroup.visible = false;
   photoMultiPanelSig = sig;
+  photoMultiPanelAppliedEntry = null;
 
   // 1. כיפת קרקע תחתונה (groundTopDeg עד -90°) — יושבת מעט מאחורי הטבעת הצדדית עם חפיפה של ~6° למניעת חריץ
   const gThetaStart = (90 - groundTop) * DEG_TO_RAD;
@@ -579,10 +581,17 @@ function applyActivePhotoLandscapeUniforms(entry) {
     if (!photoMultiPanelGroup) return;
     photoMultiPanelGroup.rotation.y = (entry.azOffsetDeg || 0) * DEG_TO_RAD;
 
+    const maxAnisoNow = (typeof threeRenderer !== "undefined" && threeRenderer && threeRenderer.capabilities)
+      ? Math.min(16, threeRenderer.capabilities.getMaxAnisotropy() || 4)
+      : 0;
     photoMultiPanelMeshes.forEach(item => {
       const m = item.mat;
       const texInfo = item.isGround ? entry.groundTexture : entry.sideTextures[item.idx];
       if (texInfo && texInfo.texture) {
+        if (maxAnisoNow > 0 && texInfo.texture.anisotropy < maxAnisoNow) {
+          texInfo.texture.anisotropy = maxAnisoNow;
+          texInfo.texture.needsUpdate = true;
+        }
         m.uniforms.uMap.value = texInfo.texture;
         m.uniforms.uTexelSize.value.set(1.0 / (texInfo.texW || 1024), 1.0 / (texInfo.texH || 1024));
         m.uniforms.uGpuSkyKey.value = texInfo.useGpuSkyKey ? 1.0 : 0.0;
@@ -596,6 +605,7 @@ function applyActivePhotoLandscapeUniforms(entry) {
         m.uniforms.uSkyKeyRgb.value.set(entry.skyKey[0], entry.skyKey[1], entry.skyKey[2]);
       }
     });
+    photoMultiPanelAppliedEntry = entry;
     return;
   }
 
@@ -899,6 +909,9 @@ function updateHorizonLandscapes3D(sunAltRad, eclipseDark, sunLocalDir, moonSkyG
 
   if (isMulti) {
     ensureMultiPanelRig(entry.panelCfg);
+    if (photoMultiPanelAppliedEntry !== entry) {
+      applyActivePhotoLandscapeUniforms(entry);
+    }
     if (photoMultiPanelGroup) photoMultiPanelGroup.visible = true;
     for (let i = 0; i < photoMultiPanelMeshes.length; i++) {
       updateLandscapeMaterialLighting(

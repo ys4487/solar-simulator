@@ -251,6 +251,7 @@ function buildSkyGridsAndLandscapes3D() {
       opacity: 0.22,
       depthWrite: false
     });
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(eqGridMat, "eqGrid");
 
     // מעגלי נטייה כל 15° (-75°..+75°)
     for (let dec = -75; dec <= 75; dec += 15) {
@@ -270,9 +271,11 @@ function buildSkyGridsAndLandscapes3D() {
     // קו המשווה השמיימי (Dec = 0°) מודגש בנפרד
     const ceqPts = [];
     for (let ra = 0; ra <= 360; ra += 3) ceqPts.push(eqToLocal(ra, 0));
+    const celEqMat = new THREE.LineBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.55, depthWrite: false });
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(celEqMat, "celEquator");
     celEquatorLine3D = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(ceqPts),
-      new THREE.LineBasicMaterial({ color: 0x60a5fa, transparent: true, opacity: 0.55, depthWrite: false })
+      celEqMat
     );
     celEquatorLine3D.visible = false;
     threeZodiacGroup.add(celEquatorLine3D);
@@ -491,7 +494,7 @@ function collectBrightStarAndPlanetLabelCandidates(camPos, localUp, localCamFwd,
       tmpWorldDir.copy(tmpPos).sub(camPos).normalize();
       const localDir = tmpWorldDir.clone().applyQuaternion(invZQuat).normalize();
       const sinAlt = localDir.dot(localUp);
-      if (checkHorizon && sinAlt < -0.01) return;
+      if (checkHorizon && sinAlt < 0.0) return;
       if (localDir.dot(localCamFwd) < cosViewCone) return;
 
       proj.copy(camPos).addScaledVector(tmpWorldDir, 100).project(threeCamera);
@@ -534,7 +537,7 @@ function collectBrightStarAndPlanetLabelCandidates(camPos, localUp, localCamFwd,
         sm.mesh.getWorldPosition(tmpPos);
         tmpWorldDir.copy(tmpPos).sub(camPos).normalize();
         const localDir = tmpWorldDir.clone().applyQuaternion(invZQuat).normalize();
-        if (checkHorizon && localDir.dot(localUp) < -0.01) continue;
+        if (checkHorizon && localDir.dot(localUp) < 0.0) continue;
         if (localDir.dot(localCamFwd) < cosViewCone) continue;
 
         proj.copy(camPos).addScaledVector(tmpWorldDir, 100).project(threeCamera);
@@ -568,11 +571,12 @@ function collectBrightStarAndPlanetLabelCandidates(camPos, localUp, localCamFwd,
       if (s.mag > starLabelMagLim) break;
       if (!s.hebName && (!s.engName || s.engName.startsWith("HIP "))) continue;
 
-      const sinAlt = s.dir.dot(localUp);
-      if (checkHorizon && sinAlt < 0.01) continue;
-      if (s.dir.dot(localCamFwd) < cosViewCone) continue;
+      const sAppDir = (typeof refractLocalDir === "function") ? refractLocalDir(s.dir, localUp) : s.dir;
+      const sinAlt = sAppDir.dot(localUp);
+      if (checkHorizon && sinAlt < 0.005) continue;
+      if (sAppDir.dot(localCamFwd) < cosViewCone) continue;
 
-      tmpWorldDir.copy(s.dir).applyQuaternion(zQuat).normalize();
+      tmpWorldDir.copy(sAppDir).applyQuaternion(zQuat).normalize();
       proj.copy(camPos).addScaledVector(tmpWorldDir, 100).project(threeCamera);
       if (proj.z > 1.0 || proj.z < -1.0) continue;
 
@@ -1040,3 +1044,5 @@ function initStellariumToolsUI() {
 
   syncCapsuleButtonVisuals();
 }
+
+

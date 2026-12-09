@@ -486,6 +486,7 @@ function addDsoMeshToSky(item, parentRadius, celNorthDir, createFallbackMesh = t
       blending: THREE.AdditiveBlending,
       side: THREE.DoubleSide
     });
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(mat, "dsoFallback");
 
     mesh = new THREE.Mesh(geo, mat);
     mesh.position.copy(dir).multiplyScalar(skyR);
@@ -668,7 +669,8 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
       uLocalUp: { value: new THREE.Vector3(0, 1, 0) },
       uIsGround: { value: 0.0 },
       uGroundMask: { value: 1.0 },
-      uOpacity: { value: 0.35 }
+      uOpacity: { value: 0.35 },
+      uRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 }
     },
     vertexShader: `
       #include <common>
@@ -690,7 +692,9 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
       uniform float uIsGround;
       uniform float uGroundMask;
       uniform float uOpacity;
+      uniform float uRefractActive;
       varying vec3 vLocalDir;
+      ${typeof GLSL_SKY_REFRACT_FUNCS !== "undefined" ? GLSL_SKY_REFRACT_FUNCS : "vec3 skyUnrefractDir(vec3 d, vec3 up) { return d; }"}
 
       float hash31(vec3 p) {
         p = fract(p * 0.3183099 + vec3(0.1, 0.2, 0.3));
@@ -732,10 +736,16 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
         vec3 d = normalize(vLocalDir);
 
         float horizonFade = 1.0;
-        if (uIsGround > 0.5 && uGroundMask > 0.5) {
-          float sinAlt = dot(d, normalize(uLocalUp));
-          if (sinAlt < -0.02) discard;
-          horizonFade = smoothstep(-0.01, 0.16, sinAlt);
+        if (uIsGround > 0.5) {
+          vec3 upN = normalize(uLocalUp);
+          if (uGroundMask > 0.5) {
+            float sinAlt = dot(d, upN);
+            if (sinAlt < -0.02) discard;
+            horizonFade = smoothstep(-0.01, 0.16, sinAlt);
+          }
+          if (uRefractActive > 0.5) {
+            d = skyUnrefractDir(d, upN);
+          }
         }
 
         float gx = dot(d, uGalCenter);
@@ -920,6 +930,7 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
       depthWrite: false,
       blending: THREE.AdditiveBlending
     });
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(mat, "meteorStreak");
     const line = new THREE.Line(geo, mat);
     line.visible = false;
     line.frustumCulled = false;
@@ -1050,7 +1061,7 @@ function updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp, moonSkyGl
           continue;
         }
         const sinAlt = dso.dir.dot(localUp);
-        if (gndOn && sinAlt < -0.02) {
+        if (gndOn && sinAlt < -0.032) {
           if (dso.mesh) dso.mesh.visible = false;
           dso.pickableNow = false;
           continue;
@@ -1118,11 +1129,14 @@ function updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp, moonSkyGl
     const activeAboveHorizon = [];
     if (showRad) {
       const spriteWorldScale = Math.max(4, (fovNow / 60) * 68);
+      const _radAppDir = new THREE.Vector3();
       meteorRadiantObjects.forEach(m => {
-        const sinAlt = m.dir.dot(localUp);
-        const visible = m.isActiveNow && sinAlt > 0.01;
+        const appDir = (typeof refractLocalDir === "function") ? refractLocalDir(m.dir, localUp, _radAppDir) : m.dir;
+        const sinAlt = appDir.dot(localUp);
+        const visible = m.isActiveNow && sinAlt > 0.005;
         m.sprite.visible = visible;
         if (visible) {
+          m.sprite.position.copy(appDir).multiplyScalar(m.skyRadius);
           m.sprite.scale.set(spriteWorldScale, spriteWorldScale, 1);
           m.mat.opacity = nightFactor * Math.min(1, sinAlt / 0.12) * 0.88;
           activeAboveHorizon.push(m);
@@ -1364,9 +1378,10 @@ function renderDeepSkyLabelsOverlay() {
       const isSelected = (groundSelectedStar === dso);
       if (dso.birthJD > 0 && currentJd > 0 && currentJd < dso.birthJD) continue;
 
-      const sinAlt = dso.dir.dot(localUp);
+      const _dsoAppLocal = (typeof refractLocalDir === "function") ? refractLocalDir(dso.dir, localUp) : dso.dir;
+      const sinAlt = _dsoAppLocal.dot(localUp);
       if (sinAlt < 0.005) continue;
-      if (dso.dir.dot(localCamFwd) < cosViewCone) continue;
+      if (_dsoAppLocal.dot(localCamFwd) < cosViewCone) continue;
 
       const angDiamDeg = dso.dsoData.angRadiusDeg * 2.0;
       const screenFrac = angDiamDeg * invFov;
@@ -1383,7 +1398,7 @@ function renderDeepSkyLabelsOverlay() {
         }
       }
 
-      _dsoWorldDir.copy(dso.dir).applyQuaternion(zQuat).normalize();
+      _dsoWorldDir.copy(_dsoAppLocal).applyQuaternion(zQuat).normalize();
       _dsoProjVec.copy(camPos).addScaledVector(_dsoWorldDir, 100).project(threeCamera);
       if (_dsoProjVec.z > 1.0 || _dsoProjVec.z < -1.0) continue;
 
@@ -1425,15 +1440,16 @@ function renderDeepSkyLabelsOverlay() {
       const m = meteorRadiantObjects[i];
       if (!m.isActiveNow || !m.sprite || !m.sprite.visible) continue;
       const isSelected = (groundSelectedStar === m);
-      const sinAlt = m.dir.dot(localUp);
-      if (sinAlt < 0.015) continue;
-      if (m.dir.dot(localCamFwd) < cosViewCone) continue;
+      const _metAppLocal = (typeof refractLocalDir === "function") ? refractLocalDir(m.dir, localUp) : m.dir;
+      const sinAlt = _metAppLocal.dot(localUp);
+      if (sinAlt < 0.01) continue;
+      if (_metAppLocal.dot(localCamFwd) < cosViewCone) continue;
 
       const zhr = m.evalInfo ? m.evalInfo.currentZhr : (m.meteorData.zhr || 4);
       const peakZhr = m.evalInfo ? m.evalInfo.peakZhr : (m.meteorData.zhr || 4);
       if (!isSelected && fovNow > 34 && peakZhr < 10 && zhr < 5 && !m.meteorData.isAnthelion) continue;
 
-      _dsoWorldDir.copy(m.dir).applyQuaternion(zQuat).normalize();
+      _dsoWorldDir.copy(_metAppLocal).applyQuaternion(zQuat).normalize();
       _dsoProjVec.copy(camPos).addScaledVector(_dsoWorldDir, 100).project(threeCamera);
       if (_dsoProjVec.z > 1.0 || _dsoProjVec.z < -1.0) continue;
 
@@ -1527,3 +1543,5 @@ function renderDeepSkyLabelsOverlay() {
     renderStellariumToolsOverlay2D(ctx, cssW, cssH, camPos, fovNow);
   }
 }
+
+

@@ -1147,12 +1147,12 @@ function collectMinorBodyLabelCandidates(camPos, localUp, localCamFwd, zQuat, co
     if (!isSelected && !isActiveComet && !isBrightBody) continue;
     if (!isSelected && fovNow > 30 && !isActiveComet && item.visualMag > 7.2) continue;
 
-    const sinAlt = item.pickObj.dir.dot(localUp);
-    if (sinAlt < 0.005) continue;
-    if (item.pickObj.dir.dot(localCamFwd) < cosViewCone) continue;
-
     item.mesh.getWorldPosition(tmpPos);
     const dirW = tmpPos.sub(camPos).normalize();
+    const appLocalDir = dirW.clone().applyQuaternion(zQuat.clone().invert()).normalize();
+    const sinAlt = appLocalDir.dot(localUp);
+    if (sinAlt < 0.005) continue;
+    if (appLocalDir.dot(localCamFwd) < cosViewCone) continue;
     proj.copy(camPos).addScaledVector(dirW, 100).project(threeCamera);
     if (proj.z > 1.0 || proj.z < -1.0) continue;
 
@@ -1215,3 +1215,5 @@ function jumpToMinorBodyEvent(eventKey) {
     }
   }
 }
+
+

@@ -388,7 +388,8 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
       const s = patch.stars[i];
       if (s.mag > magLimit + 0.25) break; // ממוין לפי בהירות עולה מ-ORDER BY Gmag ASC
       const sinAlt = s.dir.dot(localUp);
-      if (gndMaskPick && sinAlt < -0.005) continue;
+      const minGaiaSinAlt = (typeof isSkyRefractionActive === "function" && isSkyRefractionActive()) ? -0.0100 : 0.0;
+      if (gndMaskPick && sinAlt < minGaiaSinAlt) continue;
       const tAlt = Math.max(0, Math.min(1, Math.max(0, sinAlt) / 0.26));
       const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
       if (s.mag + (1.0 - smoothAlt) * atmoExtPick > magLimit + 0.2) continue;
@@ -405,3 +406,5 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
   }
   return best;
 }
+
+

@@ -26,9 +26,11 @@ function buildZodiacSphere3D() {
     for (let i = 0; i <= 180; i++) {
       pts.push(eclipticToVec3(i * 2, latDeg));
     }
+    const ringMat = new THREE.LineBasicMaterial({ color, transparent: true, opacity });
+    if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(ringMat, "zodiacRing");
     const ringLine = new THREE.Line(
       new THREE.BufferGeometry().setFromPoints(pts),
-      new THREE.LineBasicMaterial({ color, transparent: true, opacity })
+      ringMat
     );
     threeZodiacGroup.add(ringLine);
     registerOrbitLayer("zodiacGrid", ringLine);
@@ -43,6 +45,7 @@ function buildZodiacSphere3D() {
     transparent: true,
     opacity: 0.24
   });
+  if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(dividerMat, "zodiacDiv");
   for (let deg = 0; deg < 360; deg += 30) {
     const divPts = [];
     for (let lat = -22; lat <= 22; lat += 4) {
@@ -246,7 +249,8 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           uGroundMask: { value: 1.0 },
           uAtmoExt: { value: 0.85 },
           uTime: { value: 0.0 },
-          uTwinkle: { value: 0.0 }
+          uTwinkle: { value: 0.0 },
+          uRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 }
         },
         vertexShader: `
           #include <common>
@@ -264,18 +268,25 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           uniform float uAtmoExt;
           uniform float uTime;
           uniform float uTwinkle;
+          uniform float uRefractActive;
           varying vec3 vColor;
           varying float vVis;
           varying float vDeltaMag;
+          ${typeof GLSL_SKY_REFRACT_FUNCS !== "undefined" ? GLSL_SKY_REFRACT_FUNCS : "vec3 skyRefractDir(vec3 d, vec3 up) { return d; }"}
           void main() {
             vColor = aColor;
             float effMag = aMag;
             float horizonMask = 1.0;
             float twMult = 1.0;
+            vec3 finalPos = position;
             if (uIsGround > 0.5) {
-              vec3 nPos = normalize(position);
-              float sinAlt = dot(nPos, normalize(uLocalUp));
-              horizonMask = mix(1.0, smoothstep(-0.02, 0.01, sinAlt), uGroundMask);
+              float rPos = length(position);
+              vec3 nPos = position / max(0.0001, rPos);
+              vec3 upN = normalize(uLocalUp);
+              vec3 appDir = (uRefractActive > 0.5) ? skyRefractDir(nPos, upN) : nPos;
+              finalPos = appDir * rPos;
+              float sinAlt = dot(appDir, upN);
+              horizonMask = mix(1.0, smoothstep(-0.015, 0.005, sinAlt), uGroundMask);
               float airmassExt = (1.0 - smoothstep(0.0, 0.26, max(0.0, sinAlt))) * uAtmoExt;
               effMag += airmassExt;
 
@@ -298,7 +309,7 @@ function loadRealStarCatalog3D(parentGroup, radius) {
             float modeMult = (uIsGround > 0.5) ? uZoomScale : 0.55;
             float finalSize = clamp(rawSize * modeMult * uPixelRatio, 1.45, 64.0);
 
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(finalPos, 1.0);
             gl_PointSize = (vVis > 0.01) ? finalSize : 0.0;
             #include <logdepthbuf_vertex>
           }
@@ -518,6 +529,7 @@ function loadConstellationLines3D(parentGroup, radius) {
           opacity: 0.55,
           depthWrite: false
         });
+        if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(zMat, "constZodiac");
         const zLines = new THREE.LineSegments(zGeo, zMat);
         zLines.frustumCulled = false;
         parentGroup.add(zLines);
@@ -535,6 +547,7 @@ function loadConstellationLines3D(parentGroup, radius) {
           opacity: 0.25,
           depthWrite: false
         });
+        if (typeof attachSkyRefractionToMaterial === "function") attachSkyRefractionToMaterial(oMat, "constOther");
         const oLines = new THREE.LineSegments(oGeo, oMat);
         oLines.frustumCulled = false;
         oLines.visible = false; // מוסתר בברירת מחדל
@@ -549,6 +562,9 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
   if (!realStarCatalogList.length || !threeZodiacGroup) return null;
   const invQuat = threeZodiacGroup.quaternion.clone().invert();
   const localRayDir = rayWorldDir.clone().normalize().applyQuaternion(invQuat);
+  if (isGroundMode && (typeof showGroundHorizon === "undefined" || showGroundHorizon) && localRayDir.dot(currentStarLocalUp) < 0.0) {
+    return null;
+  }
 
   // בדיקת 19 הירחים הגלויים של שבתאי במרחב העולם
   if (isGroundMode && saturnMoonsList.length && threeCamera) {
@@ -596,6 +612,11 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
   const minDot = Math.cos(maxAngleRad);
   const dotSpan = Math.max(1e-10, 1.0 - minDot);
   const localUp = currentStarLocalUp;
+  // שבירה הפוכה לקרן העכבר כדי שפגיעה בכוכבים/DSO/מטאורים מוגבהים ליד האופק תהיה מדויקת לפיקסל
+  const skyRayDir = (isGroundMode && typeof unrefractLocalDir === "function")
+    ? unrefractLocalDir(localRayDir, localUp)
+    : localRayDir;
+  const minPickSinAlt = (isGroundMode && typeof isSkyRefractionActive === "function" && isSkyRefractionActive()) ? -0.0100 : 0.0;
 
   let bestStar = null;
   let bestScore = -Infinity;
@@ -606,7 +627,7 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     const s = realStarCatalogList[i];
     if (s.mag > currentStarMagLimit + 0.15) break;
     const sinAlt = s.dir.dot(localUp);
-    if (gndMaskPick && sinAlt < -0.005) continue;
+    if (gndMaskPick && sinAlt < minPickSinAlt) continue;
 
     // אותו סינון בהירות והחלשה ליד האופק כמו בשיידר — מונע תוויות על כוכבים בלתי נראים
     const tAlt = Math.max(0, Math.min(1, Math.max(0, sinAlt) / 0.26));
@@ -614,7 +635,7 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     const effMag = s.mag + (1.0 - smoothAlt) * atmoExtPick;
     if (effMag > currentStarMagLimit + 0.15) continue;
 
-    const dot = localRayDir.dot(s.dir);
+    const dot = skyRayDir.dot(s.dir);
     if (dot >= minDot) {
       // ניקוד זוויתי מנורמל לכל רמת זום: הכוכב שהסמן מצביע עליו מנצח, עם הטיה קלה בלבד לבהירות
       const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
@@ -627,9 +648,9 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
 
   // בדיקת כוכבי עומק מ-Gaia DR3 שנטענו בזום (מנצחים אם הם קרובים יותר לסמן)
   if (isGroundMode && typeof findNearestGaiaStar === "function") {
-    const gaiaStar = findNearestGaiaStar(localRayDir, minDot, localUp, currentStarMagLimit);
+    const gaiaStar = findNearestGaiaStar(skyRayDir, minDot, localUp, currentStarMagLimit);
     if (gaiaStar) {
-      const gScore = ((localRayDir.dot(gaiaStar.dir) - minDot) / dotSpan) - (gaiaStar.mag * 0.035);
+      const gScore = ((skyRayDir.dot(gaiaStar.dir) - minDot) / dotSpan) - (gaiaStar.mag * 0.035);
       if (!bestStar || gScore > bestScore) {
         bestStar = gaiaStar;
         bestScore = gScore;
@@ -647,7 +668,7 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     for (let i = 0; i < meteorRadiantObjects.length; i++) {
       const m = meteorRadiantObjects[i];
       if (!m.sprite.visible) continue;
-      const dot = localRayDir.dot(m.dir);
+      const dot = skyRayDir.dot(m.dir);
       if (dot > bestMDot) { bestMDot = dot; bestM = m; }
     }
     if (bestM) return bestM;
@@ -660,7 +681,7 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
       const dso = dsoObjectsList[i];
       if (!dso.pickableNow) continue;
       const capDeg = Math.max(0.18, Math.min(1.4, Math.max(fovDeg * 0.02, dso.dsoData.angRadiusDeg * 0.65)));
-      const dot = localRayDir.dot(dso.dir);
+      const dot = skyRayDir.dot(dso.dir);
       if (dot >= Math.cos(capDeg * DEG_TO_RAD)) {
         const score = dot - dso.mag * 0.0001;
         if (score > bestDsoScore) { bestDsoScore = score; bestDso = dso; }
@@ -714,6 +735,18 @@ function bindSkyHoverTooltip() {
     hoverMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     hoverMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     hoverRaycaster.setFromCamera(hoverMouse, threeCamera);
+
+    // כשהקרקע דולקת — לא מציגים תווית ריחוף על עצמים שמתחת לקו האופק (0°)
+    if (
+      isGroundMode &&
+      (typeof showGroundHorizon === "undefined" || showGroundHorizon) &&
+      typeof lastHorizonBasis !== "undefined" &&
+      lastHorizonBasis.valid &&
+      hoverRaycaster.ray.direction.dot(lastHorizonBasis.worldUp) < 0.0
+    ) {
+      tooltip.style.display = "none";
+      return;
+    }
 
     // 1. בדיקה מול השמש, הירח וכוכבי הלכת (כולל ירחי צדק)
     const bodyTargets = [];
@@ -773,3 +806,5 @@ function bindSkyHoverTooltip() {
     }
   });
 }
+
+

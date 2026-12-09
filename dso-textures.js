@@ -148,10 +148,20 @@
     const DSO_TILE_VERT = `
       #include <common>
       #include <logdepthbuf_pars_vertex>
+      uniform float uSkyRefractActive;
+      uniform vec3 uSkyLocalUp;
       varying vec2 vUv;
+      ${typeof GLSL_SKY_REFRACT_FUNCS !== "undefined" ? GLSL_SKY_REFRACT_FUNCS : "vec3 skyRefractDir(vec3 d, vec3 up) { return d; }"}
       void main() {
         vUv = uv;
-        gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+        vec3 pOut = position;
+        if (uSkyRefractActive > 0.5) {
+          float rP = length(position);
+          if (rP > 0.001) {
+            pOut = skyRefractDir(position / rP, normalize(uSkyLocalUp)) * rP;
+          }
+        }
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(pOut, 1.0);
         #include <logdepthbuf_vertex>
       }
     `;
@@ -215,7 +225,9 @@
               uMap: { value: tex },
               uOpacity: { value: 0.0 },
               uFeather: { value: new THREE.Vector4(e.feather[0], e.feather[1], e.feather[2], e.feather[3]) },
-              uStandalone: { value: e.standalone }
+              uStandalone: { value: e.standalone },
+              uSkyRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 },
+              uSkyLocalUp: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyLocalUp : { value: new THREE.Vector3(0, 1, 0) }
             },
             vertexShader: DSO_TILE_VERT,
             fragmentShader: DSO_TILE_FRAG,
@@ -262,7 +274,7 @@
 
         const gndMask = (typeof showGroundHorizon === "undefined") ? true : showGroundHorizon;
         const sinAlt = e.center.dot(localUp);
-        const minSinAlt = -Math.sin((e.radDeg + 1.5) * DEG_TO_RAD);
+        const minSinAlt = -Math.sin((e.radDeg + 2.3) * DEG_TO_RAD);
         if (gndMask && sinAlt < minSinAlt) {
           if (e.mesh) e.mesh.visible = false;
           continue;
@@ -335,3 +347,5 @@
     createLayer
   };
 })(typeof window !== "undefined" ? window : globalThis);
+
+

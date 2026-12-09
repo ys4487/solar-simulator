@@ -29,10 +29,18 @@ function getSkyEntryWorldDir(entry) {
   if (entry.mesh) {
     const tPos = new THREE.Vector3();
     entry.mesh.getWorldPosition(tPos);
-    return tPos.sub(obsPos).normalize();
+    const dir = tPos.sub(obsPos).normalize();
+    if (typeof unrefractWorldDir === "function") {
+      unrefractWorldDir(dir, lastHorizonBasis.worldUp, dir);
+    }
+    return dir;
   }
   if (entry.localDir && threeZodiacGroup) {
-    return entry.localDir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+    const dir = entry.localDir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+    if (entry.pickObj && entry.pickObj.isSatellite && typeof unrefractWorldDir === "function") {
+      unrefractWorldDir(dir, lastHorizonBasis.worldUp, dir);
+    }
+    return dir;
   }
   return null;
 }
@@ -629,3 +637,5 @@ function initSkySearchUI() {
     }
   });
 }
+
+
