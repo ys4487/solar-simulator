@@ -4,8 +4,9 @@
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>מערכת השמש, כדור הארץ וזמני היום בהלכה | עיתים לבינה & D3</title>
-  <link rel="icon" type="image/png" href="icon.png">
-  <link rel="apple-touch-icon" href="icon.png">
+  <link rel="icon" type="image/png" href="icon.png?v=2">
+  <link rel="apple-touch-icon" href="icon.png?v=2">
+  <link rel="preload" as="image" href="splash.jpg">
   <link rel="manifest" href="manifest.json">
   <meta name="theme-color" content="#02040a">
   <!-- Tailwind CSS -->
@@ -38,6 +39,24 @@
   <link rel="stylesheet" href="styles.css">
 </head>
 <body class="w-screen h-screen flex flex-col relative bg-[#02040a]">
+
+  <!-- מסך פתיחה (Splash Screen) מלא בזמן טעינת המערכת -->
+  <div id="splashScreen" class="fixed inset-0 z-[100] bg-[#02040a] flex items-end justify-center overflow-hidden select-none cursor-pointer" title="לחץ לדילוג">
+    <img src="splash.jpg" alt="מערכת השמש, כדור הארץ וזמני היום בהלכה" class="splash-bg-img absolute inset-0 w-full h-full object-cover object-center" />
+    <div class="absolute inset-0 bg-gradient-to-t from-[#02040a] via-[#02040a]/25 to-transparent pointer-events-none"></div>
+    <div class="relative z-10 w-full max-w-xl px-6 pb-8 sm:pb-10 flex flex-col items-center text-center gap-2.5">
+      <h2 class="text-lg sm:text-2xl font-extrabold tracking-wide text-transparent bg-clip-text bg-gradient-to-l from-amber-200 via-sky-100 to-amber-200 drop-shadow-[0_2px_12px_rgba(0,0,0,0.9)]">
+        מערכת השמש, כדור הארץ וזמני היום בהלכה
+      </h2>
+      <p class="text-xs sm:text-sm text-sky-200/90 font-medium drop-shadow-[0_1px_8px_rgba(0,0,0,0.9)]">
+        אסטרונומיה מדויקת, כיפת השמיים ועקרונות לוח „עיתים לבינה”
+      </p>
+      <div class="w-56 sm:w-64 h-1.5 rounded-full bg-slate-900/85 border border-sky-400/25 overflow-hidden mt-1 shadow-inner">
+        <div id="splashProgressBar" class="splash-progress-fill h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-sky-400"></div>
+      </div>
+      <span class="text-[10px] text-slate-400/90 tracking-wide">טוען את מנוע התלת-ממד וכיפת השמיים...</span>
+    </div>
+  </div>
 
   <!-- Background Stars Canvas -->
   <canvas id="starsCanvas" class="fixed inset-0 pointer-events-none z-0"></canvas>
@@ -97,10 +116,6 @@
   <!-- Interactive Time Ribbon Bar -->
   <div id="timeRibbonBar" class="relative z-20 glass-panel border-b border-slate-800/60 px-4 py-1.5 flex items-center justify-between gap-3 text-xs flex-wrap">
     <div class="flex flex-wrap items-center gap-2">
-      <button id="btnPlayTime" class="min-w-[96px] justify-center px-2.5 py-1 rounded-lg bg-sky-600 hover:bg-sky-500 font-semibold text-white transition flex items-center gap-1 shadow whitespace-nowrap">
-        <span>▶</span>
-        <span>הפעל זמן</span>
-      </button>
       <span id="textDayOfWeek" class="inline-block min-w-[76px] text-center text-indigo-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-[11px] font-semibold whitespace-nowrap">--</span>
       <span id="textHebrewDate" class="inline-block min-w-[145px] text-center text-emerald-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-[11px] font-semibold whitespace-nowrap cursor-default">--</span>
       <span id="textDateDisplay" dir="ltr" class="inline-block min-w-[106px] text-center tabular-nums font-sci-fi text-amber-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-[11px]">27/11/2026</span>
@@ -108,22 +123,19 @@
       <span id="textClock" dir="ltr" class="inline-block min-w-[98px] text-center tabular-nums font-sci-fi font-bold text-sky-300 bg-slate-950 px-2 py-0.5 rounded border border-slate-800 text-xs md:text-sm">12:00</span>
     </div>
 
-    <!-- Multi-day Continuous Progression Toggle & Speed -->
+    <!-- Multi-day Continuous Progression Toggle & Stellarium-Style Time Controls -->
     <div class="flex items-center gap-2 bg-slate-950/80 px-2.5 py-1 rounded-lg border border-slate-800">
-      <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 text-[11px]">
+      <label class="flex items-center gap-1.5 cursor-pointer text-slate-300 text-[11px] whitespace-nowrap">
         <input id="chkAutoDayProgression" type="checkbox" checked class="accent-sky-400 rounded cursor-pointer">
         <span>מעבר ימים אוטומטי</span>
       </label>
-      <div class="h-3 w-px bg-slate-700 mx-1"></div>
-      <span class="text-[10px] text-slate-400">מהירות:</span>
-      <select id="selectSimSpeed" class="bg-slate-900 text-sky-300 text-[11px] rounded border border-slate-700 px-1 py-0.5">
-        <option value="realtime" selected>זמן אמת אמיתי (שניות רגילות)</option>
-        <option value="slow_minutes">דקות ניתנות למעקב (שנייה ≈ דקה)</option>
-        <option value="1">רגילה (דקות מהירות)</option>
-        <option value="4">מהירה (שעות)</option>
-        <option value="24">יומית (מעקב עונות וירח)</option>
-        <option value="96">מהירה מאוד (חודשים)</option>
-      </select>
+      <div class="h-3.5 w-px bg-slate-700 mx-0.5"></div>
+      <div dir="ltr" class="flex items-center gap-1">
+        <button id="btnTimeRewind" type="button" title="האץ זמן אחורה / האט קדימה (קיצור: J)" class="w-7 h-6 rounded-md bg-slate-900 hover:bg-slate-800 text-sky-300 hover:text-white border border-slate-700/90 text-xs font-bold flex items-center justify-center transition cursor-pointer">⏪</button>
+        <button id="btnPlayTime" type="button" title="השהה זמן (קיצור: K)" class="w-8 h-6 rounded-md bg-rose-600 hover:bg-rose-500 text-white border border-rose-400/60 text-xs font-bold flex items-center justify-center transition shadow cursor-pointer">⏸</button>
+        <button id="btnTimeForward" type="button" title="האץ זמן קדימה / האט אחורה (קיצור: L)" class="w-7 h-6 rounded-md bg-slate-900 hover:bg-slate-800 text-sky-300 hover:text-white border border-slate-700/90 text-xs font-bold flex items-center justify-center transition cursor-pointer">⏩</button>
+      </div>
+      <span id="badgeTimeSpeed" class="inline-block min-w-[78px] text-center px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 border border-slate-700/80 text-[10px] font-semibold tabular-nums whitespace-nowrap" title="מהירות וכיוון ריצת הזמן הנוכחיים">×1</span>
     </div>
 
     <!-- Quick Date Stepper -->
@@ -504,6 +516,7 @@
                   <span><strong class="text-white">T</strong> — שובל תנועה</span>
                   <span><strong class="text-white">N</strong> — לילה אדום</span>
                   <span><strong class="text-white">/ \</strong> — זום והרחקה</span>
+                  <span><strong class="text-white">J / K / L</strong> — מהירות זמן</span>
                 </div>
               </details>
             </div>

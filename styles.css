@@ -284,3 +284,29 @@ body.night-red-mode {
 .menu-accordion summary::-webkit-details-marker {
   display: none;
 }
+/* === מסך פתיחה (Splash Screen) === */
+#splashScreen {
+  transition: opacity 0.65s ease, visibility 0.65s ease;
+}
+#splashScreen.splash-fade-out {
+  opacity: 0;
+  visibility: hidden;
+  pointer-events: none;
+}
+@keyframes splashGentleZoom {
+  0%   { transform: scale(1.0); }
+  100% { transform: scale(1.045); }
+}
+.splash-bg-img {
+  animation: splashGentleZoom 4s ease-out forwards;
+}
+@keyframes splashProgressRun {
+  0%   { width: 8%; }
+  45%  { width: 64%; }
+  85%  { width: 92%; }
+  100% { width: 100%; }
+}
+.splash-progress-fill {
+  width: 8%;
+  animation: splashProgressRun 4s cubic-bezier(0.25, 0.8, 0.35, 1) forwards;
+}

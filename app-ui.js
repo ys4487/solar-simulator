@@ -270,28 +270,125 @@ if (timeRulerTicks) {
 const textClock = document.getElementById("textClock");
 const textDateDisplay = document.getElementById("textDateDisplay");
 const chkAutoDayProgression = document.getElementById("chkAutoDayProgression");
-const selectSimSpeed = document.getElementById("selectSimSpeed");
+const btnPlayTime = document.getElementById("btnPlayTime");
+const btnTimeRewind = document.getElementById("btnTimeRewind");
+const btnTimeForward = document.getElementById("btnTimeForward");
+const badgeTimeSpeed = document.getElementById("badgeTimeSpeed");
+
+// מדרגות מהירות סימטריות בסגנון סטלריום (דקות סימולציה לשנייה אמיתית):
+// 0 = מושהה | ±1 = זמן אמת (×1) | ±2 = 1 דק׳/שנ׳ | ±3 = 15 דק׳/שנ׳ | ±4 = 2 ש׳/שנ׳ | ±5 = 12 ש׳/שנ׳ | ±6 = 3 ימים/שנ׳ | ±7 = 15 ימים/שנ׳
+const TIME_SPEED_STEPS = [
+  { minPerSec: 0,      label: "מושהה",      realTime: true  },
+  { minPerSec: 1 / 60, label: "×1",          realTime: true  },
+  { minPerSec: 1,      label: "1 דק׳/שנ׳",   realTime: false },
+  { minPerSec: 15,     label: "15 דק׳/שנ׳",  realTime: false },
+  { minPerSec: 120,    label: "2 ש׳/שנ׳",    realTime: false },
+  { minPerSec: 720,    label: "12 ש׳/שנ׳",   realTime: false },
+  { minPerSec: 4320,   label: "3 ימים/שנ׳",  realTime: false },
+  { minPerSec: 21600,  label: "15 ימים/שנ׳", realTime: false }
+];
+const MAX_TIME_SPEED_LEVEL = TIME_SPEED_STEPS.length - 1;
+let timeSpeedLevel = 1; // -7..+7 (ברירת מחדל: +1 זמן אמת קדימה)
 
 chkAutoDayProgression.addEventListener("change", (e) => {
   autoDayProgression = e.target.checked;
 });
 
-selectSimSpeed.addEventListener("change", (e) => {
-  if (e.target.value === "realtime") {
-    isRealTimeClock = true;
-    simSpeedMultiplier = 1;
-  } else if (e.target.value === "slow_minutes") {
-    isRealTimeClock = false;
-    simSpeedMultiplier = 0.5;
-  } else {
-    isRealTimeClock = false;
-    simSpeedMultiplier = parseInt(e.target.value);
+function syncTimeTransportUI() {
+  const absLvl = Math.abs(timeSpeedLevel);
+  const cfg = TIME_SPEED_STEPS[absLvl] || TIME_SPEED_STEPS[1];
+
+  if (btnPlayTime) {
+    if (timeSpeedLevel === 0) {
+      btnPlayTime.textContent = "▶";
+      btnPlayTime.title = "הפעל זמן רגיל ×1 (קיצור: K)";
+      btnPlayTime.className = "w-8 h-6 rounded-md bg-sky-600 hover:bg-sky-500 text-white border border-sky-400/60 text-xs font-bold flex items-center justify-center transition shadow cursor-pointer";
+    } else if (timeSpeedLevel === 1) {
+      btnPlayTime.textContent = "⏸";
+      btnPlayTime.title = "השהה זמן (קיצור: K)";
+      btnPlayTime.className = "w-8 h-6 rounded-md bg-rose-600 hover:bg-rose-500 text-white border border-rose-400/60 text-xs font-bold flex items-center justify-center transition shadow cursor-pointer";
+    } else {
+      btnPlayTime.textContent = "▶";
+      btnPlayTime.title = "חזור לקצב זמן רגיל ×1 (קיצור: K)";
+      btnPlayTime.className = "w-8 h-6 rounded-md bg-amber-600 hover:bg-amber-500 text-white border border-amber-400/70 text-xs font-bold flex items-center justify-center transition shadow cursor-pointer";
+    }
   }
-  if (isPlaying) {
+
+  if (btnTimeForward) {
+    const fwdFast = timeSpeedLevel > 1;
+    btnTimeForward.classList.toggle("bg-amber-950/80", fwdFast);
+    btnTimeForward.classList.toggle("text-amber-300", fwdFast);
+    btnTimeForward.classList.toggle("border-amber-400/70", fwdFast);
+    btnTimeForward.classList.toggle("bg-slate-900", !fwdFast);
+    btnTimeForward.classList.toggle("text-sky-300", !fwdFast);
+    btnTimeForward.classList.toggle("border-slate-700/90", !fwdFast);
+  }
+
+  if (btnTimeRewind) {
+    const revOn = timeSpeedLevel < 0;
+    btnTimeRewind.classList.toggle("bg-cyan-950/80", revOn);
+    btnTimeRewind.classList.toggle("text-cyan-300", revOn);
+    btnTimeRewind.classList.toggle("border-cyan-400/70", revOn);
+    btnTimeRewind.classList.toggle("bg-slate-900", !revOn);
+    btnTimeRewind.classList.toggle("text-sky-300", !revOn);
+    btnTimeRewind.classList.toggle("border-slate-700/90", !revOn);
+  }
+
+  if (badgeTimeSpeed) {
+    if (timeSpeedLevel === 0) {
+      badgeTimeSpeed.textContent = "מושהה";
+      badgeTimeSpeed.className = "inline-block min-w-[78px] text-center px-1.5 py-0.5 rounded bg-slate-900 text-slate-400 border border-slate-700/80 text-[10px] font-semibold tabular-nums whitespace-nowrap";
+    } else if (timeSpeedLevel === 1) {
+      badgeTimeSpeed.textContent = "×1";
+      badgeTimeSpeed.className = "inline-block min-w-[78px] text-center px-1.5 py-0.5 rounded bg-slate-900 text-sky-300 border border-slate-700/80 text-[10px] font-semibold tabular-nums whitespace-nowrap";
+    } else if (timeSpeedLevel > 1) {
+      badgeTimeSpeed.textContent = `⏩ ${cfg.label}`;
+      badgeTimeSpeed.className = "inline-block min-w-[78px] text-center px-1.5 py-0.5 rounded bg-amber-950/70 text-amber-300 border border-amber-500/45 text-[10px] font-semibold tabular-nums whitespace-nowrap";
+    } else {
+      badgeTimeSpeed.textContent = `⏪ ${cfg.label}`;
+      badgeTimeSpeed.className = "inline-block min-w-[78px] text-center px-1.5 py-0.5 rounded bg-cyan-950/70 text-cyan-300 border border-cyan-500/45 text-[10px] font-semibold tabular-nums whitespace-nowrap";
+    }
+  }
+}
+
+function setTimeSpeedLevel(newLevel) {
+  const clamped = Math.max(-MAX_TIME_SPEED_LEVEL, Math.min(MAX_TIME_SPEED_LEVEL, Math.round(newLevel)));
+  timeSpeedLevel = clamped;
+  const absLvl = Math.abs(timeSpeedLevel);
+  const cfg = TIME_SPEED_STEPS[absLvl];
+  isRealTimeClock = Boolean(cfg.realTime);
+  simSpeedMultiplier = timeSpeedLevel;
+
+  if (timeSpeedLevel === 0) {
+    isPlaying = false;
     stopPlayTimer();
+  } else {
+    isPlaying = true;
     startPlayTimer();
   }
-});
+  syncTimeTransportUI();
+  if (textClock) textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
+}
+
+// פעולות סטלריום: J (אחורה / האטה), K (חזרה לרגיל ×1 או השהיה), L (קדימה / האצה)
+function stepTimeForward() {
+  if (timeSpeedLevel === 0) setTimeSpeedLevel(1);
+  else if (timeSpeedLevel === -1) setTimeSpeedLevel(1);
+  else if (timeSpeedLevel < -1) setTimeSpeedLevel(timeSpeedLevel + 1);
+  else setTimeSpeedLevel(Math.min(MAX_TIME_SPEED_LEVEL, timeSpeedLevel + 1));
+}
+
+function stepTimeRewind() {
+  if (timeSpeedLevel === 0) setTimeSpeedLevel(-1);
+  else if (timeSpeedLevel === 1) setTimeSpeedLevel(-1);
+  else if (timeSpeedLevel > 1) setTimeSpeedLevel(timeSpeedLevel - 1);
+  else setTimeSpeedLevel(Math.max(-MAX_TIME_SPEED_LEVEL, timeSpeedLevel - 1));
+}
+
+function togglePlayOrNormalRate() {
+  if (timeSpeedLevel === 1) setTimeSpeedLevel(0);      // כבר בזמן אמת ×1 -> השהה
+  else setTimeSpeedLevel(1);                           // מושהה או מואץ/אחורה -> חזור לזמן אמת ×1
+}
 
 function updateDateDisplay() {
   const y = activeDate.getFullYear();
@@ -315,8 +412,6 @@ sliderTime.addEventListener("input", (e) => {
   updateHalachicTable();
 });
 
-const btnPlayTime = document.getElementById("btnPlayTime");
-
 function stopPlayTimer() {
   if (playTimer) {
     cancelAnimationFrame(playTimer);
@@ -331,27 +426,22 @@ function startPlayTimer() {
   let lastAzimuthMs = 0;
 
   function tick(now) {
-    if (!isPlaying) return;
+    if (!isPlaying || timeSpeedLevel === 0) return;
     const dtSec = Math.min(0.1, Math.max(0, (now - lastTick) / 1000));
     lastTick = now;
 
-    let step;
-    if (isRealTimeClock) {
-      step = dtSec / 60; // תנועה רציפה ב-60fps בלי מדרגות של 50ms
-    } else if (simSpeedMultiplier === 0.5) {
-      step = dtSec;      // שנייה אמיתית = דקה בסימולציה
-    } else {
-      step = simSpeedMultiplier * 40 * dtSec;
-    }
+    const absLvl = Math.abs(timeSpeedLevel);
+    const dirSign = timeSpeedLevel < 0 ? -1 : 1;
+    const step = dirSign * TIME_SPEED_STEPS[absLvl].minPerSec * dtSec;
 
     const nextMinute = activeMinuteOfDay + step;
-    if (nextMinute >= 1440) {
-      if (autoDayProgression) {
-        const daysToAdd = Math.floor(nextMinute / 1440);
-        activeDate.setDate(activeDate.getDate() + daysToAdd);
+    if (nextMinute >= 1440 || nextMinute < 0) {
+      const dayDelta = Math.floor(nextMinute / 1440);
+      if (autoDayProgression && dayDelta !== 0) {
+        activeDate.setDate(activeDate.getDate() + dayDelta);
         updateDateDisplay();
       }
-      activeMinuteOfDay = nextMinute % 1440;
+      activeMinuteOfDay = ((nextMinute % 1440) + 1440) % 1440;
     } else {
       activeMinuteOfDay = nextMinute;
     }
@@ -375,17 +465,23 @@ function startPlayTimer() {
   playTimer = requestAnimationFrame(tick);
 }
 
-btnPlayTime.addEventListener("click", () => {
-  isPlaying = !isPlaying;
-  if (isPlaying) {
-    btnPlayTime.innerHTML = "<span>⏸</span><span>השהה</span>";
-    btnPlayTime.classList.replace("bg-sky-600", "bg-rose-600");
-    startPlayTimer();
-  } else {
-    btnPlayTime.innerHTML = "<span>▶</span><span>הפעל זמן</span>";
-    btnPlayTime.classList.replace("bg-rose-600", "bg-sky-600");
-    stopPlayTimer();
-  }
+btnPlayTime?.addEventListener("click", togglePlayOrNormalRate);
+btnTimeForward?.addEventListener("click", stepTimeForward);
+btnTimeRewind?.addEventListener("click", stepTimeRewind);
+
+// קיצורי מקלדת אוניברסליים בסגנון סטלריום: J (אחורה), K (רגיל ×1 / השהה), L (קדימה)
+document.addEventListener("keydown", (e) => {
+  const tag = document.activeElement?.tagName;
+  if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
+  if (e.ctrlKey || e.metaKey || e.altKey) return;
+  const gModal = document.getElementById("guideModal");
+  const hModal = document.getElementById("infoHelpModal");
+  if ((gModal && !gModal.classList.contains("hidden")) || (hModal && !hModal.classList.contains("hidden"))) return;
+
+  const k = e.key.toLowerCase();
+  if (k === "j" || e.code === "KeyJ") { e.preventDefault(); stepTimeRewind(); }
+  else if (k === "k" || e.code === "KeyK") { e.preventDefault(); togglePlayOrNormalRate(); }
+  else if (k === "l" || e.code === "KeyL") { e.preventDefault(); stepTimeForward(); }
 });
 
 const inputDate = document.getElementById("inputDate");
@@ -504,21 +600,7 @@ document.getElementById("btnStepToday")?.addEventListener("click", () => {
   activeMinuteOfDay = (activeDate.getHours() * 60) + activeDate.getMinutes() + (activeDate.getSeconds() / 60);
   sliderTime.value = Math.floor(activeMinuteOfDay);
 
-  isRealTimeClock = true;
-  simSpeedMultiplier = 1;
-  if (selectSimSpeed) {
-    selectSimSpeed.value = "realtime";
-  }
-
-  textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
-
-  if (isPlaying) {
-    stopPlayTimer();
-  }
-  isPlaying = true;
-  btnPlayTime.innerHTML = "<span>⏸</span><span>השהה</span>";
-  btnPlayTime.classList.replace("bg-sky-600", "bg-rose-600");
-  startPlayTimer();
+  setTimeSpeedLevel(1);
 
   updateDateDisplay();
   refreshActiveView();
@@ -560,14 +642,12 @@ window.onload = () => {
   textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
 
   if (loadedFromShare) {
-    isPlaying = false;
-    btnPlayTime.innerHTML = "<span>▶</span><span>הפעל זמן</span>";
-    btnPlayTime.classList.replace("bg-rose-600", "bg-sky-600");
+    setTimeSpeedLevel(0);
   } else {
-    btnPlayTime.innerHTML = "<span>⏸</span><span>השהה</span>";
-    btnPlayTime.classList.replace("bg-sky-600", "bg-rose-600");
-    startPlayTimer();
+    setTimeSpeedLevel(1);
   }
+
+  dismissSplashScreen(false);
 };
 
 
@@ -608,12 +688,55 @@ document.addEventListener("keydown", (e) => {
   }
 });
 
-// פתיחה אוטומטית בכניסה הראשונה בלבד
-try {
-  if (!localStorage.getItem("solarSimGuideSeen")) {
-    openGuideModal();
+// --- מסך פתיחה (Splash Screen) ותזמון נקי לפני חלון המדריך בכניסה הראשונה ---
+const splashScreenEl = document.getElementById("splashScreen");
+const splashStartMs = performance.now();
+let splashDismissed = false;
+
+function maybeOpenFirstVisitGuide() {
+  try {
+    if (!localStorage.getItem("solarSimGuideSeen")) {
+      openGuideModal();
+    }
+  } catch (e) {}
+}
+
+function dismissSplashScreen(immediate = false) {
+  if (splashDismissed) return;
+  splashDismissed = true;
+  if (!splashScreenEl) {
+    maybeOpenFirstVisitGuide();
+    return;
   }
-} catch (e) {}
+  const finish = () => {
+    splashScreenEl.classList.add("splash-fade-out");
+    setTimeout(() => {
+      splashScreenEl.classList.add("hidden");
+      maybeOpenFirstVisitGuide();
+    }, immediate ? 260 : 660);
+  };
+  if (immediate) {
+    finish();
+  } else {
+    const elapsed = performance.now() - splashStartMs;
+    const minDisplayMs = 4000;
+    const waitMs = Math.max(0, minDisplayMs - elapsed);
+    setTimeout(finish, waitMs);
+  }
+}
+
+if (splashScreenEl) {
+  splashScreenEl.addEventListener("click", () => dismissSplashScreen(true));
+  document.addEventListener("keydown", (e) => {
+    if (!splashDismissed && (e.key === "Escape" || e.key === "Enter" || e.code === "Space")) {
+      dismissSplashScreen(true);
+    }
+  });
+  // רשת ביטחון למקרה של טעינת רשת איטית במיוחד (מקסימום 4.5 שניות)
+  setTimeout(() => dismissSplashScreen(false), 6500);
+} else {
+  maybeOpenFirstVisitGuide();
+}
 
 // --- תפריט פעולות (מותאם למסך הפעיל + מצב עצמאי לכל מסך עבור השכבות המשותפות) ---
 const VIEW_LAYER_PREFS = {
@@ -803,6 +926,7 @@ function updateBottomHudTogglePosition() {
   const barH = activeBar ? activeBar.offsetHeight : 40;
   // הסרגל ממוקם ב-bottom-4 (16px) — הכפתור נצמד בדיוק 8px מעליו
   btnToggleBottomHud.style.bottom = `${Math.max(58, barH + 24)}px`;
+  if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
 }
 
 if (typeof ResizeObserver !== "undefined") {
@@ -819,6 +943,11 @@ if (btnToggleBottomHud) {
     if (horizonHudBar) horizonHudBar.classList.toggle("bottom-hud-collapsed", isBottomHudCollapsed);
     if (iconToggleBottomHud) iconToggleBottomHud.textContent = isBottomHudCollapsed ? "▴" : "▾";
     if (labelToggleBottomHud) labelToggleBottomHud.classList.toggle("hidden", !isBottomHudCollapsed);
+    if (isBottomHudCollapsed) {
+      document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+      document.getElementById("skySearchPanel")?.classList.add("hidden");
+      document.getElementById("obsToolsPanel")?.classList.add("hidden");
+    }
     updateBottomHudTogglePosition();
   });
   requestAnimationFrame(updateBottomHudTogglePosition);
@@ -1086,6 +1215,7 @@ if (btnToggleRibbon && timeRibbonBar) {
     if (e.propertyName === "max-height") {
       onWindowResize3D();
       refreshActiveView();
+      if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
     }
   });
 }

@@ -7,14 +7,60 @@ let skySearchInitialized = false;
 let belowHorizonBannerState = null; // { entry, nextRiseUtcDate }
 let lastBelowHorizonCheckMs = 0;
 
-// התאמת גובה מקסימלי דינמית לתפריטים הנפתחים כלפי מעלה כדי שלא ייחתכו תחת הסרגל העליון
+// התאמת מיקום וגובה מקסימלי חכמה לתפריטים הנפתחים כלפי מעלה:
+// נצמדים תמיד 8px מעל כפתור הקיפול (#btnToggleBottomHud) ומעל שורת הסטטוס, ולא נחתכים תחת הסרגל העליון
 function fitUpwardPopupPanel(panelEl, triggerEl) {
   if (!panelEl || !triggerEl) return;
   const mainEl = document.querySelector("main");
-  const mainTop = mainEl ? mainEl.getBoundingClientRect().top : 64;
-  const triggerTop = triggerEl.getBoundingClientRect().top;
-  const availPx = Math.max(180, Math.floor(triggerTop - mainTop - 16));
+  const mainRect = mainEl ? mainEl.getBoundingClientRect() : { top: 64, bottom: window.innerHeight };
+  const triggerRect = triggerEl.getBoundingClientRect();
+  const wrapperEl = triggerEl.parentElement || triggerEl;
+  const wrapperRect = wrapperEl.getBoundingClientRect();
+
+  // חישוב קו הגג המדויק של הסרגל התחתון + כפתור הקיפול (חסינות מלאה ל-transition של 300ms)
+  let anchorTopY = triggerRect.top;
+
+  const horizonBar = document.getElementById("horizonOverlayControls");
+  const solarBar = document.getElementById("solarOverlayControls");
+  const activeBar = (horizonBar && !horizonBar.classList.contains("hidden"))
+    ? horizonBar
+    : ((solarBar && !solarBar.classList.contains("hidden")) ? solarBar : null);
+
+  if (activeBar) {
+    anchorTopY = Math.min(anchorTopY, activeBar.getBoundingClientRect().top);
+  }
+
+  const toggleBtn = document.getElementById("btnToggleBottomHud");
+  if (toggleBtn && !toggleBtn.classList.contains("hidden")) {
+    const barH = activeBar ? activeBar.offsetHeight : 40;
+    const toggleBottomPx = Math.max(58, barH + 24);
+    const toggleH = toggleBtn.offsetHeight || 26;
+    const targetToggleTopY = mainRect.bottom - (toggleBottomPx + toggleH);
+    anchorTopY = Math.min(anchorTopY, targetToggleTopY);
+  }
+
+  const desiredBottomY = anchorTopY - 8;
+  const bottomOffsetPx = Math.max(Math.ceil(triggerRect.height + 8), Math.ceil(wrapperRect.bottom - desiredBottomY));
+  panelEl.style.bottom = `${bottomOffsetPx}px`;
+  panelEl.style.marginBottom = "0px";
+
+  const availPx = Math.max(150, Math.floor(desiredBottomY - mainRect.top - 12));
   panelEl.style.maxHeight = `${availPx}px`;
+}
+
+function refitOpenBottomPopups() {
+  const pairs = [
+    ["orbitMenuPanel", "btnOrbitMenu"],
+    ["skySearchPanel", "btnSkySearch"],
+    ["obsToolsPanel", "btnCapObsTools"]
+  ];
+  pairs.forEach(([pId, bId]) => {
+    const p = document.getElementById(pId);
+    const b = document.getElementById(bId);
+    if (p && b && !p.classList.contains("hidden")) {
+      fitUpwardPopupPanel(p, b);
+    }
+  });
 }
 
 function getCardinalDirHebrew(azDeg) {
