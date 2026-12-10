@@ -122,11 +122,6 @@ function syncZmanimProfileButtonsUI() {
     btn.classList.toggle("text-slate-300", !on);
     btn.classList.toggle("font-semibold", !on);
   });
-  const meta = ZMANIM_PROFILES_META[activeZmanimProfile] || ZMANIM_PROFILES_META.itim;
-  const hEl = document.getElementById("zmanimTableHeading");
-  const sEl = document.getElementById("zmanimTableSubheading");
-  if (hEl) hEl.textContent = meta.heading;
-  if (sEl) sEl.textContent = meta.sub;
 }
 
 function updateHalachicTable() {
@@ -489,7 +484,7 @@ function switchView(viewName) {
   const solarBtnRow = document.getElementById("solarBtnRow");
   const horizonBtnRow = document.getElementById("horizonBtnRow");
   const toggleHudBtn = document.getElementById("btnToggleBottomHud");
-  document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+  if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
   document.getElementById("skySearchPanel")?.classList.add("hidden");
   document.getElementById("obsToolsPanel")?.classList.add("hidden");
 
@@ -549,10 +544,24 @@ const btnCloseDrawer = document.getElementById("btnCloseDrawer");
 const infoDrawer = document.getElementById("infoDrawer");
 const btnDrawerLabel = document.getElementById("btnDrawerLabel");
 let isDrawerOpen = false;
+let drawerResetTimer = null;
+
+function resetDrawerAccordions() {
+  if (!infoDrawer) return;
+  infoDrawer.querySelectorAll("details[open]").forEach(d => { d.open = false; });
+  const scrollArea = infoDrawer.querySelector(".overflow-y-auto");
+  if (scrollArea) scrollArea.scrollTop = 0;
+}
 
 function toggleDrawer(force) {
+  const prevOpen = isDrawerOpen;
   isDrawerOpen = typeof force === "boolean" ? force : !isDrawerOpen;
   if (isDrawerOpen) {
+    if (drawerResetTimer) {
+      clearTimeout(drawerResetTimer);
+      drawerResetTimer = null;
+      resetDrawerAccordions();
+    }
     infoDrawer.classList.remove("drawer-hidden");
     const scrollArea = infoDrawer.querySelector(".overflow-y-auto");
     if (scrollArea) scrollArea.scrollTop = 0;
@@ -560,6 +569,13 @@ function toggleDrawer(force) {
   } else {
     infoDrawer.classList.add("drawer-hidden");
     btnDrawerLabel.textContent = "לוחות בקרה, זמנים והלכה";
+    if (prevOpen || infoDrawer.querySelector("details[open]")) {
+      if (drawerResetTimer) clearTimeout(drawerResetTimer);
+      drawerResetTimer = setTimeout(() => {
+        drawerResetTimer = null;
+        if (!isDrawerOpen) resetDrawerAccordions();
+      }, 950);
+    }
   }
 }
 
@@ -788,8 +804,8 @@ document.addEventListener("keydown", (e) => {
   if (tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT") return;
   if (e.ctrlKey || e.metaKey || e.altKey) return;
   const gModal = document.getElementById("guideModal");
-  const hModal = document.getElementById("infoHelpModal");
-  if ((gModal && !gModal.classList.contains("hidden")) || (hModal && !hModal.classList.contains("hidden"))) return;
+  if (gModal && !gModal.classList.contains("hidden")) return;
+  if (typeof isFullGuideOpen !== "undefined" && isFullGuideOpen) return;
 
   const k = e.key.toLowerCase();
   if (k === "j" || e.code === "KeyJ") { e.preventDefault(); stepTimeRewind(); }
@@ -1084,9 +1100,13 @@ function closeGuideModal() {
   } catch (e) {}
 }
 
-if (btnOpenGuide) btnOpenGuide.addEventListener("click", openGuideModal);
+if (btnOpenGuide) btnOpenGuide.addEventListener("click", () => openFullGuide(""));
 if (btnCloseGuideX) btnCloseGuideX.addEventListener("click", closeGuideModal);
 if (btnStartExplore) btnStartExplore.addEventListener("click", closeGuideModal);
+document.getElementById("btnWelcomeOpenFullGuide")?.addEventListener("click", () => {
+  closeGuideModal();
+  openFullGuide("");
+});
 
 // סגירה בלחיצה על הרקע הכהה או על Esc
 if (guideModal) {
@@ -1258,6 +1278,46 @@ const orbitMenuPanel = document.getElementById("orbitMenuPanel");
 const orbitMenuWrapper = document.getElementById("orbitMenuWrapper");
 const chkToggleAllOrbits = document.getElementById("chkToggleAllOrbits");
 const orbitItemCheckboxes = document.querySelectorAll(".chk-orbit-item");
+let orbitMenuOpenState = false;
+let orbitMenuResetTimer = null;
+
+function resetOrbitMenuAccordions() {
+  if (!orbitMenuPanel) return;
+  orbitMenuPanel.querySelectorAll("details[open]").forEach(d => { d.open = false; });
+  orbitMenuPanel.scrollTop = 0;
+}
+
+function isOrbitMenuOpen() {
+  return Boolean(orbitMenuPanel && !orbitMenuPanel.classList.contains("orbit-menu-hidden"));
+}
+
+function setOrbitMenuOpen(open) {
+  if (!orbitMenuPanel) return;
+  const shouldOpen = Boolean(open);
+  const wasOpen = orbitMenuOpenState;
+  orbitMenuOpenState = shouldOpen;
+  if (shouldOpen) {
+    if (orbitMenuResetTimer) {
+      clearTimeout(orbitMenuResetTimer);
+      orbitMenuResetTimer = null;
+      resetOrbitMenuAccordions();
+    }
+    orbitMenuPanel.scrollTop = 0;
+    if (btnOrbitMenu && typeof fitUpwardPopupPanel === "function") {
+      fitUpwardPopupPanel(orbitMenuPanel, btnOrbitMenu);
+    }
+    orbitMenuPanel.classList.remove("orbit-menu-hidden");
+  } else {
+    orbitMenuPanel.classList.add("orbit-menu-hidden");
+    if (wasOpen || orbitMenuPanel.querySelector("details[open]")) {
+      if (orbitMenuResetTimer) clearTimeout(orbitMenuResetTimer);
+      orbitMenuResetTimer = setTimeout(() => {
+        orbitMenuResetTimer = null;
+        if (!orbitMenuOpenState) resetOrbitMenuAccordions();
+      }, 950);
+    }
+  }
+}
 
 if (btnOrbitMenu && orbitMenuPanel) {
   btnOrbitMenu.addEventListener("click", (e) => {
@@ -1266,18 +1326,12 @@ if (btnOrbitMenu && orbitMenuPanel) {
     if (skySearchP) skySearchP.classList.add("hidden");
     const obsToolsP = document.getElementById("obsToolsPanel");
     if (obsToolsP) obsToolsP.classList.add("hidden");
-    const opening = orbitMenuPanel.classList.contains("hidden");
-    orbitMenuPanel.classList.toggle("hidden", !opening);
-    if (opening && typeof fitUpwardPopupPanel === "function") {
-      fitUpwardPopupPanel(orbitMenuPanel, btnOrbitMenu);
-    }
+    setOrbitMenuOpen(!isOrbitMenuOpen());
   });
 
   document.addEventListener("click", (e) => {
-    const helpModal = document.getElementById("infoHelpModal");
-    if (helpModal && !helpModal.classList.contains("hidden") && helpModal.contains(e.target)) return;
-    if (orbitMenuWrapper && !orbitMenuWrapper.contains(e.target)) {
-      orbitMenuPanel.classList.add("hidden");
+    if (orbitMenuWrapper && !orbitMenuWrapper.contains(e.target) && isOrbitMenuOpen()) {
+      setOrbitMenuOpen(false);
     }
   });
 }
@@ -1358,7 +1412,7 @@ if (btnToggleBottomHud) {
     if (iconToggleBottomHud) iconToggleBottomHud.textContent = isBottomHudCollapsed ? "▴" : "▾";
     if (labelToggleBottomHud) labelToggleBottomHud.classList.toggle("hidden", !isBottomHudCollapsed);
     if (isBottomHudCollapsed) {
-      document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+      setOrbitMenuOpen(false);
       document.getElementById("skySearchPanel")?.classList.add("hidden");
       document.getElementById("obsToolsPanel")?.classList.add("hidden");
     }
@@ -1404,225 +1458,101 @@ document.getElementById("chkMinorOrbitComets")?.addEventListener("change", (e) =
   if (typeof setMinorOrbitCategoryVisible === "function") setMinorOrbitCategoryVisible("comet", e.target.checked);
 });
 
-// --- מילון הסברים לבאנר העזרה (?) בתפריט הפעולות ---
-const MENU_HELP_TOPICS = {
-  moonNodes: {
-    icon: "☊",
-    title: "מסלול הירח וצמתי התלי (ראש וזנב התלי)",
-    body: "מסלול הירח נטוי בכ-5.14° ביחס למישור המילקה של השמש. שתי הנקודות האדומות הן נקודות החיתוך (ראש התלי וזנב התלי) — רק כשהירח חולף קרוב אליהן במולד או במילוא מתרחשים ליקויי חמה ולבנה.",
-    tip: "שימושי במיוחד להבנת תזמון ליקויים ומחזור הדראקוני של הירח."
-  },
-  minorDwarfs: {
-    icon: "🪐",
-    title: "כוכבי לכת ננסיים",
-    body: "גופים כדוריים המקיפים את השמש (פלוטו והירח שלו כארון, קרס, אריס, האומיה ומאקה-מאקה), בעלי מסלולים אליפטיים ונטויים במיוחד — רובם בחגורת קויפר מעבר לנפטון.",
-    tip: "במבט אופק ניתן לחפש את פלוטו ולעשות עליו זום עמוק כדי לראות את הירח כארון מסתובב סביבו."
-  },
-  minorAsteroids: {
-    icon: "🪨",
-    title: "אסטרואידים ראשיים וקרובי-ארץ",
-    body: "מציג את האסטרואידים הגדולים וסטה, פאלאס ויונו שבחגורת האסטרואידים, וכן את האסטרואיד קרוב-הארץ אפופיס שיחלוף קרוב במיוחד לכדור הארץ באפריל 2029.",
-    tip: "אפשר לקפוץ ישירות למעבר אפופיס 2029 מתוך לוח הבקרה."
-  },
-  minorComets: {
-    icon: "☄️",
-    title: "שביטים וזנבות יונים ואבק",
-    body: "מציג שביטים היסטוריים ופעילים (האלי, אנקה, 67P, הייל-בופ, ניאווייז וצוצ׳ינשאן-אטלס) עם קומה זוהרת, זנב יונים כחול המצביע הרחק מהשמש וזנב אבק מעוקל שמתעצמים בהתקרבותם לשמש.",
-    tip: "קפיצה לשנים כמו 1986, 1997, 2020 או 2024 תציג את השביטים בשיא בהירותם."
-  },
-  zodiacGrid: {
-    icon: "♈",
-    title: "קווי 12 המזלות ומישור המילקה",
-    body: "מציג את קו המילקה (מסלולה השנתי של השמש בשמיים), רצועת המזלות ברוחב ±22° המחולקת ל-12 משבצות של 30°, וקווי 12 קבוצות המזלות האמיתיות.",
-    tip: "מאפשר לראות במבט אחד באיזה מזל נמצאים כרגע השמש, הירח וכוכבי הלכת."
-  },
-  otherConstellations: {
-    icon: "✨",
-    title: "76 קבוצות הכוכבים הנוספות",
-    body: "מציג את קווי הדמויות של שאר 76 קבוצות הכוכבים הרשמיות (כגון הדובה הגדולה, אוריון, קסיופאה וברבור), שמשלימות יחד עם 12 המזלות את כל 88 קבוצות השמיים.",
-    tip: "מצוין לזיהוי מהיר של כוכבים ומציאת כוכב הצפון דרך הדובה הגדולה."
-  },
-  constBounds: {
-    icon: "🗺️",
-    title: "גבולות קבוצות כוכבים (IAU)",
-    body: "מציג את קווי הגבול הרשמיים של האיגוד האסטרונומי הבינלאומי (IAU) המחלקים את כל כיפת השמיים ל-88 אזורים מדויקים — כך שכל כוכב או גלקסיה שייכים לקבוצה מוגדרת.",
-    tip: "קיצור מקלדת מהיר במבט אופק: B."
-  },
-  chazalSky: {
-    icon: "✡️",
-    title: "שמיים במסורת ישראל וחז״ל",
-    body: "שכבה ייעודית המדגישה על כיפת השמיים את גרמי השמיים והקבוצות המוזכרים במקרא, בגמרא (ברכות נ״ח–נ״ט) ובפרשנים: כימה (M45), כסיל (אוריון), עש על בניה (העגלה הגדולה), נחש בריח (הדרקון), חדרי תימן (שמי הדרום העמוק), נהר דינור (שביל החלב) וציר הצפון.",
-    tip: "פתח את אקורדיון ✡️ שמיים במסורת ישראל וחז״ל בלוח הבקרה לקריאת הפסוקים ודברי חז״ל ולקפיצה ישירה לכל קבוצה בשמי הלילה."
-  },
-  constArt: {
-    icon: "🎨",
-    title: "איורי קבוצות כוכבים",
-    body: "מקרין על שמי הלילה את האיורים הקלאסיים של 88 קבוצות הכוכבים (בסגנון סטלריום), מיושרים במדויק על כוכבי העוגן האמיתיים של כל קבוצה.",
-    tip: "קיצור מקלדת מהיר במבט אופק: R."
-  },
-  milkyWay: {
-    icon: "🌌",
-    title: "שביל החלב (מישור הגלקסיה)",
-    body: "מציג את רצועת הכוכבים וענני האבק של הגלקסיה שלנו לפי הקואורדינטות הגלקטיות האמיתיות, כולל הבליטה המרכזית בכיוון קבוצת קשת ובקע האבק הגדול.",
-    tip: "נראות שביל החלב מושפעת אוטומטית מסולם זיהום האור (Bortle) ומאור הירח."
-  },
-  dso: {
-    icon: "🌀",
-    title: "גרמי שמיים עמוקים (DSO)",
-    body: "Deep Sky Objects — שכבה הכוללת מאות גלקסיות, ערפיליות וצבירי כוכבים (כגון גלקסיית אנדרומדה, ערפילית אוריון וכימה) עם צילומי אסטרו-צילום אמיתיים שנטענים בחדות גבוהה כשמגדילים אליהם.",
-    tip: "הדלק גם את תוויות ה-DSO או השתמש בחיפוש הכוכבים כדי לקפוץ לכל ערפילית."
-  },
-  meteorShowers: {
-    icon: "🌠",
-    title: "מטרות מטאורים ומוקדי הקרנה (Radiants)",
-    body: "מציג את מוקדי ההקרנה של 44 מטרות המטאורים הפעילים בתאריך הנבחר (כגון הפרסאידים באוגוסט והג׳מינידים בדצמבר) ומייצר מטאורים חיים הבוקעים מהם.",
-    tip: "לחיצה על אייקון המוקד בשמיים מציגה ב„פרטי עצם” את קצב השיא (ZHR) וגוף המקור."
-  },
-  gaia: {
-    icon: "🔭",
-    title: "כוכבי עומק בזום (Gaia DR3)",
-    body: "בזום טלסקופי עמוק, המערכת שולפת בזמן אמת כוכבים חלשים במיוחד (עד בהירות 16) ממאגר לוויין החלל האירופי Gaia DR3 עבור האזור שאליו אתה מביט.",
-    tip: "דורש חיבור אינטרנט פעיל וממלא את שדה הראייה בטלסקופ במאות כוכבים אמיתיים."
-  },
-  spacecraft: {
-    icon: "🚀",
-    title: "חלליות במערכת השמש (וויאג׳ר, ניו הורייזונס, פארקר, JWST וג׳ונו)",
-    body: "מציג בזמן אמת במערכת השמש התלת-ממדית את 6 משימות החלל האיקוניות ביותר ואת מסלוליהן: וויאג׳ר 1 ו-2 בדרכן בחלל הבין-כוכבי, ניו הורייזונס בחגורת קויפר, פארקר הצוללת לעטרת השמש, ג׳יימס ווב בנקודת L2 וג׳ונו סביב צדק.",
-    tip: "לחץ על כל חללית בתלת-ממד או דרך אקורדיון החלליות בלוח הבקרה כדי לקבל מרחק חי, מהירות וזמן הגעת אות רדיו מכדור הארץ."
-  },
-  satellites: {
-    icon: "🛰️",
-    title: "תחנת החלל הבינלאומית (ISS) ולוויינים",
-    body: "עוקב בזמן אמת (חישוב SGP4) אחר תחנת החלל הבינלאומית, טלסקופ החלל האבל ותחנת טיאנגונג — כולל האם הלוויין מואר כרגע באור שמש או נסתר בצל כדור הארץ.",
-    tip: "בלחצן 🌠 (הלילה) תוכל לקפוץ בלחיצה אחת למעבר הקרוב של ה-ISS מעל עירך."
-  },
-  dateLineChazonIsh: {
-    icon: "🌐",
-    title: "קו התאריך — שיטת החזון איש / בעל המאור",
-    body: "מציג על גלובוס כדור הארץ את קו האורך 90° מזרחית לירושלים (125.23°E), שבו לפי שיטת בעל המאור והחזון איש מתחיל היום ההלכתי (השבת ומועדים) בחלקי מזרח אסיה ואוסטרליה.",
-    tip: "כדי לראות את הקו בבירור, עבור למסך „כדור הארץ והירח” וסובב את הגלובוס למזרח אסיה."
-  },
-  globalCrescentMap: {
-    icon: "🌒",
-    title: "מפת ראיית הלבנה העולמית על הגלובוס (3D)",
-    body: "מחשבת ומקרינה על גבי כדור הארץ את אזורי הראות של הסהר החדש בערב ראש חודש לפי קריטריון עודה (Odeh 2004) או יאלופ (Yallop 1997): ירוק — נראה בקלות בעין, צהוב — נראה בתנאים מצוינים, כתום — משקפת/טלסקופ, ושקוף — אינו נראה.",
-    tip: "דרך מקרא המפה שבפינה השמאלית העליונה ניתן לדפדף בין ערב 1, ערב 2 וערב 3 לאחר המולד ולראות כיצד פרבולת הראייה מתקדמת ממערב למזרח."
-  },
-  dateLineTukachinsky: {
-    icon: "🌐",
-    title: "קו התאריך — שיטת הרב טוקצ׳ינסקי",
-    body: "מציג על הגלובוס את קו האורך הנגדי ב-180° מירושלים (144.77°W באוקיינוס השקט), שבו לפי שיטת הרב יחיאל מיכל טוקצ׳ינסקי עובר קו התאריך ההלכתי.",
-    tip: "ניתן להדליק את שתי השיטות במקביל כדי להשוות את האזור השנוי במחלוקת."
-  },
-  bortle: {
-    icon: "🌃",
-    title: "סולם זיהום אור (Bortle 1–9)",
-    body: "מדד אסטרונומי בין 1 (שמי מדבר חשוכים לחלוטין) ל-9 (מרכז עיר מואר). משפיע באופן פיזיקלי על זוהר האופק, על ניגודיות שביל החלב ועל מספר הכוכבים הנראים בעין.",
-    tip: "לצפייה מיטבית בשביל החלב ובערפיליות, הורד את הסליידר לכיוון 1–2."
-  },
-  eqGrid: {
-    icon: "🧭",
-    title: "רשת משוונית (RA / Dec)",
-    body: "רשת קואורדינטות הצמודה לכיפת השמיים ומסתובבת איתה סביב הקוטב השמיימי (כוכב הצפון). משמשת אסטרונומים לאיתור קבוע של כוכבים, גלקסיות וערפיליות לפי עלייה ישרה (RA) ונטייה (Dec).",
-    tip: "קיצור מקלדת במבט אופק: E."
-  },
-  azGrid: {
-    icon: "📐",
-    title: "רשת אזימוטלית (אזימוט / גובה)",
-    body: "רשת קואורדינטות הקבועה לקרקע ולאופק של הצופה: קווים אנכיים לאזימוט (0° צפון, 90° מזרח, 180° דרום, 270° מערב) ומעגלים אופקיים לגובה במעלות מעל האופק (0° עד 90° בזניט).",
-    tip: "קיצור מקלדת במבט אופק: Z. שימושי מאוד למדידת גובה השמש והירח מעל האופק."
-  },
-  meridian: {
-    icon: "🟡",
-    title: "קו המרידיאן המקומי",
-    body: "הקשת העוברת בדיוק מצפון דרך הזניט (מרכז השמיים מעל הראש) ועד לדרום. ברגע שגרם שמיים חוצה את קו המרידיאן הוא מגיע לשיא גובהו היומי (חצות היום עבור השמש).",
-    tip: "קיצור מקלדת במבט אופק: ; (נקודה-פסיק)."
-  },
-  celEquator: {
-    icon: "🔵",
-    title: "קו המשווה השמיימי (Dec = 0°)",
-    body: "השלכה של קו המשווה של כדור הארץ על כיפת השמיים. בימי שוויון האביב והסתיו השמש חוצה את הקו הזה, והוא מפריד בין חצי כיפת השמיים הצפונית לדרומית.",
-    tip: "קיצור מקלדת במבט אופק: . (נקודה)."
-  },
-  oculars: {
-    icon: "🔭",
-    title: "סימולטור עינית טלסקופ ומצלמה (Oculars)",
-    body: "מצייר במרכז המסך מסגרת מדויקת של שדה הראייה שתראה דרך משקפת (10×50), טלסקופ 8 אינץ׳ עם עיניות שונות או מצלמת Full-Frame עם עדשת 200mm — כדי לתכנן תצפית או צילום מראש.",
-    tip: "בצע זום פנימה על הירח, שבתאי או אנדרומדה כדי לראות איך הם ממלאים את העינית."
-  },
-  angleRuler: {
-    icon: "📐",
-    title: "מד מרחק זוויתי בשמיים",
-    body: "מאפשר ללחוץ ולגרור בין כל שתי נקודות או כוכבים בשמיים כדי למדוד את המרחק הזוויתי המדויק ביניהם במעלות, דקות ושניות קשת.",
-    tip: "לסיום המדידה לחץ Esc או כבה את הכפתור בתפריט."
-  },
-  motionTrails: {
-    icon: "➰",
-    title: "שובל תנועה ונסיגה (Trails)",
-    body: "מצייר על רקע הכוכבים את מסלול התנועה של העצם הנבחר (או של מאדים כברירת מחדל) לאורך חודשים קדימה ואחורה — ומדגים בצורה מרהיבה את תופעת לולאת הנסיגה (Retrograde) של כוכבי הלכת.",
-    tip: "קיצור מקלדת במבט אופק: T. בחר כוכב לכת או את הירח כדי לראות את מסלולו."
-  },
-  analemma: {
-    icon: "♾️",
-    title: "עקומת אנלמה שנתית לשמש",
-    body: "מציגה את צורת הספרה 8 שהשמש מציירת בשמיים אם מצלמים אותה בדיוק באותה שעה בכל יום לאורך השנה — תוצאה של נטיית ציר כדור הארץ (23.44°) ומסלולו האליפטי (משוואת הזמן).",
-    tip: "הנקודות מסמנות את מיקום השמש ב-1 לכל חודש באותה שעה."
-  },
-  gyroCompass: {
-    icon: "🧭",
-    title: "מצפן חי בנייד (Gyroscope)",
-    body: "משתמש בחיישני המצפן והג׳ירוסקופ של הטלפון הנייד כדי להזיז את מפת השמיים בזמן אמת בהתאם לכיוון שאליו אתה מכוון את המכשיר.",
-    tip: "פועל במכשירים ניידים (באייפון נדרשת גישה מאובטחת ב-HTTPS ואישור חיישנים)."
-  }
-};
+// --- פתיחת עמוד המדריך המלא (guide.html) בחלון פנימי חלק + אפשרות ללשונית נפרדת ---
+let isFullGuideOpen = false;
+let fullGuideIframeLoaded = false;
+let fullGuidePendingSection = null;
 
-function openMenuHelpModal(topicKey) {
-  const modal = document.getElementById("infoHelpModal");
-  const info = MENU_HELP_TOPICS[topicKey];
-  if (!modal || !info) return;
-  const icoEl = document.getElementById("infoHelpIcon");
-  const ttlEl = document.getElementById("infoHelpTitle");
-  const bodyEl = document.getElementById("infoHelpBody");
-  const tipEl = document.getElementById("infoHelpTip");
-  if (icoEl) icoEl.textContent = info.icon || "ℹ️";
-  if (ttlEl) ttlEl.textContent = info.title || "הסבר";
-  if (bodyEl) bodyEl.textContent = info.body || "";
-  if (tipEl) {
-    if (info.tip) {
-      tipEl.textContent = `💡 ${info.tip}`;
-      tipEl.classList.remove("hidden");
-    } else {
-      tipEl.classList.add("hidden");
+function buildGuideUrl(sectionId = "") {
+  const cleanId = String(sectionId || "").trim();
+  return cleanId ? `guide.html#${encodeURIComponent(cleanId)}` : "guide.html";
+}
+
+function updateFullGuideNewTabLink(sectionId = "") {
+  const linkEl = document.getElementById("btnFullGuideNewTab");
+  if (linkEl) linkEl.setAttribute("href", buildGuideUrl(sectionId));
+}
+
+function openFullGuide(sectionId = "") {
+  const cleanId = String(sectionId || "").trim();
+  const modal = document.getElementById("fullGuideModal");
+  const iframe = document.getElementById("fullGuideIframe");
+  const url = buildGuideUrl(cleanId);
+
+  if (!modal || !iframe) {
+    window.open(url, "solarSimFullGuide");
+    return;
+  }
+
+  updateFullGuideNewTabLink(cleanId);
+  isFullGuideOpen = true;
+  modal.classList.remove("full-guide-hidden");
+
+  if (!fullGuideIframeLoaded) {
+    fullGuidePendingSection = cleanId;
+    iframe.setAttribute("src", url);
+  } else {
+    try {
+      iframe.contentWindow.postMessage({ type: "jumpToSection", sectionId: cleanId }, "*");
+    } catch (e) {
+      iframe.setAttribute("src", url);
     }
   }
-  modal.classList.remove("hidden");
-  modal.classList.add("flex");
 }
 
-function closeMenuHelpModal() {
-  const modal = document.getElementById("infoHelpModal");
-  if (!modal) return;
-  modal.classList.add("hidden");
-  modal.classList.remove("flex");
+function closeFullGuide() {
+  const modal = document.getElementById("fullGuideModal");
+  isFullGuideOpen = false;
+  if (modal) modal.classList.add("full-guide-hidden");
 }
 
-document.querySelectorAll(".help-info-btn").forEach(btn => {
-  btn.addEventListener("click", (e) => {
-    e.preventDefault();
-    e.stopPropagation();
-    openMenuHelpModal(btn.dataset.help);
+function openMenuHelpModal(topicKey) {
+  openFullGuide(topicKey || "");
+}
+
+const fullGuideIframeEl = document.getElementById("fullGuideIframe");
+if (fullGuideIframeEl) {
+  fullGuideIframeEl.addEventListener("load", () => {
+    fullGuideIframeLoaded = true;
+    if (fullGuidePendingSection !== null) {
+      const targetSec = fullGuidePendingSection;
+      fullGuidePendingSection = null;
+      try {
+        fullGuideIframeEl.contentWindow.postMessage({ type: "jumpToSection", sectionId: targetSec }, "*");
+      } catch (e) {}
+    }
   });
+}
+
+document.getElementById("btnCloseFullGuide")?.addEventListener("click", closeFullGuide);
+document.getElementById("btnFullGuideNewTab")?.addEventListener("click", () => {
+  closeFullGuide();
 });
-document.getElementById("btnCloseInfoHelpX")?.addEventListener("click", closeMenuHelpModal);
-document.getElementById("btnCloseInfoHelpOk")?.addEventListener("click", closeMenuHelpModal);
-document.getElementById("infoHelpModal")?.addEventListener("click", (e) => {
-  if (e.target && e.target.id === "infoHelpModal") closeMenuHelpModal();
+document.getElementById("fullGuideModal")?.addEventListener("click", (e) => {
+  if (e.target && e.target.id === "fullGuideModal") closeFullGuide();
 });
 document.addEventListener("keydown", (e) => {
-  const modal = document.getElementById("infoHelpModal");
-  if (e.key === "Escape" && modal && !modal.classList.contains("hidden")) {
-    closeMenuHelpModal();
+  if (e.key === "Escape" && isFullGuideOpen) {
+    e.preventDefault();
+    closeFullGuide();
   }
+});
+window.addEventListener("message", (e) => {
+  const data = e && e.data;
+  if (!data || typeof data !== "object") return;
+  if (data.type === "closeFullGuide") {
+    closeFullGuide();
+  } else if (data.type === "guideSectionChanged") {
+    updateFullGuideNewTabLink(data.sectionId || "");
+  }
+});
+
+document.addEventListener("click", (e) => {
+  const helpBtn = e.target && e.target.closest ? e.target.closest(".help-info-btn") : null;
+  if (!helpBtn) return;
+  e.preventDefault();
+  e.stopPropagation();
+  openFullGuide(helpBtn.dataset.help || "");
 });
 document.querySelectorAll(".minor-event-btn").forEach(btn => {
   btn.addEventListener("click", () => {
@@ -2017,6 +1947,8 @@ updateHeaderCityBadge();
 if (window.hebcal && typeof window.initHebrewCalendarUI === "function") {
   window.initHebrewCalendarUI();
 }
+
+
 
 
 

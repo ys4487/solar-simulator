@@ -17,7 +17,7 @@ function toggleAstroInfoPanel(force) {
   const panel = document.getElementById("astroInfoPanel");
   const btnHor = document.getElementById("btnToggleAstroInfo");
   const btnSpc = document.getElementById("btnToggleAstroInfoSpace");
-  if (panel) panel.classList.toggle("hidden", !isAstroInfoPanelOpen);
+  if (panel) panel.classList.toggle("astro-panel-hidden", !isAstroInfoPanelOpen);
   if (btnHor) btnHor.classList.toggle("active-nav-btn", isAstroInfoPanelOpen);
   if (btnSpc) btnSpc.classList.toggle("active-nav-btn", isAstroInfoPanelOpen);
   if (isAstroInfoPanelOpen) {
@@ -1321,6 +1321,8 @@ function updateAstroAltChart(spec) {
     drawAstroAltChart();
   }
 }
+
+
 
 
 

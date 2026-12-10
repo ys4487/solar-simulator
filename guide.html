@@ -1,0 +1,1623 @@
+<!DOCTYPE html>
+<html lang="he" dir="rtl">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>המדריך המלא למערכת השמש, כיפת השמיים וזמני היום בהלכה</title>
+  <link rel="icon" type="image/png" href="icon.png?v=2">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700;800&family=Orbitron:wght@500;700;800&display=swap" rel="stylesheet">
+  <style>
+    :root {
+      color-scheme: dark;
+    }
+    html {
+      scroll-behavior: smooth;
+      scroll-padding-top: 84px;
+    }
+    body {
+      font-family: 'Assistant', sans-serif;
+      background: radial-gradient(circle at 18% 12%, #0c1934 0%, #050a18 42%, #02040a 100%);
+      color: #e2e8f0;
+      min-height: 100vh;
+    }
+    .font-sci-fi {
+      font-family: 'Orbitron', monospace;
+    }
+    .glass-card {
+      background: rgba(11, 18, 36, 0.84);
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      border: 1px solid rgba(148, 163, 184, 0.14);
+    }
+    .topic-card {
+      background: rgba(10, 16, 32, 0.78);
+      border: 1px solid rgba(56, 189, 248, 0.16);
+      border-radius: 1rem;
+      padding: 1.25rem 1.35rem;
+      transition: border-color 0.35s ease, box-shadow 0.35s ease, transform 0.25s ease;
+    }
+    .topic-card:hover {
+      border-color: rgba(56, 189, 248, 0.34);
+    }
+    @keyframes targetSpotlight {
+      0%   { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0.85), 0 0 32px rgba(56, 189, 248, 0.55); border-color: #fbbf24; background: rgba(30, 41, 74, 0.94); }
+      65%  { box-shadow: 0 0 0 8px rgba(251, 191, 36, 0.18), 0 0 26px rgba(56, 189, 248, 0.35); border-color: #38bdf8; }
+      100% { box-shadow: 0 0 0 0 rgba(251, 191, 36, 0); border-color: rgba(56, 189, 248, 0.24); }
+    }
+    .anchor-spotlight {
+      animation: targetSpotlight 2.4s ease-out;
+    }
+    .formula-box {
+      background: rgba(2, 6, 23, 0.88);
+      border: 1px solid rgba(56, 189, 248, 0.28);
+      border-right: 4px solid #38bdf8;
+      border-radius: 0.75rem;
+      padding: 0.85rem 1rem;
+      margin-top: 0.75rem;
+    }
+    .formula-eq {
+      direction: ltr;
+      unicode-bidi: embed;
+      font-family: ui-monospace, 'Cascadia Code', 'Consolas', monospace;
+      font-size: 0.86rem;
+      color: #fde68a;
+      background: rgba(15, 23, 42, 0.95);
+      border: 1px solid rgba(251, 191, 36, 0.22);
+      border-radius: 0.5rem;
+      padding: 0.55rem 0.75rem;
+      overflow-x: auto;
+      white-space: pre-wrap;
+      line-height: 1.55;
+      text-align: left;
+    }
+    .kbd {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      min-width: 1.5rem;
+      padding: 0.08rem 0.42rem;
+      border-radius: 0.375rem;
+      background: #0f172a;
+      border: 1px solid #475569;
+      box-shadow: inset 0 -2px 0 #020617;
+      font-family: 'Orbitron', monospace;
+      font-size: 0.72rem;
+      font-weight: 700;
+      color: #f8fafc;
+    }
+    .badge-chip {
+      display: inline-flex;
+      align-items: center;
+      gap: 0.3rem;
+      padding: 0.15rem 0.55rem;
+      border-radius: 9999px;
+      font-size: 0.72rem;
+      font-weight: 700;
+      border: 1px solid rgba(56, 189, 248, 0.32);
+      background: rgba(14, 116, 144, 0.18);
+      color: #7dd3fc;
+    }
+    .toc-link {
+      display: block;
+      padding: 0.32rem 0.65rem;
+      border-radius: 0.5rem;
+      font-size: 0.82rem;
+      color: #cbd5e1;
+      transition: background-color 0.15s ease, color 0.15s ease;
+    }
+    .toc-link:hover {
+      background: rgba(56, 189, 248, 0.14);
+      color: #ffffff;
+    }
+    .toc-link.active-toc {
+      background: rgba(2, 132, 199, 0.28);
+      color: #38bdf8;
+      font-weight: 700;
+      border-right: 2px solid #38bdf8;
+    }
+    .toc-sub {
+      padding-right: 1.25rem;
+      font-size: 0.76rem;
+      color: #94a3b8;
+    }
+    details.deep-math > summary {
+      list-style: none;
+      cursor: pointer;
+    }
+    details.deep-math > summary::-webkit-details-marker {
+      display: none;
+    }
+    ::-webkit-scrollbar { width: 7px; height: 7px; }
+    ::-webkit-scrollbar-track { background: #050a18; }
+    ::-webkit-scrollbar-thumb { background: #1e293b; border-radius: 4px; }
+    ::-webkit-scrollbar-thumb:hover { background: #0284c7; }
+    @media print {
+      body { background: #ffffff !important; color: #0f172a !important; }
+      header, aside, #mobileTocBar, #searchWrap { display: none !important; }
+      .topic-card, .formula-box { background: #ffffff !important; border-color: #cbd5e1 !important; color: #0f172a !important; break-inside: avoid; }
+      .formula-eq { background: #f8fafc !important; color: #0f172a !important; border-color: #cbd5e1 !important; }
+    }
+  </style>
+</head>
+<body class="antialiased selection:bg-sky-500/30 selection:text-white">
+
+  <!-- סרגל עליון דביק -->
+  <header class="sticky top-0 z-40 glass-card border-b border-slate-800/90 px-4 lg:px-6 py-3 shadow-xl">
+    <div class="max-w-7xl mx-auto flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-center gap-3 min-w-0">
+        <div class="w-9 h-9 rounded-xl bg-gradient-to-tr from-amber-500 via-orange-500 to-sky-400 flex items-center justify-center text-slate-950 font-bold text-lg shadow-lg shadow-amber-500/20 shrink-0">📖</div>
+        <div class="min-w-0">
+          <h1 class="text-base sm:text-lg font-extrabold text-transparent bg-clip-text bg-gradient-to-l from-amber-300 via-sky-200 to-indigo-100 truncate">
+            המדריך המלא למערכת — אסטרונומיה, כיפת השמיים וזמני היום בהלכה
+          </h1>
+          <p class="text-[11px] text-slate-400 truncate">הסבר מפורט על כל כפתור, תצוגה, שכבה, פיצ׳ר הלכתי והנוסחאות הפיזיקליות שמאחורי הקלעים</p>
+        </div>
+      </div>
+
+      <div id="searchWrap" class="flex items-center gap-2 flex-1 sm:flex-initial sm:w-80">
+        <div class="relative flex-1">
+          <input id="guideSearchInput" type="search" autocomplete="off" placeholder="🔍 חפש מושג, כפתור או נוסחה (למשל: Bortle, צמתים, עינית...)" class="w-full bg-slate-950/90 text-slate-100 placeholder-slate-500 text-xs px-3 py-2 rounded-xl border border-slate-700 focus:border-sky-400 focus:outline-none transition">
+        </div>
+        <span id="guideSearchCount" class="hidden text-[11px] font-bold text-amber-300 whitespace-nowrap"></span>
+      </div>
+
+      <div class="flex items-center gap-2 shrink-0">
+        <button id="btnMobileToc" type="button" class="lg:hidden px-3 py-1.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-sky-300 border border-slate-700 text-xs font-bold transition cursor-pointer">☰ תוכן עניינים</button>
+        <button type="button" onclick="window.print()" class="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-xl bg-slate-800/90 hover:bg-slate-700 text-slate-200 border border-slate-700 text-xs font-semibold transition cursor-pointer">🖨️ הדפס / PDF</button>
+        <a id="btnBackToSim" href="index.html" class="inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-xl bg-gradient-to-l from-amber-500 to-amber-600 hover:from-amber-400 hover:to-amber-500 text-slate-950 font-bold text-xs shadow-lg shadow-amber-500/20 transition">
+          <span>🪐</span>
+          <span>חזרה לסימולטור</span>
+        </a>
+      </div>
+    </div>
+  </header>
+
+  <div class="max-w-7xl mx-auto px-4 lg:px-6 py-6 flex flex-col lg:flex-row gap-6 items-start">
+
+    <!-- תפריט ניווט צדדי קבוע (Sidebar) -->
+    <aside id="guideSidebar" class="hidden lg:block w-72 shrink-0 sticky top-20 max-h-[calc(100vh-6rem)] overflow-y-auto glass-card rounded-2xl p-3.5 space-y-3 shadow-2xl">
+      <div class="text-xs font-extrabold text-sky-300 px-2 pb-1.5 border-b border-slate-800 flex items-center justify-between">
+        <span>📑 תוכן עניינים מלא</span>
+        <button id="btnExpandAllMath" type="button" class="text-[10px] text-amber-300 hover:text-white underline cursor-pointer">פתח את כל הנוסחאות</button>
+      </div>
+
+      <nav id="tocNav" class="space-y-1">
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-1">פרק 1 — מבוא, זמן ומקום</div>
+        <a href="#overview" class="toc-link">מהי המערכת ולמה היא משמשת?</a>
+        <a href="#views" class="toc-link toc-sub">4 מצבי התצוגה והמעבר ביניהם</a>
+        <a href="#timeRibbon" class="toc-link toc-sub">סרגל הזמן, מהירויות וקיצורי J/K/L</a>
+        <a href="#locationPicker" class="toc-link toc-sub">בחירת עיר, חיפוש עולמי, GPS ואזורי זמן</a>
+        <a href="#shareMoment" class="toc-link toc-sub">שיתוף רגע מדויק בקישור (URL)</a>
+        <a href="#shortcuts" class="toc-link toc-sub">טבלת כל קיצורי המקלדת</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 2 — מערכת השמש והגלובוס 3D</div>
+        <a href="#solarSystem" class="toc-link">מערכת השמש התלת-ממדית (VSOP87)</a>
+        <a href="#realScale" class="toc-link toc-sub">📏 מרחקים אמיתיים (AU) מול תצוגה נוחה</a>
+        <a href="#moonNodes" class="toc-link toc-sub">☊ מסלול הירח וצמתי התלי</a>
+        <a href="#minorDwarfs" class="toc-link toc-sub">🪐 כוכבי לכת ננסיים (פלוטו וכארון...)</a>
+        <a href="#minorAsteroids" class="toc-link toc-sub">🪨 אסטרואידים ומעבר אפופיס 2029</a>
+        <a href="#minorComets" class="toc-link toc-sub">☄️ שביטים, קומה וזנבות יונים/אבק</a>
+        <a href="#spacecraft" class="toc-link toc-sub">🚀 6 חלליות במערכת השמש (וויאג׳ר, JWST...)</a>
+        <a href="#earthGlobe" class="toc-link toc-sub">🌍 גלובוס כדוה״א, דמדומים, צל ליקויים וערים</a>
+        <a href="#dateLineChazonIsh" class="toc-link toc-sub">🌐 קו התאריך — שיטת החזון איש</a>
+        <a href="#dateLineTukachinsky" class="toc-link toc-sub">🌐 קו התאריך — שיטת הרב טוקצ׳ינסקי</a>
+        <a href="#globalCrescentMap" class="toc-link toc-sub">🌒 מפת ראיית הלבנה העולמית על הגלובוס</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 3 — מבט אופק 3D וכיפת השמיים</div>
+        <a href="#horizonMode" class="toc-link">שמיים אמיתיים 360° ממיקומך</a>
+        <a href="#atmosphere" class="toc-link toc-sub">🌤️ אטמוספירה, שבירת אור וקרקע (A / G / N)</a>
+        <a href="#bortle" class="toc-link toc-sub">🌃 סולם זיהום אור (Bortle 1–9)</a>
+        <a href="#landscapes" class="toc-link toc-sub">🏔️ נופי אופק 360° והעלאת תמונה אישית</a>
+        <a href="#zodiacGrid" class="toc-link toc-sub">♈ 12 המזלות ומישור המילקה</a>
+        <a href="#otherConstellations" class="toc-link toc-sub">✨ 76 קבוצות הכוכבים הנוספות</a>
+        <a href="#constBounds" class="toc-link toc-sub">🗺️ גבולות IAU (B) ואיורים (R)</a>
+        <a href="#chazalSky" class="toc-link toc-sub">✡️ שמיים במסורת ישראל וחז״ל</a>
+        <a href="#milkyWay" class="toc-link toc-sub">🌌 שביל החלב (מישור הגלקסיה)</a>
+        <a href="#dso" class="toc-link toc-sub">🌀 גרמי שמיים עמוקים (DSO)</a>
+        <a href="#meteorShowers" class="toc-link toc-sub">🌠 מטרות מטאורים ומוקדי הקרנה</a>
+        <a href="#gaia" class="toc-link toc-sub">🔭 כוכבי עומק בזום (Gaia DR3)</a>
+        <a href="#satellites" class="toc-link toc-sub">🛰️ תחנת החלל (ISS) ולוויינים (SGP4)</a>
+        <a href="#eqGrid" class="toc-link toc-sub">🧭 רשת משוונית, אזימוטלית, מרידיאן ומשווה</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 4 — כלי תצפית, פרטי עצם ומצפן</div>
+        <a href="#skySearch" class="toc-link">🔍 חיפוש כוכבים ובאנר „מתחת לאופק”</a>
+        <a href="#tonightSky" class="toc-link toc-sub">🌠 כוכבים הניתנים לצפייה הלילה</a>
+        <a href="#oculars" class="toc-link toc-sub">🔭 סימולטור עינית טלסקופ ומצלמה</a>
+        <a href="#angleRuler" class="toc-link toc-sub">📐 מד מרחק זוויתי בשמיים</a>
+        <a href="#motionTrails" class="toc-link toc-sub">➰ שובל תנועה ונסיגה (Retrograde)</a>
+        <a href="#analemma" class="toc-link toc-sub">♾️ עקומת אנלמה שנתית לשמש</a>
+        <a href="#gyroCompass" class="toc-link toc-sub">🧭 מצפן חי בנייד (Gyroscope)</a>
+        <a href="#astroInfoPanel" class="toc-link toc-sub">📋 פאנל פרטי עצם וגרף גובה מול זמן</a>
+        <a href="#azimuthView" class="toc-link toc-sub">🧭 מבט אזימוטלי וכיוון התפילה לירושלים</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 5 — זמני היום, פוסקים וייצוא</div>
+        <a href="#zmanimTable" class="toc-link">🕒 לוח זמני היום ומעלות השמש</a>
+        <a href="#poskimProfiles" class="toc-link toc-sub">⚖️ שיטות פוסקים (עיתים לבינה / מג״א / בעל התניא)</a>
+        <a href="#horizonModes" class="toc-link toc-sub">⛰️ שיטות אופק ופרופיל הרים טופוגרפי</a>
+        <a href="#pesachOmer" class="toc-link toc-sub">🍞🌾 ערב פסח (חמץ) וספירת העומר</a>
+        <a href="#monthlyExport" class="toc-link toc-sub">🖨️ ייצוא לוח חודשי (PDF ו-CSV)</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 6 — לוח עברי, קידוש החודש ותקופות</div>
+        <a href="#hebrewCalendar" class="toc-link">🗓️ לוח עברי, שבת, פרשה וחגים</a>
+        <a href="#molad" class="toc-link toc-sub">🌙 מולד הלכתי מול מולד אסטרונומי</a>
+        <a href="#kiddushLevana" class="toc-link toc-sub">✨ חלון קידוש לבנה</a>
+        <a href="#crescentVisibility" class="toc-link toc-sub">🌒 ראיית הלבנה (עודה ויאלופ)</a>
+        <a href="#rambamKh" class="toc-link toc-sub">📜 קידוש החודש לרמב״ם (פרקים י״ב–י״ז)</a>
+        <a href="#tekufot" class="toc-link toc-sub">🍂 ארבע התקופות וברכת החמה (28 שנה)</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 7 — ליקויים, תופעות ומדדים</div>
+        <a href="#eclipsesEngine" class="toc-link">🌑 מנוע ליקויי חמה ולבנה (1600–2400)</a>
+        <a href="#phenomenaFinder" class="toc-link toc-sub">✨ מאתר תופעות שמיים („מה קורה החודש?”)</a>
+        <a href="#dailyMetrics" class="toc-link toc-sub">🔬 פרמטרים אסטרונומיים יומיים</a>
+
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 8 — סיכום טכני, נוסחאות ודיוק</div>
+        <a href="#formulaGlossary" class="toc-link">📚 טבלת המנועים, הקבועים והדיוק</a>
+      </nav>
+    </aside>
+
+    <!-- גוף המדריך הראשי -->
+    <main id="guideMain" class="flex-1 min-w-0 space-y-10 pb-20">
+
+      <!-- כרטיס פתיחה -->
+      <section id="overview" class="topic-card border-amber-500/30 bg-gradient-to-bl from-slate-900/95 via-slate-950/90 to-sky-950/40">
+        <div class="flex flex-wrap items-center gap-2 mb-3">
+          <span class="badge-chip">פרק 1 — מבוא ומבנה המערכת</span>
+          <span class="px-2.5 py-0.5 rounded-full text-[11px] font-bold bg-emerald-950/80 text-emerald-300 border border-emerald-500/35">אסטרונומיה תלת-ממדית + הלכה מדויקת</span>
+        </div>
+        <h2 class="text-2xl sm:text-3xl font-extrabold text-white mb-3">מהי המערכת ולמה היא משמשת?</h2>
+        <p class="text-slate-200 leading-relaxed text-[15px]">
+          סימולטור זה מאחד תחת קורת גג אחת <strong>פלנטריום תלת-ממדי מדויק</strong> (מערכת השמש, כדור הארץ וכיפת השמיים של 360° מכל נקודה בעולם) יחד עם <strong>מנוע הלכתי-אסטרונומי מלא</strong> לחישוב זמני היום, לוח עברי, מולדות, קידוש לבנה, ראיית הלבנה החדשה, הלכות קידוש החודש לרמב״ם, ארבע התקופות וכיוון התפילה לירושלים.
+        </p>
+        <div class="grid grid-cols-1 md:grid-cols-3 gap-3 mt-4 text-xs">
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3.5">
+            <div class="font-bold text-sky-300 text-sm mb-1">🔭 לחוקרי וחובבי שמיים</div>
+            <p class="text-slate-300 leading-relaxed">תכנון תצפיות לילה, זיהוי כוכבים, גלקסיות, לוויינים, ירחי צדק ושבתאי, סימולציית עינית טלסקופ, גרפי גובה-מול-זמן ומעקב אחר ליקויים ושביטים.</p>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3.5">
+            <div class="font-bold text-amber-300 text-sm mb-1">🕯️ ללומדי הלכה וזמני היום</div>
+            <p class="text-slate-300 leading-relaxed">הבנה מוחשית של עומק השמש מתחת לאופק, השוואה בין פוסקים (עיתים לבינה / מג״א / בעל התניא), הנץ נראה מעל הרים אמיתיים, והמחשת הלכות קידוש החודש לרמב״ם.</p>
+          </div>
+          <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3.5">
+            <div class="font-bold text-emerald-300 text-sm mb-1">👨‍🏫 להוראה ולהדגמה חיה</div>
+            <p class="text-slate-300 leading-relaxed">מעבר מיידי בין מבט-על מהחלל למבט מן הקרקע, הרצת זמן אחורה וקדימה (מ-×1 ועד 15 ימים בשנייה), שיתוף רגעים בקישור וייצוא לוחות זמנים חודשיים ל-PDF ו-CSV.</p>
+          </div>
+        </div>
+
+        <details class="deep-math formula-box">
+          <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+            <span>⚙️ איך המנוע האסטרונומי עובד מתחת למכסה המנוע? (VSOP87, ELP2000 ו-J2000)</span>
+            <span class="text-slate-400">לחץ להרחבה ▾</span>
+          </summary>
+          <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+            <p>כל מיקום של השמש, הירח ו-8 כוכבי הלכת מחושב בזמן אמת באמצעות <strong>מנוע אסטרונומי אנליטי מבוסס סדרות VSOP87</strong> (עבור כוכבי הלכת) ו-<strong>ELP2000 / Chapront</strong> (עבור הירח) בתקן הייחוס הבינלאומי <strong>J2000.0</strong> (תאריך יוליאני <span dir="ltr" class="font-sci-fi text-amber-300">JD 2451545.0</span> — 1 בינואר 2000, 12:00 TT).</p>
+            <div class="formula-eq">JD = (UTC_ms / 86,400,000) + 2,440,587.5
+d  = JD - 2,451,545.0        (ימים מאז J2000.0)
+T  = d / 36,525.0            (מאות יוליאניות)
+GMST° = (280.46061837 + 360.98564736629 · d) mod 360°</div>
+            <p><strong>מה זה GMST?</strong> „זמן כוכבים גריניץ׳” (Greenwich Mean Sidereal Time) — הזווית המדויקת שבה כדור הארץ הסתובב סביב צירו ביחס לכוכבי השבת הרחוקים (ולא ביחס לשמש). יממת כוכבים קצרה בכ-3 דקות ו-56 שניות מיממת שמש (23 שעות, 56 דקות ו-4.09 שניות), משום שבמקביל לסיבוב העצמי כדור הארץ גם מתקדם במסלולו סביב השמש.</p>
+          </div>
+        </details>
+      </section>
+
+      <!-- ===============================================================
+           פרק 1: שליטה במצבי התצוגה, הזמן, המיקום והמקלדת
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">🧭</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 1: שליטה בממשק — תצוגות, זמן, מיקום ושיתוף</h2>
+        </div>
+
+        <!-- 4 מצבי תצוגה -->
+        <article id="views" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🪐🌍🌅🧭 ארבעת מצבי התצוגה בסרגל העליון</h3>
+            <span class="badge-chip">סרגל ניווט עליון</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">במרכז הסרגל העליון נמצאים 4 כפתורים המאפשרים להחליף בין זוויות מבט שונות על אותו רגע מדויק בזמן:</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 text-xs">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1">
+              <div class="font-bold text-amber-300">🪐 מערכת השמש</div>
+              <p class="text-slate-300">מבט-על חופשי בתלת-ממד על השמש, 8 כוכבי הלכת, הירחים, כוכבי הלכת הננסיים, האסטרואידים, השביטים והחלליות. לחיצה על כל גוף ממקדת אליו את המצלמה.</p>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1">
+              <div class="font-bold text-sky-300">🌍 כדור הארץ והירח</div>
+              <p class="text-slate-300">ממקד את המצלמה ישירות על כדור הארץ כדי לראות בזמן אמת את קו היום והלילה (Terminator), דמדומים, אורות ערים בלילה, צל ליקויי חמה, קווי התאריך ומפת ראיית הלבנה.</p>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1">
+              <div class="font-bold text-emerald-300">🌅 מבט אופק (3D)</div>
+              <p class="text-slate-300">מוריד אותך אל הקרקע בעיר שבחרת ומציג את כיפת השמיים האמיתית 360°: זריחה, שקיעה, כוכבים, כוכבי לכת, גלקסיות, לוויינים וזום טלסקופי עמוק.</p>
+            </div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-xl p-3 space-y-1">
+              <div class="font-bold text-purple-300">🧭 מבט אזימוטלי</div>
+              <p class="text-slate-300">תרשים מצפן שמיים דו-ממדי (D3) המראה במבט-על אחד את מסלולי השמש והירח לאורך כל היום ואת חץ כיוון התפילה המדויק לירושלים.</p>
+            </div>
+          </div>
+          <p class="text-xs text-slate-400"><strong>טיפ שימושי:</strong> כפתורי <strong>▴ סרגל זמן</strong> (למעלה) ו-<strong>▾ כלים</strong> (למטה משמאל) מאפשרים לקפל את הסרגלים כדי לקבל מסך שמיים נקי ומלא.</p>
+        </article>
+
+        <!-- סרגל הזמן -->
+        <article id="timeRibbon" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">⏱️ סרגל הזמן, קצב הסימולציה ודילוגי תאריך</h3>
+            <span class="badge-chip">קיצורים: <span class="kbd">J</span> <span class="kbd">K</span> <span class="kbd">L</span></span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> שולט ברגע המדויק שהמערכת מציגה — החל מריצת זמן אמיתית (שנייה אחר שנייה) ועד הרצה מהירה של חודשים ושנים קדימה או אחורה כדי לצפות במחזורי ירח, עונות שנה, לולאות נסיגה של כוכבי לכת וליקויים.
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>תצוגת התאריך והשעה (מימין):</strong> מציגה יום בשבוע, תאריך עברי (עם ציון „אור ל...” אוטומטית אחרי השקיעה והדגשה בזהב בחגים/ראש חודש), תאריך לועזי ושעון מקומי של העיר הנבחרת.</li>
+            <li><strong>בקרי המהירות הסימטריים (<span class="kbd">⏪</span> <span class="kbd">⏸/▶</span> <span class="kbd">⏩</span>):</strong> כוללים 7 דרגות מהירות לכל כיוון: מושהה ← זמן אמת (<code class="text-sky-300">×1</code>) ← <code class="text-amber-300">1 דק׳/שנ׳</code> ← <code class="text-amber-300">15 דק׳/שנ׳</code> ← <code class="text-amber-300">2 ש׳/שנ׳</code> ← <code class="text-amber-300">12 ש׳/שנ׳</code> ← <code class="text-amber-300">3 ימים/שנ׳</code> ← <code class="text-amber-300">15 ימים/שנ׳</code>. לחיצה על כפתור האמצע (או מקש <span class="kbd">K</span>) מחזירה תמיד לקצב רגיל ×1 או משהה.</li>
+            <li><strong>מעבר ימים אוטומטי:</strong> כאשר מסומן, חציית חצות הלילה (24:00 או 00:00) מעבירה אוטומטית את התאריך יום אחד קדימה או אחורה. כשכבוי — השעון „ננעל” בלולאה על אותו יום (נוח להדגמת מהלך השמש ביום קבוע).</li>
+            <li><strong>כפתורי דילוג מהיר:</strong> <code class="text-slate-200">-1ש / -1ח / -1י / היום / +1י / +1ח / +1ש</code> קופצים מיד שנה, חודש או יום אחורה/קדימה; כפתור <strong>היום</strong> מחזיר מיד לשעה האמיתית שלך עכשיו.</li>
+            <li><strong>סליידר השעות (00–24):</strong> גרירה רציפה של השעה לאורך היממה מעדכנת בזמן אמת את גובה השמש, צבע השמיים, צל כדור הארץ, תגית מצב היום (לילה / עלות השחר / משיכיר / יום / בין השמשות) ואת כל הטבלאות.</li>
+          </ul>
+        </article>
+
+        <!-- מיקום, חיפוש ערים ו-GPS -->
+        <article id="locationPicker" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">📍 בחירת מיקום, חיפוש כל עיר בעולם, GPS ואזורי זמן</h3>
+            <span class="badge-chip">לוח בקרה + סרגל זמן + גלובוס</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>איך משנים מיקום:</strong> ניתן לבחור מיקום בארבע דרכים — (1) מהרשימה המהירה בלוח הבקרה, (2) דרך תיבת <strong>🔍 חפש כל עיר בעולם</strong> (בעברית או באנגלית — נשלף בזמן אמת מ-Open-Meteo Geocoding כולל קואורדינטות וגובה), (3) לחיצה על <strong>📍 המיקום שלי</strong> בסרגל הזמן (איתור GPS), או (4) לחיצה ישירה על כל נקודה או עיר על גלובוס כדור הארץ ב-3D.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>שמירת הרגע העולמי ואזורי זמן אוטומטיים:</strong> כשעוברים למשל מירושלים לניו יורק, המערכת מחשבת אוטומטית את אזור הזמן הרשמי לפי גבולות המדינה (<code>tz-lookup</code> + <code>Intl.DateTimeFormat</code>) כולל <strong>שעון קיץ וחורף מדויק</strong> לאותו תאריך, ומזיזה את השעון המקומי כך שתישאר בדיוק באותו רגע פיזיקלי בעולם. בנוסף נשלף אוטומטית גובה פני הקרקע במטרים מעל פני הים לצורך חישובי הנץ ושקיעה.
+          </p>
+        </article>
+
+        <!-- שיתוף רגע -->
+        <article id="shareMoment" class="topic-card space-y-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🔗 כפתור „שתף” (שיתוף מצב מדויק בקישור)</h3>
+            <span class="badge-chip">סרגל ניווט עליון</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            יוצר ומעתיק ללוח קישור אינטרנט (URL) המקודד בתוכו את <strong>התאריך, הדקה המדויקת, העיר (כולל נ.צ. וגובה), מצב התצוגה</strong> ואף את <strong>זווית המבט (אזימוט וגובה)</strong> במבט האופק. כל מי שיפתח את הקישור ינחת מיד בדיוק באותה תמונה (והזמן ייפתח מושהה כדי שהרגע לא „יברח”).
+          </p>
+        </article>
+
+        <!-- טבלת קיצורי מקלדת -->
+        <article id="shortcuts" class="topic-card space-y-3">
+          <h3 class="text-lg font-bold text-sky-300">⌨️ מפת כל קיצורי המקלדת במערכת</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-950 text-sky-300 border-b border-slate-800">
+                  <th class="p-2">מקש</th>
+                  <th class="p-2">מצב פעיל</th>
+                  <th class="p-2">פעולה</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                <tr><td class="p-2"><span class="kbd">J</span> / <span class="kbd">K</span> / <span class="kbd">L</span></td><td class="p-2">כל המצבים</td><td class="p-2">האצה אחורה (<span class="kbd">J</span>), השהיה / חזרה לזמן אמת ×1 (<span class="kbd">K</span>), האצה קדימה (<span class="kbd">L</span>)</td></tr>
+                <tr><td class="p-2"><span class="kbd">/</span> ו-<span class="kbd">\</span></td><td class="p-2">מבט אופק</td><td class="p-2">זום אוטומטי פנימה על העצם הנבחר (<span class="kbd">/</span>) והרחקה חזרה לשדה רחב (<span class="kbd">\</span>)</td></tr>
+                <tr><td class="p-2"><span class="kbd">Space</span></td><td class="p-2">מבט אופק</td><td class="p-2">מרכוז ונעילת המצלמה על העצם הנבחר (ללא שינוי זום)</td></tr>
+                <tr><td class="p-2"><span class="kbd">A</span></td><td class="p-2">מבט אופק</td><td class="p-2">הפעלה / כיבוי אטמוספירה (צבע שמיים ושבירת אור) — מאפשר לראות כוכבים גם ביום</td></tr>
+                <tr><td class="p-2"><span class="kbd">G</span></td><td class="p-2">מבט אופק</td><td class="p-2">הצגה / הסתרת קרקע ואופק — מאפשר לראות כוכבים שמתחת לאופק (כמו חדרי תימן)</td></tr>
+                <tr><td class="p-2"><span class="kbd">N</span></td><td class="p-2">מבט אופק</td><td class="p-2">מצב לילה אדום (שומר על הסתגלות העיניים לחושך בתצפית שטח)</td></tr>
+                <tr><td class="p-2"><span class="kbd">E</span> / <span class="kbd">Z</span></td><td class="p-2">מבט אופק</td><td class="p-2">רשת משוונית RA/Dec (<span class="kbd">E</span>) • רשת אזימוטלית אזימוט/גובה (<span class="kbd">Z</span>)</td></tr>
+                <tr><td class="p-2"><span class="kbd">;</span> / <span class="kbd">.</span></td><td class="p-2">מבט אופק</td><td class="p-2">קו המרידיאן המקומי (<span class="kbd">;</span>) • קו המשווה השמיימי (<span class="kbd">.</span>)</td></tr>
+                <tr><td class="p-2"><span class="kbd">B</span> / <span class="kbd">R</span> / <span class="kbd">T</span></td><td class="p-2">מבט אופק</td><td class="p-2">גבולות קבוצות IAU (<span class="kbd">B</span>) • איורי קבוצות כוכבים (<span class="kbd">R</span>) • שובל תנועה ונסיגה (<span class="kbd">T</span>)</td></tr>
+                <tr><td class="p-2"><span class="kbd">Esc</span></td><td class="p-2">כל המצבים</td><td class="p-2">סגירת חלון קופץ / כיבוי מד הזווית / דילוג על מסך הפתיחה</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 2: מערכת השמש והגלובוס התלת-ממדי (3D)
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">🪐</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 2: מערכת השמש התלת-ממדית וגלובוס כדור הארץ</h2>
+        </div>
+
+        <!-- מערכת השמש -->
+        <article id="solarSystem" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🪐 מערכת השמש, כוכבי הלכת וירחיהם</h3>
+            <span class="badge-chip">מצב תצוגה: מערכת השמש</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה רואים כאן:</strong> דגם תלת-ממדי חי של השמש ושמונת כוכבי הלכת (חמה, נוגה, כדור הארץ, מאדים, צדק, שבתאי, אורנוס ונפטון) עם מערכת הטבעות של שבתאי, הירחים הגליליאניים של צדק (איו, אירופה, גנימד וקליסטו — כולל <strong>הטלת צל אמתית של הירחים על דיסקת צדק</strong> והסתרה בצל צדק!), ירחי שבתאי (טיטאן, אנקלדוס, ריאה ועוד), פובוס ודיימוס של מאדים, וירחי אורנוס ונפטון.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך משתמשים:</strong> גרור עם העכבר (או אצבע) לסיבוב 360°, גלגל להתקרבות והתרחקות, ו<strong>לחץ על כל כוכב לכת, ירח, שביט או חללית</strong> כדי להטיס את המצלמה ולהינעל עליו. כפתור <strong>🪐 (איפוס מצלמה)</strong> למטה מחזיר למבט-על על כל המערכת. דרך תפריט הפעולות (<strong>☰</strong>) ניתן להדליק או לכבות בנפרד כל קו מסלול.
+          </p>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 איך מחושבים הכתם האדום של צדק ומסלולי הירחים?</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2">
+              <p>מיקומי 8 כוכבי הלכת מחושבים בווקטורים הליוצנטריים מדויקים (<code class="text-amber-300">Astronomy.HelioVector</code>) המומרים למישור המילקה (Ecliptic J2000). סיבוב העננים בקווי הרוחב הטרופיים של צדק (System II — עבור <strong>הכתם האדום הגדול GRS</strong>) מתוקן לזמן הגעת האור מצדק לכדור הארץ:</p>
+              <div class="formula-eq">CM_II = (181.62° + 870.27003539° · (JD_eff - 2,451,545.0)) mod 360°
+JD_eff = JD - (distance_AU · 499.004784 / 86400)   (תיקון זמן-אור)</div>
+            </div>
+          </details>
+        </article>
+
+        <!-- קנה מידה אמיתי -->
+        <article id="realScale" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">📏 מרחקים אמיתיים (AU) מול תצוגה נוחה</h3>
+            <span class="badge-chip">כפתור 📏 בסרגל התחתון (חלל)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>למה צריך שני מצבי קנה מידה?</strong> במציאות החלל כמעט ריק לחלוטין — המרחק מהשמש לנפטון גדול פי 30 מהמרחק לכדור הארץ, והכוכבים עצמם זעירים ביחס למרחקים ביניהם. לכן בברירת המחדל המערכת עובדת ב<strong>תצוגה נוחה (דחוסה)</strong> שבה רואים בבירור את כל כוכבי הלכת בו-זמנית.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>מה קורה כשלוחצים על 📏:</strong> המערכת עוברת ל<strong>קנה מידה אמיתי אחיד ביחידות אסטרונומיות (AU)</strong> — גם המרחקים וגם הגדלים הפיזיים של השמש, כוכבי הלכת והירחים מחושבים באותו יחס מדויק! במצב זה ניתן לחוש באמת עד כמה נפטון, פלוטו וחלליות וויאג׳ר רחוקים, וכשמתמקדים בכוכב לכת המצלמה מתקרבת אל פני השטח האמיתיים שלו (ומרחוק מוצגת „נקודת אור” קריאה כדי שלא ייעלם לעין).
+          </p>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 יחס ההמרה בקנה מידה אמיתי</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-1.5">
+              <div class="formula-eq">1 AU = 149,597,870.7 ק״מ
+radius_scene = radius_km · (UNITS_PER_AU / 149,597,870.7)</div>
+              <p>בעזרת עומק לוגריתמי (<code>logarithmicDepthBuffer</code> ב-Three.js) ניתן לבצע זום חלק ממרחק של מיליארדי קילומטרים ועד מטרים ספורים מפני כדור הארץ או מאסטרואיד חולף ללא ריצודי תלת-ממד.</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- מסלול הירח וצמתי התלי -->
+        <article id="moonNodes" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">☊ מסלול הירח וצמתי התלי (ראש וזנב התלי)</h3>
+            <span class="badge-chip">תפריט פעולות (חלל) ← מסלולים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> למה אין ליקוי חמה בכל ראש חודש וליקוי לבנה בכל ט״ו בחודש? משום שמסלול הירח סביב כדור הארץ <strong>אינו שטוח על אותו מישור</strong> כמו מסלול כדור הארץ סביב השמש — הוא נטוי בזווית של <strong>5.145°</strong>. לכן ברוב החודשים הירח חולף במולד מעל השמש או מתחתיה, ובירח מלא מעל צל כדור הארץ או מתחתיו.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>מהן שתי הנקודות האדומות?</strong> אלו שתי נקודות החיתוך שבהן מסלול הירח „חורץ” את מישור המילקה: <strong>ראש התלי (☊ — הצומת העולה)</strong> כשהירח עובר מדרום לצפון, ו<strong>זנב התלי (☋ — הצומת היורד)</strong> כשהוא עובר מצפון לדרום. <strong>רק כאשר מולד או ירח מלא מתרחשים קרוב לאחד הצמתים — נוצר ליקוי!</strong>
+          </p>
+          <p class="text-xs text-amber-200/90"><strong>תועלת בלימוד:</strong> עקוב אחר הצמתים כשאתה רץ על ציר הזמן — תראה שציר הצמתים עצמו נסוג לאחור ומשלים סיבוב שלם כל <strong>18.61 שנה</strong> (וזהו גם „מקום הראש” שבפרק ט״ז בהלכות קידוש החודש לרמב״ם).</p>
+        </article>
+
+        <!-- כוכבי לכת ננסיים -->
+        <article id="minorDwarfs" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-purple-300">🪐 כוכבי לכת ננסיים (פלוטו וכארון, קרס, אריס, האומיה ומאקה-מאקה)</h3>
+            <span class="badge-chip">תפריט פעולות ← גופים קטנים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> חמישה כוכבי לכת ננסיים רשמיים — <strong>קרס</strong> (הגוף הגדול בחגורת האסטרואידים בין מאדים לצדק) וארבעה עולמות קפואים בחגורת קויפר שמעבר לנפטון: <strong>פלוטו</strong> (מלווה בירחו הגדול <strong>כארון</strong>), <strong>האומיה</strong>, <strong>מאקה-מאקה</strong> ו-<strong>אריס</strong>.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך משתמשים ומה התועלת:</strong> ניתן להדליק בנפרד את הגופים ואת קווי המסלול הסגולים שלהם כדי לראות כיצד מסלוליהם נטויים ואליפטיים הרבה יותר מאלו של 8 כוכבי הלכת (עד 44° באריס!). במבט אופק ניתן לחפש את פלוטו ולבצע עליו זום עמוק כדי לראות את כארון מקיף אותו.
+          </p>
+        </article>
+
+        <!-- אסטרואידים -->
+        <article id="minorAsteroids" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-orange-300">🪨 אסטרואידים ראשיים ומעבר אפופיס 2029</h3>
+            <span class="badge-chip">תפריט פעולות ← גופים קטנים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> מציג את שלושת האסטרואידים הגדולים והמפורסמים בחגורת האסטרואידים — <strong>וסטה (4 Vesta)</strong>, <strong>פאלאס (2 Pallas)</strong> ו-<strong>יונו (3 Juno)</strong> — יחד עם האסטרואיד קרוב-הארץ המפורסם <strong>99942 אפופיס (Apophis)</strong>.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>חוויה מומלצת:</strong> פתח בלוח הבקרה את האקורדיון <strong>☄️ שביטים ואירועי שמיים נדירים</strong> ולחץ על <strong>🪨 אסטרואיד אפופיס — 13 באפריל 2029</strong>. תראה את אפופיס חולף במרחק של ~31,600 ק״מ בלבד מפני כדור הארץ (קרוב יותר מלווייני התקשורת הגיאוסטציונריים!), כולל סטייה אמיתית של מסלולו בהשפעת כבידת כדור הארץ.
+          </p>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 מודל N-Body חי לחישוב מסלולי אסטרואידים ושביטים</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p>בעוד פתרון קפלרי רגיל מניח רק משיכה של השמש, בחלון המעבר הקרוב (כמו אפופיס 2029) משיכת כדור הארץ והירח מעקמת משמעותית את המסלול. לכן המערכת מריצה <strong>אינטגרציה נומרית N-Body</strong> (כבידת השמש + 8 כוכבי הלכת + הירח) לפתרון משוואת התנועה הניוטונית, ומחוץ לחלון פותרת את <strong>משוואת קפלר</strong> האליפטית/היפרבולית:</p>
+              <div class="formula-eq">a_body = -G·M_sun·r/|r|³ + Σ_i G·M_i · ((r_i - r)/|r_i - r|³ - r_i/|r_i|³)
+M = E - e · sin(E)   (משוואת קפלר לפתרון אנומליה אקסצנטרית E)</div>
+            </div>
+          </details>
+        </article>
+
+        <!-- שביטים -->
+        <article id="minorComets" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-cyan-300">☄️ שביטים, קומה וזנבות יונים ואבק</h3>
+            <span class="badge-chip">תפריט פעולות + קפיצות היסטוריות</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> 6 שביטים מפורסמים — <strong>האלי (1P)</strong>, <strong>אנקה (2P)</strong>, <strong>67P צ׳וריומוב-גרסימנקו</strong>, <strong>הייל-בופ (1997)</strong>, <strong>ניאווייז (2020)</strong> ו-<strong>צוצ׳ינשאן-אטלס (2024)</strong>.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>למה יש לשביט שני זנבות שונים?</strong> כשהשביט מתקרב לשמש, הקרח שבגרעינו מתאדה ויוצר הילה זוהרת (<strong>קומה</strong>) ושני זנבות פיזיקליים אמיתיים שמדומים במערכת: <strong>זנב יונים כחלחל וישר</strong> הנדחף על ידי רוח השמש תמיד <em>ישר הרחק מהשמש</em> (גם כשהשביט מתרחק ממנה!), ו-<strong>זנב אבק צהבהב-לבן ומעוקל</strong> הנגרר קלות מאחורי כיוון התנועה המסלולי. אורך הזנב והבהירות הנראית גדלים אוטומטית ככל שהשביט קרוב יותר לשמש ולכדור הארץ.
+          </p>
+        </article>
+
+        <!-- חלליות במערכת השמש -->
+        <article id="spacecraft" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🚀 חלליות מחקר במערכת השמש</h3>
+            <span class="badge-chip">תפריט פעולות + לוח בקרה ← חלליות</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> מעקב תלת-ממדי חי אחר 6 משימות חלל היסטוריות ופעילות, כולל מסלוליהן המלאים ודגמים מותאמים (אנטנת צלחת, מגן שמש, מפרשים סולאריים):
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1">
+            <li><strong>וויאג׳ר 1 ו-2 (1977):</strong> יעפי צדק, שבתאי, אורנוס ונפטון ומסען הנוכחי בחלל הבין-כוכבי (מעל 140–170 AU מהשמש!).</li>
+            <li><strong>ניו הורייזונס (2006):</strong> יעף פלוטו ההיסטורי (2015) והמשך העמקתה בחגורת קויפר.</li>
+            <li><strong>פארקר סולאר פרוב (2018):</strong> החללית המהירה בהיסטוריה הצוללת לתוך עטרת השמש (במרחק ~6.2 מיליון ק״מ בלבד מפני השמש).</li>
+            <li><strong>טלסקופ החלל ג׳יימס ווב (JWST):</strong> מרחף בנקודת לגראנז׳ <strong>L2</strong> (כ-1.5 מיליון ק״מ מאחורי כדור הארץ בצד המוצל מן השמש).</li>
+            <li><strong>ג׳ונו (Juno):</strong> חגה במסלול קוטבי אליפטי סביב כוכב הלכת צדק.</li>
+          </ul>
+          <p class="text-xs text-slate-300"><strong>מה רואים ב„פרטי עצם”:</strong> לחיצה על כל חללית מציגה מרחק חי מהשמש ומכדור הארץ, מהירות הליוצנטרית, שלב המשימה בתאריך הנבחר ו<strong>זמן הגעת אות רדיו</strong> (כיוון אחד והלוך-ושוב במהירות האור). בלוח הבקרה יש גם 6 כפתורי קפיצה ישירים לרגעי השיא ההיסטוריים.</p>
+        </article>
+
+        <!-- גלובוס כדור הארץ -->
+        <article id="earthGlobe" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🌍 גלובוס כדור הארץ — יום/לילה, ערים, גבולות וצל ליקויים</h3>
+            <span class="badge-chip">מצב תצוגה: כדור הארץ והירח</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה רואים עליו:</strong> כדור הארץ סובב סביב צירו בזווית הנטייה האמיתית (<code class="text-amber-300">23.44°</code>) ומסונכרן לזמן הכוכבים (GMST). שיידר תאורה מותאם מציג ביום את היבשות והאוקיינוסים, ברצועת הדמדומים מעבר אדמדם-כתום רך, ובצד הלילה את <strong>אורות הערים של כדור הארץ</strong>. בזמן ליקוי חמה מוקרן על פני הכדור <strong>צל הירח האמיתי (אומברה ופנאומברה)</strong> הנע בזמן אמת על המדינות.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>זום ובחירת נקודה:</strong> ככל שמתקרבים לגלובוס מופיעים בהדרגה קווי הגבולות של כל מדינות העולם, שמות המדינות בעברית ו-29 ערים מרכזיות. לחיצה על עיר — או על כל נקודה אקראית על הכדור — מעבירה אליה מיד את המיקום הפעיל, מעדכנת שעון מקומי וגובה קרקע, ומאפשרת לצלול משם למבט האופק.
+          </p>
+        </article>
+
+        <!-- קו התאריך ההלכתי: חזו"א וטוקצ'ינסקי -->
+        <article id="dateLineChazonIsh" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">🌐 קו התאריך ההלכתי — שיטת החזון איש / בעל המאור</h3>
+            <span class="badge-chip">תפריט פעולות (חלל) ← קו התאריך</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> מכיוון שכדור הארץ עגול, מישהו שטס מזרחה סביב העולם מגלה שיש מקום אחד בכדור שבו היום „קופץ” מיום אחד למשנהו (למשל משישי לשבת). היכן עובר „קו ההתחלה” של היום על פי ההלכה?
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>שיטת בעל המאור והחזון איש:</strong> מבוססת על דברי הגמרא (ראש השנה כ׳ ע״ב) ורבי זרחיה הלוי („בעל המאור”), שלפיהם מרכז היישוב הקדום (ירושלים, קו אורך <span dir="ltr" class="font-sci-fi text-amber-300">35.23°E</span>) נמצא באמצע המזרח-מערב, ולכן קצה המזרח נמצא <strong>90° מזרחית לירושלים</strong> — כלומר בקו האורך <span dir="ltr" class="font-sci-fi text-emerald-300">125.23°E</span> (העובר סמוך ליפן, אוסטרליה ומזרח סין; וליבשת הרצופה לארץ ישראל יש דין יבשת אחת לפי החזון איש). הקו הירוק על הגלובוס ממחיש במדויק היכן עובר מרידיאן זה.
+          </p>
+        </article>
+
+        <article id="dateLineTukachinsky" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-purple-300">🌐 קו התאריך ההלכתי — שיטת הרב טוקצ׳ינסקי</h3>
+            <span class="badge-chip">תפריט פעולות (חלל) ← קו התאריך</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>שיטת הרב יחיאל מיכל טוקצ׳ינסקי („היומם בכדור הארץ”):</strong> קובעת את קו התאריך בדיוק בנקודה הנגדית לירושלים בצד השני של הכדור — <strong>180° מירושלים</strong>, כלומר בקו האורך <span dir="ltr" class="font-sci-fi text-purple-300">144.77°W</span> בלב האוקיינוס השקט (קרוב יחסית לקו התאריך הבינלאומי).
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>תועלת ההדלקה במקביל:</strong> כשמדליקים את שני הקווים יחד על הגלובוס ומסובבים אותו למזרח אסיה ולאוקיינוס השקט, רואים מיד את כל הרצועה שבין <span dir="ltr">125.23°E</span> ל-<span dir="ltr">144.77°W</span> (כולל יפן, ניו זילנד ומזרח אוסטרליה) שבה קיים הפולמוס ההלכתי הידוע על שמירת השבת.
+          </p>
+        </article>
+
+        <!-- מפת ראיית הלבנה העולמית 3D -->
+        <article id="globalCrescentMap" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🌒 מפת ראיית הלבנה העולמית על הגלובוס (3D)</h3>
+            <span class="badge-chip">לוח בקרה ← ראיית הלבנה / תפריט פעולות</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> מחשב לכל נקודה על פני כדור הארץ (ברשת צפופה של <span dir="ltr">2°×2°</span>) האם בערב שלאחר המולד ניתן לראות את הסהר הדק של הלבנה החדשה, ומקרין את התוצאה כ„שכבת פרבולה צבעונית” שקופה-למחצה על גבי כדור הארץ בתלת-ממד.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-emerald-950/35 border border-emerald-500/35 rounded-lg p-2.5"><strong class="text-emerald-300">🟩 אזור A (ירוק):</strong> הסהר נראה בקלות בעין בלתי מזוינת.</div>
+            <div class="bg-amber-950/35 border border-amber-500/35 rounded-lg p-2.5"><strong class="text-amber-300">🟨 אזור B (צהוב):</strong> נראה בעין בתנאי ראות מצוינים ואופק נקי.</div>
+            <div class="bg-orange-950/35 border border-orange-500/35 rounded-lg p-2.5"><strong class="text-orange-300">🟧 אזור C (כתום):</strong> דורש משקפת או טלסקופ לאיתור הסהר.</div>
+            <div class="bg-slate-950/80 border border-slate-700 rounded-lg p-2.5"><strong class="text-slate-300">⬜ שקוף:</strong> בלתי נראה (או שהירח שוקע לפני השמש).</div>
+          </div>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך משתמשים:</strong> בכרטיס המקרא הצף (פינה שמאלית עליונה) אפשר לדפדף בין <strong>ערב 1 / ערב 2 / ערב 3</strong> לאחר המולד (ולראות את רצועת הראות „מתקדמת” ממערב למזרח בכל ערב), להחליף בין <strong>עודה (Odeh 2004)</strong> ל-<strong>יאלופ (Yallop 1997)</strong>, לשלוט בשקיפות ולראות מיד את המדד המדויק לעירך. (הנוסחאות המלאות של עודה ויאלופ מוסברות בפרק 6).
+          </p>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 3: מבט אופק 3D, כיפת השמיים ופיזיקת האטמוספירה
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">🌅</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 3: מבט אופק 3D, אטמוספירה ושכבות כיפת השמיים</h2>
+        </div>
+
+        <!-- מבט אופק כללי -->
+        <article id="horizonMode" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🌅 שמיים אמיתיים 360° ממיקומך + שליטה בעכבר ובזום</h3>
+            <span class="badge-chip">מצב תצוגה: מבט אופק</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> ממקם אותך בדיוק על קו הרוחב וקו האורך של העיר הפעילה, עם רוחות השמיים (צפון, מזרח, דרום, מערב) ומבט חלק לכל כיוון. ככל שמעמיקים את הזום (מ-<code>60°</code> ועד <code>0.02°</code>!) נחשפים אוטומטית כוכבים חלשים יותר, דיסקות כוכבי הלכת גדלות לפי גודלן הזוויתי האמיתי, ירחי צדק ושבתאי מתגלים וצילומי הערפיליות מתחדדים.
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1">
+            <li><strong>גרירה:</strong> סיבוב המבט 360° והרמה עד הזניט (מעל הראש — יש גם כפתור קיצור <strong>⬆️</strong>).</li>
+            <li><strong>גלגלת / צביטה:</strong> זום רציף לתוך השמיים (כמו משקפת וטלסקופ).</li>
+            <li><strong>לחיצה על כל כוכב / כוכב לכת / ערפילית:</strong> בוחרת אותו, ממקדת כוונת סימון ונעילה עוקבת (השמיים מסתובבים אבל העצם נשאר במרכז) ומעדכנת את פאנל „פרטי עצם”.</li>
+            <li><strong>כפתור 🔭 (או מקש <span class="kbd">/</span>):</strong> ממרכז קודם את המצלמה על העצם הנבחר ורק לאחר מכן מבצע זום חלק אליו; לחיצה חוזרת (או <span class="kbd">\</span>) מחזירה לשדה רחב.</li>
+          </ul>
+        </article>
+
+        <!-- אטמוספירה, שבירה, קרקע ולילה אדום -->
+        <article id="atmosphere" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🌤️🏔️🔴 אטמוספירה (A), קרקע ואופק (G), ולילה אדום (N)</h3>
+            <span class="badge-chip">סרגל תחתון (מבט אופק)</span>
+          </div>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>🌤️ אטמוספירה (<span class="kbd">A</span>):</strong> מדליקה ומכבה את פיזור האור האטמוספרי ואת <strong>שבירת האור האטמוספרית</strong>. כיבוי שלה „מכבה את השמיים הכחולים” ומאפשר לראות את הכוכבים, המזלות ומיקום כוכבי הלכת גם בשעת צהריים (מעולה להמחשת המזל שבו נמצאת השמש היום!).</li>
+            <li><strong>🏔️ קרקע ואופק (<span class="kbd">G</span>):</strong> מסתירה את הקרקע כדי לאפשר להביט „דרך כדור הארץ” ולראות את הכוכבים או השמש שנמצאים כרגע מתחת לאופק (למשל צלב הדרום / חדרי תימן מארץ ישראל, או השמש בחצות הלילה).</li>
+            <li><strong>🔴 מצב לילה אדום (<span class="kbd">N</span>):</strong> צובע את כל הממשק באדום כהה. בתצפית שטח אמיתית בחושך, אור לבן או כחול הורס תוך שניות את הסתגלות העיניים לחושך (שלוקחת כ-20–30 דקות), בעוד אור אדום עמוק שומר עליה.</li>
+          </ul>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 נוסחת שבירת האור האטמוספרית (Saemundsson / Meeus)</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p>האטמוספירה של כדור הארץ פועלת כעדשה עדינה שמכופפת את קרני האור כלפי מטה, ולכן כל גרם שמיים קרוב לאופק נראה <strong>גבוה יותר</strong> ממיקומו הגיאומטרי האמיתי (באופק עצמו השבירה מגיעה לכ-<strong>34 דקות קשת</strong> — יותר מקוטר שלם של השמש!). כשהאטמוספירה דלוקה, כל כוכב, כוכב לכת, קו מזל וערפילית מוזזים בזמן אמת לפי:</p>
+              <div class="formula-eq">R (דקות קשת) = 1.02 / tan( (h + 10.3 / (h + 5.11))° ) + 0.0019279
+h_apparent = h_true + R / 60°</div>
+              <p>ובלחיצת עכבר על השמיים המערכת מריצה היפוך איטרטיבי (<code>unrefract</code>) כדי לזהות את הכוכב המדויק שאליו הצבעת.</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- סולם זיהום אור Bortle -->
+        <article id="bortle" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🌃 סולם זיהום אור (Bortle 1–9)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← נוף ואטמוספירה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> מדד אסטרונומי בן 9 דרגות המתאר עד כמה תאורת רחוב וערים שוטפת את שמי הלילה — מ-<strong>Bortle 1</strong> (שמי מדבר חשוכים לחלוטין כמו מצפה רמון, שבהם רואים אלפי כוכבים ושביל חלב בוהק) ועד <strong>Bortle 9</strong> (מרכז עיר מואר כמו תל אביב, שבו נראים רק הכוכבים הבהירים ביותר וכוכבי הלכת).
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך זה משפיע במערכת:</strong> הזזת הסליידר משנה באופן פיזיקלי שלושה פרמטרים יחד: (1) <strong>זוהר כיפת השמיים</strong> והאופק בלילה, (2) <strong>סף הבהירות של הכוכבים הנראים</strong> (הפחתה של עד כ-1.75 דרגות בהירות בעיר לעומת תוספת של +0.75 במדבר), ו-(3) <strong>ניגודיות שביל החלב</strong>. בזום טלסקופי עמוק ההשפעה מצטמצמת אוטומטית — בדיוק כפי שטלסקופ אמיתי מצליח לראות כוכבים חלשים יותר גם מהעיר.
+          </p>
+        </article>
+
+        <!-- נופי אופק -->
+        <article id="landscapes" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">🏔️ נופי אופק 360° וטעינת תמונת אופק אישית</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← נוף ואטמוספירה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> מאפשר להחליף את קו האופק השטוח (0°) באחד מחמישה נופי אופק פנורמיים מובנים — <strong>מצפה רמון</strong>, <strong>חוף הים התיכון</strong>, <strong>הרי ירושלים וטרסות</strong>, <strong>גליל עליון</strong> ו-<strong>גג עירוני בגוש דן</strong> — שצבעם ותאורתם משתנים בזמן אמת לפי שעת היום והדמדומים.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>העלאת תמונת אופק אישית:</strong> לחיצה על <strong>📁 טען תמונת אופק 360° מהמחשב</strong> מאפשרת לטעון פנורמה שצילמת מהמרפסת או מאתר התצפית שלך (PNG/WEBP עם שמיים שקופים או JPG שמוסרים ממנו השמיים אוטומטית), וכך לדמות בדיוק מאחורי איזה בניין או הר השמש והירח זורחים ושוקעים אצלך.
+          </p>
+        </article>
+
+        <!-- 12 המזלות ומישור המילקה -->
+        <article id="zodiacGrid" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">♈ קווי 12 המזלות ומישור המילקה (Ecliptic)</h3>
+            <span class="badge-chip">תפריט פעולות (חלל ואופק — עצמאי לכל מסך)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> <strong>מישור המילקה</strong> הוא המסלול השנתי המדויק שהשמש עוברת על פני הרקיע (ושקרוב אליו נעים תמיד גם הירח וכל כוכבי הלכת). רצועת המזלות מחולקת ל-12 מקטעים שווים של 30° („מזלות הטרופיים” החל מנקודת שוויון האביב בטלה), ובמקביל מוצגים קווי 12 קבוצות הכוכבים המזליות עצמן.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>הבדל חשוב (נקיפת הציר):</strong> עקב תנועת הנקיפה האיטית של ציר כדור הארץ (מחזור של ~25,772 שנה), קבוצות הכוכבים בשמיים הוסטו בכ-25°–30° ביחס ל-12 החלוקות המתחילות משוויון האביב. השכבה מאפשרת לראות בעין גם את החלוקה האסטרונומית-הלכתית (30° לכל מזל) וגם את מיקום קבוצות הכוכבים בפועל.
+          </p>
+        </article>
+
+        <!-- 76 קבוצות הכוכבים הנוספות -->
+        <article id="otherConstellations" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">✨ 76 קבוצות הכוכבים הנוספות (השלמה לכל 88 הקבוצות)</h3>
+            <span class="badge-chip">תפריט פעולות ← כיפת השמיים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            מצייר את קווי החיבור של כל שאר 76 קבוצות הכוכבים הרשמיות (כגון הדובה הגדולה, אוריון, קסיופאה, ברבור, נבל, הכלב הגדול וצלב הדרום) שמשלימות יחד עם 12 המזלות את כל 88 קבוצות כיפת השמיים. בנוסף ניתן להדליק את <strong>שמות כל 88 קבוצות הכוכבים</strong> בעברית ובאנגלית.
+          </p>
+        </article>
+
+        <!-- גבולות IAU ואיורי קבוצות -->
+        <article id="constBounds" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-fuchsia-300">🗺️🎨 גבולות קבוצות IAU (מקש B) ואיורי קבוצות (מקש R)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כיפת השמיים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>🗺️ גבולות IAU (<span class="kbd">B</span>):</strong> בשנת 1930 קבע האיגוד האסטרונומי הבינלאומי (IAU) גבולות גיאומטריים מדויקים המחלקים את כל כיפת השמיים ל-88 „מדינות” שמימיות ללא חפיפה — כך שכל כוכב, גלקסיה או שביט שייכים תמיד לקבוצה מוגדרת אחת.
+          </p>
+          <p id="constArt" class="text-sm text-slate-300 leading-relaxed pt-2 border-t border-slate-800/80">
+            <strong>🎨 איורי קבוצות כוכבים (<span class="kbd">R</span>):</strong> מקרין על הרקיע את הציורים האמנותיים הקלאסיים של 88 קבוצות הכוכבים, מעוגנים באמצעות מיפוי משולשים (Barycentric Anchors) ישירות על הכוכבים האמיתיים של כל קבוצה — כולל התאמה לשבירה האטמוספרית ושקיפות עדינה שלא מסתירה את הכוכבים.
+          </p>
+        </article>
+
+        <!-- שמיים במסורת ישראל וחז"ל -->
+        <article id="chazalSky" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">✡️ שמיים במסורת ישראל וחז״ל</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) + לוח בקרה ← ✡️ שמיים בחז״ל</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> שכבה חינוכית-תורנית ייחודית המדגישה על כיפת השמיים בזהב ובתכלת את 8 גרמי השמיים והקבוצות המוזכרים בספר איוב, דניאל, גמרא ברכות (נ״ח–נ״ט) והפרשנים: <strong>כימה</strong> (M45), <strong>כסיל</strong> (אוריון), <strong>עש על בניה</strong> (העגלה הגדולה), <strong>נחש בריח</strong> (הדרקון), <strong>חדרי תימן</strong> (שמי הדרום העמוק), <strong>נהר דינור</strong> (לב שביל החלב), <strong>ציר הצפון</strong> (העגלה הקטנה וכוכב הצפון) ו-<strong>ראש השור (היאדות)</strong>.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך משתמשים:</strong> הדלק את השכבה מתפריט הפעולות או פתח את האקורדיון <strong>✡️ שמיים במסורת ישראל וחז״ל</strong> בלוח הבקרה. כל פריט מציג האם הוא מעל האופק כרגע או מתי שיא הלילה שלו, את הפסוקים ודברי חז״ל, וכפתורי קפיצה ישירים לצפייה בשמיים עכשיו או בשיא הלילה (ועבור „חדרי תימן” גם כפתור שמכבה קרקע לצפייה אל שמי הדרום).
+          </p>
+        </article>
+
+        <!-- שביל החלב -->
+        <article id="milkyWay" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-indigo-300">🌌 שביל החלב (מישור הגלקסיה)</h3>
+            <span class="badge-chip">תפריט פעולות (חלל ואופק)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> פנורמה של גלקסיית שביל החלב שלנו ממוקמת במדויק בקואורדינטות הגלקטיות האמיתיות (כולל הבליטה המרכזית הבוהקת בקבוצת קשת ובקע האבק האפל של ברבור-נשר). בבהירות לילית גבוהה (הורד Bortle ל-1–2) תוכל לראות כיצד הקשת הגלקטית נמתחת ממעל לראש בלילות הקיץ והסתיו.
+          </p>
+        </article>
+
+        <!-- גרמי שמיים עמוקים DSO -->
+        <article id="dso" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-pink-300">🌀 גרמי שמיים עמוקים (DSO — גלקסיות, ערפיליות וצבירים)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כיפת השמיים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> ראשי התיבות <strong>Deep Sky Objects</strong> מתייחסים לעצמים שמחוץ למערכת השמש שאינם כוכבים בודדים: גלקסיות שלמות (כמו אנדרומדה M31 ומערבולת M51), ערפיליות גז יוצרות כוכבים (כמו ערפילית אוריון M42 והלגונה M8), שרידי סופרנובה (ערפילית הסרטן M1) וצבירי כוכבים כדוריים ופתוחים (כימה M45, M13 ועוד).
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך זה עובד:</strong> המערכת כוללת קטלוג מסייה ו-NGC מלא יחד עם מאגר של <strong>מאות צילומי אסטרו-צילום אמיתיים</strong> הנטענים באופן חכם ומדורג („Lazy Loading”) רק כשמתקרבים אליהם בזום, מיושרים במדויק על 4 פינות RA/Dec שלהם, עם ריכוך שוליים חלק כדי שייטמעו בטבעיות בשמי הלילה.
+          </p>
+        </article>
+
+        <!-- מטרות מטאורים -->
+        <article id="meteorShowers" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-cyan-300">🌠 מטרות מטאורים ומוקדי הקרנה (Radiants)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כיפת השמיים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> כאשר כדור הארץ חוצה במסלולו שובל אבק שהותיר אחריו שביט או אסטרואיד, גרגרי האבק נשרפים באטמוספירה ויוצרים „כוכבים נופלים” (מטאורים). בגלל פרספקטיבה, כל המטאורים באותו מטר נראים כאילו הם בוקעים מאותה נקודה בשמיים — הנקודה הזו נקראת <strong>מוקד ההקרנה (Radiant)</strong>.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>מה המערכת עושה:</strong> עוקבת אחר <strong>44 מטרות מטאורים רשמיים</strong> (פרסאידים באוגוסט, ג׳מינידים בדצמבר, קוודרנטידים בינואר ועוד), מסמנת את המוקדים הפעילים בתאריך הנבחר לפי קו האורך הסולארי המדויק, ומייצרת מטאורים חיים הטסים מהמוקד החוצה בקצב יחסי ל-<strong>ZHR</strong> (קצב השיא הצפוי בשעה). לחיצה על מוקד מציגה ב„פרטי עצם” את מהירות הכניסה, גוף המקור וקצב השיא.
+          </p>
+        </article>
+
+        <!-- Gaia DR3 -->
+        <article id="gaia" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-200">🔭 כוכבי עומק בזום (Gaia DR3)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← דורש אינטרנט</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> בשדה רחב מוצג קטלוג הכוכבים המובנה (Hipparcos) העובד מיידית גם אופליין. אך כשאתה עושה זום עמוק בטלסקופ (שדה ראייה מתחת ל-<code>15°</code>), המערכת שולחת שאילתת ADQL חיה לשרתי האסטרונומיה של <strong>CDS VizieR / ESA Gaia DR3</strong> (נתוני לוויין המיפוי האירופי Gaia) ושולפת בזמן אמת מאות כוכבים אמיתיים חלשים במיוחד — עד <strong>דרגת בהירות 16</strong> (כפי שרואים בטלסקופ גדול!), כולל צבעם האמיתי (<code>BP-RP</code>) וזיהוי בלחיצה.
+          </p>
+        </article>
+
+        <!-- תחנת החלל ולוויינים SGP4 -->
+        <article id="satellites" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-cyan-200">🛰️ תחנת החלל הבינלאומית (ISS) ולוויינים (SGP4)</h3>
+            <span class="badge-chip">תפריט פעולות (חלל ואופק) + 🌠 הלילה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה:</strong> מעקב חי בזמן אמת אחר <strong>תחנת החלל הבינלאומית (ISS)</strong>, <strong>טלסקופ החלל האבל (Hubble)</strong> ותחנת החלל הסינית <strong>טיאנגונג (Tiangong)</strong> — הן כנקודות וקווי מסלול מעל גלובוס כדור הארץ והן ככוכבים נעים החוצים את השמיים במבט האופק.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>האם הלוויין נראה בעין?</strong> לוויין נראה בלילה רק כאשר <strong>אצלך על הקרקע חשוך, אך בגובה 420 ק״מ הלוויין עצמו עדיין מואר באור השמש</strong>. המערכת מחשבת את חרוט הצל של כדור הארץ ומסמנת בבירור האם הלוויין מואר כרגע באור שמש (גלוי) או שקוע בצל כדור הארץ (מוחשך). בלחיצה על <strong>🌠 (כוכבים הניתנים לצפייה הלילה)</strong> יש כפתור ייעודי הקופץ ישירות למעבר הקרוב של ה-ISS מעל עירך!
+          </p>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 מודל SGP4 ונתוני TLE חיים</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-1.5 leading-relaxed">
+              <p>המערכת טוענת נתוני מסלול מעודכנים בפורמט <strong>TLE (Two-Line Elements)</strong> ומחשבת את המיקום התלת-ממדי באמצעות מודל <strong>SGP4</strong> (Simplified General Perturbations 4) המתחשב בפחיסות כדור הארץ (<code class="text-amber-300">J2</code>) ובגרר האטמוספרי העליון, ואז ממירה מקואורדינטות אינרציאליות (ECI) לקואורדינטות צופה מקומיות (אזימוט, גובה ומרחק אלכסוני בק״מ).</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- רשתות וקווי ייחוס -->
+        <article id="eqGrid" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🧭📐🟡🔵 רשתות קואורדינטות וקווי ייחוס שמימיים</h3>
+            <span class="badge-chip">קיצורים: <span class="kbd">E</span> <span class="kbd">Z</span> <span class="kbd">;</span> <span class="kbd">.</span></span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">בתפריט הפעולות של מבט האופק (תחת „תוויות ורשתות שמימיות”) ניתן להדליק 4 שכבות עזר מרכזיות:</p>
+          <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+            <div class="p-2.5 rounded-lg bg-slate-950/70 border border-sky-500/25">
+              <strong class="text-sky-300">🧭 רשת משוונית — RA / Dec (מקש <span class="kbd">E</span>):</strong> רשת „הכתובות הקבועות” של הכוכבים הצמודה לכיפת השמיים ומסתובבת יחד איתה סביב כוכב הצפון. <strong>עלייה ישרה (RA)</strong> היא כמו קו אורך (נמדדת בשעות <span dir="ltr">0h–24h</span>), ו-<strong>נטייה (Dec)</strong> היא כמו קו רוחב (<span dir="ltr">-90°</span> עד <span dir="ltr">+90°</span>).
+            </div>
+            <div id="azGrid" class="p-2.5 rounded-lg bg-slate-950/70 border border-emerald-500/25">
+              <strong class="text-emerald-300">📐 רשת אזימוטלית — אזימוט / גובה (מקש <span class="kbd">Z</span>):</strong> רשת „מקומית” הקבועה לקרקע שלך. קווים אנכיים מראים <strong>אזימוט</strong> (0° צפון, 90° מזרח, 180° דרום, 270° מערב), ומעגלים אופקיים מראים <strong>גובה במעלות מעל האופק</strong> (0° אופק עד 90° בזניט). מעולה למדידת גובה השמש, הסהר וכוכבים מעל ההרים.
+            </div>
+            <div id="meridian" class="p-2.5 rounded-lg bg-slate-950/70 border border-amber-500/25">
+              <strong class="text-amber-300">🟡 קו המרידיאן המקומי (מקש <span class="kbd">;</span>):</strong> קשת צהובה העוברת מצפון דרך הזניט (מעל הראש) ועד לדרום. כל גרם שמיים שחוצה את הקו הזה נמצא בדיוק ב<strong>שיא גובהו היומי (Transit)</strong> — ועבור השמש זהו בדיוק רגע <strong>חצות היום</strong>!
+            </div>
+            <div id="celEquator" class="p-2.5 rounded-lg bg-slate-950/70 border border-blue-500/25">
+              <strong class="text-blue-300">🔵 קו המשווה השמיימי (מקש <span class="kbd">.</span>):</strong> ההשלכה של קו המשווה של כדור הארץ אל השמיים (<span dir="ltr">Dec = 0°</span>). בימי שוויון האביב והסתיו (תקופות ניסן ותשרי) השמש זורחת בדיוק במזרח (90°), נעה לאורך קו זה ושוקעת בדיוק במערב (270°).
+            </div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 4: כלי תצפית, חיפוש, פאנל פרטי עצם ומבט אזימוטלי
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">🔭</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 4: חיפוש כוכבים, כלי תצפית, פרטי עצם ומבט אזימוטלי</h2>
+        </div>
+
+        <!-- חיפוש כוכבים -->
+        <article id="skySearch" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🔍 חיפוש כוכבים ובאנר „מתחת לאופק”</h3>
+            <span class="badge-chip">כפתור 🔍 בסרגל התחתון (אופק)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> מנוע חיפוש מהיר לכל גרמי השמיים במערכת (בעברית, באנגלית, לפי מספרי מסייה/NGC/HIP או שם מטר מטאורים) עם מסנני קטגוריה: <em>הכל / כוכבי לכת / כוכבים / ירחים / שביטים וננסיים / שמיים עמוקים</em>. לצד כל תוצאה מופיעה תגית חיה — האם העצם מעל האופק כרגע ובאיזה גובה (<code>▲ 42°</code>), או מתחת לאופק.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>מה קורה אם מחפשים עצם שמתחת לאופק?</strong> במקום „לצלול” לתוך האדמה, המצלמה מסתובבת בעדינות לכיוון האזימוט שלו על קו האופק, ומעל המסך מופיע באנר התראה עם שעת הזריחה המשוערת שלו וכפתור <strong>⏰ קפוץ לזריחה</strong> שמקפיץ אותך ישירות ל-22 דקות אחרי שיעלה מעל האופק!
+          </p>
+        </article>
+
+        <!-- מה יש לראות הלילה -->
+        <article id="tonightSky" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-cyan-300">🌠 כוכבים ועצמים הניתנים לצפייה הלילה</h3>
+            <span class="badge-chip">כפתור 🌠 בסרגל התחתון (אופק)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            סורק בזמן אמת את השמיים של עירך ומדרג את העצמים המרשימים ביותר שנמצאים <strong>כרגע מעל האופק</strong> (כוכבי לכת, ירח, שביטים, מטרות מטאורים פעילים, ערפיליות וגלקסיות מובחרות) כולל כיוון וגובה — ובראש הרשימה כרטיס קפיצה ישיר ל<strong>מעבר הקרוב של תחנת החלל הבינלאומית (ISS)</strong>. לחיצה על כל פריט מטיסה את המצלמה ישירות אליו.
+          </p>
+        </article>
+
+        <!-- סימולטור עינית -->
+        <article id="oculars" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🔭 סימולטור עינית טלסקופ ומצלמה (Oculars)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כלי תצפית</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה ולמה זה שימושי:</strong> לפני שיוצאים עם משקפת, טלסקופ או מצלמה לשטח, רוצים לדעת „איך הירח, שבתאי או גלקסיית אנדרומדה ייראו בתוך העינית שלי?”. הסימולטור מצייר במרכז המסך מסגרת מדויקת בקנה המידה הזוויתי של הציוד — וככל שתעשה זום המסגרת גדלה וקטנה באופן פרופורציונלי אמיתי לשמיים:
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1">
+            <li><strong>משקפת 10×50:</strong> עיגול בשדה ראייה אמיתי של <code class="text-amber-300">6.5°</code> (מעולה לצבירי כוכבים וכימה).</li>
+            <li><strong>טלסקופ 8″ • עינית 25mm:</strong> שדה <code class="text-amber-300">0.65°</code> (ממסגר בדיוק את הירח המלא או את ליבת אוריון).</li>
+            <li><strong>טלסקופ 8″ • עינית 10mm:</strong> שדה <code class="text-amber-300">0.26°</code> (הגדלה גבוהה לטבעות שבתאי, ירחי צדק ומכתשים).</li>
+            <li><strong>מצלמת Full-Frame • עדשת 200mm:</strong> מלבן <code class="text-amber-300">10.3° × 6.9°</code> לתכנון מסגור באסטרו-צילום.</li>
+          </ul>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 חישוב רדיוס העינית בפיקסלים על המסך</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300">
+              <div class="formula-eq">r_px = ( tan(FOV_ocular / 2) / tan(FOV_camera / 2) ) · (screenHeight / 2)</div>
+            </div>
+          </details>
+        </article>
+
+        <!-- מד זווית -->
+        <article id="angleRuler" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-cyan-300">📐 מד מרחק זוויתי בשמיים</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כלי תצפית</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>איך משתמשים:</strong> מפעילים את מד הזווית, ואז לוחצים וגוררים על השמיים בין כל שתי נקודות (למשל בין השמש לסהר החדש, או בין שני כוכבים בהתקרבות). המערכת מחשבת בזמן אמת את הזווית המדויקת ביניהן (במעלות, דקות ושניות קשת) באמצעות מכפלה סקלרית תלת-ממדית של כיווני הקרניים: <code dir="ltr" class="text-amber-300">θ = arccos(d₁ · d₂)</code>. לחיצה על <span class="kbd">Esc</span> מכבה את המדידה.
+          </p>
+        </article>
+
+        <!-- שובל תנועה ונסיגה -->
+        <article id="motionTrails" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">➰ שובל תנועה ונסיגה (Retrograde Trails)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) • קיצור: <span class="kbd">T</span></span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה — מהי „תנועת נסיגה”?</strong> לרוב כוכבי הלכת נעים על רקע כוכבי השבת ממערב למזרח. אבל פעם בשנה-שנתיים, כאשר כדור הארץ (המהיר יותר) „עוקף” במסלול הפנימי כוכב לכת חיצוני כמו מאדים או צדק, כוכב הלכת נראה לנו מהקרקע כאילו הוא עוצר, חוזר אחורה ומצייר <strong>לולאה בשמיים</strong> — תופעה שהעסיקה אסטרונומים במשך אלפי שנים!
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>איך משתמשים:</strong> בחר כוכב לכת (או השאר ללא בחירה — ברירת המחדל היא מאדים) ולחץ <span class="kbd">T</span>. המערכת תצייר על הרקיע את שובל התנועה שלו חודשים אחורה וקדימה. אם תריץ זמן קדימה (<code>12 ש׳/שנ׳</code> או <code>3 ימים/שנ׳</code>), תראה את מאדים נע פיזית לאורך הלולאה!
+          </p>
+        </article>
+
+        <!-- אנלמה שנתית -->
+        <article id="analemma" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-orange-300">♾️ עקומת אנלמה שנתית לשמש</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כלי תצפית</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> אילו היית מצלם את השמש מן החלון שלך בכל יום בשנה בדיוק בשעה 12:00 בצהריים ומחבר את כל התמונות — השמש לא הייתה עולה ויורדת בקו ישר, אלא מציירת בשמיים <strong>צורת הספרה 8 (אנלמה)</strong>.
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>למה זה קורה?</strong> התנועה מעלה-מטה נובעת מ<strong>נטיית ציר כדור הארץ (23.44°)</strong> (היוצרת את הקיץ והחורף), והתנועה ימינה-שמאלה נובעת מ<strong>משוואת הזמן (Equation of Time)</strong> — העובדה שמסלול כדור הארץ אליפטי (מהיר יותר בינואר ואיטי יותר ביולי) ובשילוב נטיית הציר השמש „מקדימה” או „מאחרת” ביחס לשעון האחיד עד ±16 דקות. הנקודות על העקומה מסמנות את מיקום השמש ב-1 לכל חודש באותה שעה בדיוק.
+          </p>
+        </article>
+
+        <!-- מצפן חי בנייד -->
+        <article id="gyroCompass" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">🧭 מצפן חי בנייד (Gyroscope)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) ← כלי תצפית</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            קורא בזמן אמת את חיישני המצפן והג׳ירוסקופ של הטלפון הנייד (<code>DeviceOrientationEvent</code>) ומסובב את שמי הסימולטור בדיוק אל הכיוון שאליו אתה מכוון את המכשיר — כך שאפשר פשוט להרים את הטלפון אל השמיים בלילה ולזהות מיד כל כוכב, כוכב לכת או קבוצה שמולך. (באייפון הדפדפן יבקש אישור גישה לחיישנים ודורש חיבור HTTPS).
+          </p>
+        </article>
+
+        <!-- פאנל פרטי עצם + גרף גובה מול זמן -->
+        <article id="astroInfoPanel" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">📋📈 פאנל „פרטי עצם” וגרף גובה-מול-זמן האינטראקטיבי</h3>
+            <span class="badge-chip">כפתור 📋 בסרגל התחתון (חלל ואופק)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה מופיע בפאנל:</strong> מציג בזמן אמת תעודת זהות אסטרונומית מלאה לעצם שבחרת (שמש, ירח, כדור הארץ, כוכבי לכת, ירחים, שביטים, חלליות, לוויינים, כוכבים, DSO, מטאורים או עצמי חז״ל):
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1">
+            <li><strong>עוצמה (בהירות) ומסת אוויר:</strong> מציג את הבהירות האמיתית ואת הבהירות המופחתת בגלל עובי האטמוספירה בקו הראייה (נוסחת Kasten-Young).</li>
+            <li><strong>מערכת קואורדינטות שלמה:</strong> גלגל המזלות, קבוצת IAU, עלייה ישרה/נטייה (J2000 ובתאריך), זווית השעה, אזימוט וגובה, קואורדינטות גלקטיות, סופר-גלקטיות ואקליפטיות, וזמן כוכבים ממוצע ונדמה.</li>
+            <li><strong>נתונים פיזיקליים וזמנים:</strong> מרחק ב-AU ובק״מ, זמן הגעת האור, אחוז הארה, אילונגציה, גודל זוויתי, טמפרטורת פני שטח (ממדד צבע <code>B-V</code>), וזמני זריחה, מעבר במרידיאן ושקיעה.</li>
+          </ul>
+          <div id="altitudeChart" class="pt-2 border-t border-slate-800/80 space-y-1.5">
+            <div class="font-bold text-emerald-300 text-sm">📈 גרף גובה מול זמן (24 שעות / ±90 דק׳ ללוויינים)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              בראש פאנל „פרטי עצם” מופיע גרף אינטראקטיבי המציג את מסלול הגובה של העצם לאורך כל היממה (עם רצועות רקע של יום, דמדומים ולילה, וקווי ייחוס של השמש והירח) ואת נקודת השיא שלו בירוק. <strong>לחיצה או גרירה עם העכבר ישירות על הגרף</strong> מזיזה את שעון הסימולטור והשמיים בזמן אמת לאותה שעה — דרך אולטימטיבית למצוא בשנייה מתי כוכב לכת או גלקסיה נמצאים הכי גבוה בלילה חשוך!
+            </p>
+          </div>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 נוסחת מסת האוויר (Kasten-Young 1989) והפחתת הבהירות</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-1.5">
+              <div class="formula-eq">X (airmass) = 1 / ( sin(h) + 0.50572 · (h + 6.07995)^(-1.6364) )
+m_reduced   = m_0 + 0.13 · X</div>
+              <p>בזניט (<span dir="ltr">h = 90°</span>) עוברים דרך מסת אוויר אחת (<span dir="ltr">X = 1.0</span>). בגובה <span dir="ltr">5°</span> מעל האופק האור חוצה כבר יותר מ-10 מסות אוויר ולכן כוכב נחלש בלמעלה מדרגת בהירות שלמה.</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- מבט אזימוטלי וכיוון התפילה לירושלים -->
+        <article id="azimuthView" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">🧭🕍 מבט אזימוטלי 360° וכיוון התפילה לירושלים</h3>
+            <span class="badge-chip">מצב תצוגה: מבט אזימוטלי</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה רואים בתרשים:</strong> היטל שמיים שטוח ממעוף הציפור: המעגל החיצוני הוא קו האופק (<code>0°</code>), המרכז הוא הזניט (<code>90°</code> מעל הראש), והמעגלים המקווקווים מסמנים גובה <code>30°</code> ו-<code>60°</code>. עליו מצוירים מסלול השמש היומי (בצהוב), מסלול הירח (בסגול מקווקו) ומיקומם הרגעי.
+          </p>
+          <div id="jerusalemDir" class="pt-2 border-t border-slate-800/80 space-y-1.5">
+            <div class="font-bold text-emerald-300 text-sm">🕍 חץ כיוון התפילה לירושלים (הכותל המערבי)</div>
+            <p class="text-xs text-slate-300 leading-relaxed">
+              החץ הירוק מראה את הכיוון הגיאודזי הקצר ביותר (<strong>המעגל הגדול — Great Circle</strong>) מן העיר הפעילה אל הכותל המערבי (<span dir="ltr">31.7781°N, 35.2354°E</span>) ואת המרחק האווירי בק״מ. מעניין לראות שבניו יורק כיוון התפילה המדויק הוא צפון-מזרח (<span dir="ltr">~58°</span>) ולא „מזרח גיאוגרפי” — בגלל עקמומיות כדור הארץ!
+            </p>
+          </div>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 נוסחת המעגל הגדול (Azimuth + Haversine) לירושלים</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-1.5">
+              <div class="formula-eq">y = sin(Δλ) · cos(φ₂)
+x = cos(φ₁)·sin(φ₂) - sin(φ₁)·cos(φ₂)·cos(Δλ)
+Bearing = (atan2(y, x) · 180/π + 360) mod 360°
+
+a = sin²(Δφ/2) + cos(φ₁)·cos(φ₂)·sin²(Δλ/2)
+Distance_km = 6371 · 2 · atan2(√a, √(1 - a))</div>
+              <p>כאשר <span dir="ltr">(φ₁, λ₁)</span> הם קו הרוחב והאורך של העיר הפעילה, ו-<span dir="ltr">(φ₂, λ₂)</span> הם קואורדינטות הכותל המערבי בירושלים.</p>
+            </div>
+          </details>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 5: לוח זמני היום, שיטות פוסקים, אופק טופוגרפי וייצוא חודשי
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">🕯️</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 5: לוח זמני היום, שיטות פוסקים, אופק הרים וייצוא חודשי</h2>
+        </div>
+
+        <!-- לוח זמני היום ומעלות השמש -->
+        <article id="zmanimTable" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🕒 לוח זמני היום ומפתח מעלות עומק השמש</h3>
+            <span class="badge-chip">לוח בקרה ← 🕒 לוח זמני היום</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> מחשב ומציג בדיוק לשנייה (<code>HH:MM:SS</code>) את כל זמני היום ההלכתיים עבור העיר והתאריך הנבחרים. <strong>לחיצה על כל שורה בטבלה</strong> מקפיצה מיד את שעון הסימולטור, צבע השמיים והשמש ב-3D אל אותו זמן בדיוק — כך שתוכל לראות בעיניך איך נראים השמיים ברגע עלות השחר, משיכיר, הנץ, חצות או צאת הכוכבים!
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>למה מחשבים לפי „מעלות מתחת לאופק” ולא רק בדקות קבועות?</strong> רמת האור בשמיים לפני הזריחה ואחרי השקיעה תלויה בעומק הזוויתי של השמש מתחת לאופק. בקיץ ובקווי רוחב צפוניים השמש יורדת באלכסון מתון יותר ולכן לוקח לה יותר דקות להגיע לאותה דרגת חושך או אור לעומת ימי השוויון (ניסן ותשרי). לכן זמני „מעלות” (<code>16.1°</code>, <code>11.5°</code>, <code>8.5°</code> וכו׳) מדויקים פיזיקלית בכל עונה ובכל מקום בעולם.
+          </p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs">
+            <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-2.5"><strong class="text-amber-300">-0.8333° (50′):</strong> הנץ החמה ושקיעת החמה המישוריים — רגע הצצת/היעלמות <em>הקצה העליון</em> של השמש (34′ שבירה אטמוספרית + 16′ רדיוס השמש).</div>
+            <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-2.5"><strong class="text-amber-400">-16.1° (עלות השחר):</strong> המקבילה המדויקת ל-72 דקות לפני הנץ בימי השוויון בירושלים (שיטת עיתים לבינה).</div>
+            <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-2.5"><strong class="text-cyan-300">-11.5° (משיכיר):</strong> זמן ציצית ותפילין בברכה (הבחנה בין תכלת ללבן) לפי הגרי״ש אלישיב זצ״ל ולוח עיתים לבינה.</div>
+            <div class="bg-slate-950/75 border border-slate-800 rounded-lg p-2.5"><strong class="text-purple-300">-8.5° (צאת הכוכבים):</strong> ראיית 3 כוכבים בינוניים לדעת הגאונים ושיטת עיתים לבינה.</div>
+          </div>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 איך המערכת פותרת כל זמן הלכתי בדיוק לשנייה?</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p>המנוע אינו מסתפק בקירוב יומי קבוע לנטיית השמש — אלא פותר עבור <strong>כל זמן בנפרד</strong> את רגע חציית הגובה המדויק (<code>Astronomy.SearchAltitude</code>) ואת רגע חצות היום המדויק במרידיאן (<code>Astronomy.SearchHourAngle = 0</code>), כך ששינוי נטיית השמש במהלך היום עצמו משוקלל במלואו. במצב אופליין פועל פותר איטרטיבי (3 איטרציות) על משוואת זווית השעה:</p>
+              <div class="formula-eq">cos(H) = ( sin(h_target) - sin(φ)·sin(δ) ) / ( cos(φ)·cos(δ) )
+T_solarNoon = 720 - EoT - 4 · (λ - 15·TZ)
+T_event     = T_solarNoon ∓ (acos(cos H) / 15) · 60   (דקות מחצות מקומית)</div>
+              <p><strong>שעה זמנית:</strong> מחלקת את אורך היום ההלכתי ל-12 חלקים שווים (<span dir="ltr">shaa = (T_end - T_start) / 12</span>). סוף זמן ק״ש = 3 שעות זמניות, תפילה = 4, מנחה גדולה = חצי שעה אחר חצות (או מינימום 30 דק׳ לחלק מהפוסקים), מנחה קטנה = 9.5 שעות, ופלג המנחה = 10.75 שעות.</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- שלוש שיטות הפוסקים -->
+        <article id="poskimProfiles" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">⚖️ פרופיל שיטות פוסקים — עיתים לבינה (גר״א), מגן אברהם ובעל התניא</h3>
+            <span class="badge-chip">בראש טבלת זמני היום • נשמר אוטומטית</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> בהלכה קיימת מחלוקת יסודית מה נחשב „תחילת היום” ו„סוף היום” לחישוב 12 השעות הזמניות, ומהן מעלות האור המדויקות לעלות השחר, משיכיר וצאת הכוכבים. בראש הטבלה יש 3 כפתורים המחליפים מיד את כל הלוח (ואת ייצוא ה-PDF/CSV) לפי השיטה המבוקשת — והבחירה נשמרת בדפדפן (<code>localStorage</code>):
+          </p>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-950 text-amber-300 border-b border-slate-800">
+                  <th class="p-2">שיטת פסיקה</th>
+                  <th class="p-2">בסיס השעות הזמניות (12 ש״ז)</th>
+                  <th class="p-2">עלות השחר</th>
+                  <th class="p-2">משיכיר</th>
+                  <th class="p-2">צאת הכוכבים</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                <tr>
+                  <td class="p-2 font-bold text-sky-300">עיתים לבינה (גר״א)</td>
+                  <td class="p-2">מהנץ החמה (<span dir="ltr">-0.833°</span>) עד השקיעה (<span dir="ltr">-0.833°</span>) + הצגת ק״ש וחמץ גם למג״א</td>
+                  <td class="p-2"><span dir="ltr">-16.1°</span> וגם 72 דק׳ לפני הנץ</td>
+                  <td class="p-2"><span dir="ltr">-11.5°</span></td>
+                  <td class="p-2"><span dir="ltr">-8.5°</span> (גאונים) ו-72 דק׳ (ר״ת)</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-bold text-amber-300">מגן אברהם (מג״א)</td>
+                  <td class="p-2">מעלות השחר (72 דק׳ לפני הנץ) עד צאת 72 דק׳ אחר שקיעה — כולל מקבילה במעלות (<span dir="ltr">-16.1°</span> עד <span dir="ltr">-16.1°</span>)</td>
+                  <td class="p-2">72 דק׳, 90 דק׳ לחומרא, ו-<span dir="ltr">-16.1°</span></td>
+                  <td class="p-2"><span dir="ltr">-11.0°</span></td>
+                  <td class="p-2"><span dir="ltr">-8.5°</span> ו-72 דק׳ (ר״ת/מג״א)</td>
+                </tr>
+                <tr>
+                  <td class="p-2 font-bold text-emerald-300">בעל התניא (שו״ע הרב)</td>
+                  <td class="p-2">מהנץ האמיתי (<span dir="ltr">-1.583°</span>, כ-4 דק׳ לפני הנץ הנראה) עד שקיעה אמיתית (<span dir="ltr">-1.583°</span>, כ-4 דק׳ אחר שקיעה נראית)</td>
+                  <td class="p-2"><span dir="ltr">-16.9°</span></td>
+                  <td class="p-2"><span dir="ltr">-10.2°</span></td>
+                  <td class="p-2"><span dir="ltr">-6.0°</span> (3 כוכבים בינוניים) ו-<span dir="ltr">-8.5°</span> (שבת)</td>
+                </tr>
+              </tbody>
+            </table>
+          </div>
+          <p class="text-xs text-slate-400"><strong>הערה על מנחה גדולה:</strong> בשיטות מג״א ובעל התניא נאכף אוטומטית הכלל ההלכתי של מינימום 30 דקות שוות אחר חצות (<code dir="ltr">max(chatzot + 30, chatzot + 0.5·shaa)</code>) גם בימי החורף הקצרים.</p>
+        </article>
+
+        <!-- שלוש שיטות האופק ופרופיל הרים טופוגרפי -->
+        <article id="horizonModes" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">⛰️ שיטות חישוב האופק — מישורי, גובה אסטרונומי והנץ נראה מעל הרים</h3>
+            <span class="badge-chip">תפריט בחירה בראש טבלת זמני היום</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>למה גובה והרים משנים את ההנץ והשקיעה?</strong> מי שעומד בראש הר גבוה הצופה אל הים (כמו מערב חיפה או מגדל גבוה) רואה את השמש שוקעת <em>מאוחר</em> יותר בגלל שקיעת האופק (Dip). לעומת זאת, מי שגר בירושלים או בצפת מוקף ממזרח ברכסי הרים (הר הזיתים, הרי מואב) שמסתירים את השמש — ולכן <strong>ההנץ הנראה בעין</strong> מתרחש מספר דקות <em>מאוחר</em> יותר מההנץ המישורי!
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>1. אופק מישורי (גובה הים):</strong> חישוב תקני בגובה 0 מ׳ (<span dir="ltr">-0.8333°</span>) — בסיס לוחות הזמנים המקובלים.</li>
+            <li><strong>2. גובה אסטרונומי (לפי גובה העיר במטרים):</strong> מחשב את שקיעת האופק הגיאומטרית מול אופק פתוח לחלוטין (מקדים הנץ ומאחר שקיעה). בשורות הזמנים הנגזרים מופיע בסוגריים בתכלת גם הזמן המותאם לגובה.</li>
+            <li><strong>3. ⛰️ נראה טופוגרפית (הרים אמיתיים):</strong> מודד בזמן אמת דרך מאגר גבהים עולמי (Open-Meteo DEM) את <strong>פרופיל ההרים האמיתי</strong> לאורך אזימוט הזריחה במזרח ואזימוט השקיעה במערב! בשורה הירוקה שמעל הטבלה מוצג בדיוק איזה רכס חוסם את האופק, באיזה מרחק (בק״מ), מה גובהו במטרים, ומה זווית ההגבהה הנראית (או האם האופק פתוח אל הים).</li>
+          </ul>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 הנוסחאות של שקיעת האופק (Dip) ושל פרופיל ההרים הטופוגרפי</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p><strong>א. גובה אסטרונומי (אופק פתוח):</strong></p>
+              <div class="formula-eq">Dip° = 0.0353 · √(elevation_m)
+h_target = -0.833333° - Dip°</div>
+              <p><strong>ב. פרופיל הרים טופוגרפי (28 דגימות מ-0.25 ק״מ עד 165 ק״מ לכל כיוון):</strong> לכל נקודת שטח בגובה <span dir="ltr">h_i</span> ובמרחק <span dir="ltr">d_i</span> מהצופה (<span dir="ltr">h_obs = h₀ + 2m</span>), מחושבת זווית הגובה הנראית בשקלול עקמומיות כדור הארץ (<span dir="ltr">R = 6,371 ק״מ</span>) ומקדם השבירה היבשתית (<span dir="ltr">k = 0.13</span>):</p>
+              <div class="formula-eq">α_i = atan( (h_i - h_obs)/d_i - d_i·(1 - k)/(2·R) )
+α_max = max(α_i)
+R_limb(α_max) = (1 / tan(α_max + 7.31/(α_max + 4.4))) / 60°   (שבירת Bennett מנורמלת)
+h_geom_target = α_max - R_limb(α_max) - 0.2667°              (חצי-קוטר השמש)</div>
+              <p><strong>עידון אזימוט אוטומטי:</strong> כאשר הרכס החוסם תלול (<span dir="ltr">α_max &gt; 1.5°</span>), השמש כבר זזה הצידה בזמן עלייתה מעל ההר — לכן המנוע מחשב מחדש את אזימוט השמש המוסט ומבצע סריקת שטח שנייה לאורך הקרן המדויקת!</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- ערב פסח וספירת העומר -->
+        <article id="pesachOmer" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-orange-300">🍞🌾 זמנים עונתיים אוטומטיים — ערב פסח (חמץ) וספירת העומר</h3>
+            <span class="badge-chip">מופיע אוטומטית בעונה + קיצורי קפיצה בתחתית הטבלה</span>
+          </div>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>🕯️ י״ג בניסן (ערב בדיקת חמץ):</strong> מופיע באנר התראה ל<strong>אור לי״ד — ליל בדיקת חמץ</strong> עם כפתור קפיצה ישיר לצאת הכוכבים וציון בשורת צאת הכוכבים.</li>
+            <li><strong>🍞 י״ד בניסן (ערב פסח):</strong> מופיעים באנר כתום ושורות ייעודיות לחיצות בתוך הטבלה עבור <strong>סוף זמן אכילת חמץ (4 שעות זמניות)</strong> ו-<strong>סוף זמן ביעור חמץ (5 שעות זמניות)</strong> — מותאמים אוטומטית לשיטת הפוסק שבחרת (עיתים לבינה/גר״א, מג״א 72 דק׳ ו-16.1°, או בעל התניא). בשנים שבהן י״ד ניסן חל בשבת, המערכת מזהה זאת ומוסיפה אזהרה הלכתית להקדמת הביעור ליום שישי י״ג בניסן.</li>
+            <li><strong>🌾 ספירת העומר (ליל ט״ז בניסן עד ה׳ בסיוון — 49 יום):</strong> מציגה בבאנר ירוק את הנוסח העברי הדקדוקי המדויק (למשל „היום שלושה ושלושים יום, שהם ארבעה שבועות וחמישה ימים לעומר”), את <strong>ספירת היום</strong> (חסד שבחסד... מלכות שבמלכות), פס התקדמות, תגיות ל<strong>ל״ג בעומר</strong> ול<strong>פסח שני</strong>, וכפתור קפיצה לצאת הכוכבים של הערב.</li>
+            <li><strong>קיצורי קפיצה לבדיקה בכל ימות השנה:</strong> בתחתית הטבלה מופיעים הכפתורים <strong>🍞 ערב פסח (חמץ)</strong> ו-<strong>🌾 ספירת העומר</strong> שמקפיצים מיד למועד הקרוב (ולחיצה שנייה על ספירת העומר קופצת לל״ג בעומר).</li>
+          </ul>
+        </article>
+
+        <!-- ייצוא לוח זמנים חודשי -->
+        <article id="monthlyExport" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🖨️📊 ייצוא לוח זמנים חודשי מעוצב להדפסה / PDF ו-CSV</h3>
+            <span class="badge-chip">תחתית טבלת זמני היום</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> מפיק בלחיצה אחת לוח זמנים שלם לכל חודש — <strong>לפי חודש עברי</strong> (כ״ט או ל׳ יום) או <strong>לפי חודש לועזי</strong> — עבור כל עיר בעולם, מסונכרן לחלוטין לשיטת הפוסק הפעילה, לשיטת האופק ולבחירת <em>כולל שניות</em>.
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1 leading-relaxed">
+            <li><strong>🖨️ הדפס / שמור כ-PDF:</strong> פותח לוח בית-כנסת מעוצב לרוחב עמוד <strong>A4 יחיד</strong> עם כותרת העיר והשיטה, מולד החודש (הלכתי ואסטרונומי), זמני קידוש לבנה, הדגשת שבתות ופרשת השבוע, חגים, הדלקת נרות (40′ ירושלים / 20′ ישראל / 18′ חו״ל), ספירת העומר ותיבת סיכום זמני חמץ בחודש ניסן.</li>
+            <li><strong>📊 הורד CSV (אקסל):</strong> מוריד קובץ טבלה בקידוד <code>UTF-8 BOM</code> שנפתח ישירות ב-Excel או ב-Google Sheets בעברית תקינה ללא ג׳יבריש.</li>
+          </ul>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 6: לוח עברי, מולדות, ראיית הלבנה, הרמב"ם וארבע התקופות
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">📜</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 6: הלוח העברי, מולדות, קידוש החודש לרמב״ם וארבע התקופות</h2>
+        </div>
+
+        <!-- לוח עברי, שבת וחגים -->
+        <article id="hebrewCalendar" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">🗓️🕯️ לוח עברי דו-כיווני, שבת, פרשת השבוע וחגים</h3>
+            <span class="badge-chip">לוח בקרה ← כרטיס עליון</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            המערכת מסונכרנת בזמן אמת בין התאריך הלועזי לתאריך העברי (דרך <code>@hebcal/core</code>): שינוי יום, חודש או שנה עברית קופץ מיד לתאריך הלועזי ולהפך, כולל זיהוי אוטומטי של שנים מעוברות (אדר א׳ ו-אדר ב׳). לאחר השקיעה התאריך העברי בסרגל העליון מתעדכן אוטומטית ליום הבא („אור ל...”), ובימי חנוכה ספירת הנרות מוצמדת במדויק להלכה (לפי השקיעה, ולא לפי חצות הלילה הלועזי).
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>ארץ ישראל מול חו״ל:</strong> המערכת מזהה אוטומטית לפי הקואורדינטות האם העיר נמצאת בארץ ישראל או בחו״ל, ומתאימה בהתאם את <strong>פרשת השבוע</strong>, <strong>יום טוב שני של גלויות</strong> ואת <strong>מנהג הדלקת נרות שבת</strong> (40 דק׳ לפני השקיעה בירושלים, 20 דק׳ בשאר ישראל, 18 דק׳ בחו״ל) כולל כפתור קפיצה ישיר לרגע הדלקת הנרות.
+          </p>
+        </article>
+
+        <!-- מולד הלכתי מול מולד אסטרונומי -->
+        <article id="molad" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-indigo-300">🌙🌑 מולד הלבנה — מולד הלכתי (ממוצע) מול מולד אסטרונומי (אמיתי)</h3>
+            <span class="badge-chip">לוח בקרה ← מולד הלבנה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>למה יש שני מולדות שונים?</strong>
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>🌙 המולד ההלכתי (מולד אמצעי):</strong> מחושב לפי האורך <em>הממוצע</em> הקבוע של החודש העברי — <strong>29 ימים, 12 שעות ו-793 חלקים</strong> (חלק = <span dir="ltr">1/1080</span> שעה = <span dir="ltr">3⅓</span> שניות), מאז מולד בהר״ד (שנת בריאת העולם). הוא משמש לקביעת הלוח העברי, ברכת החודש וזמני קידוש לבנה, ומצוין לפי <strong>זמן שמש ממוצע ירושלים (JMT = UTC + 2:21)</strong> יחד עם תרגום לשעון המקומי שלך.</li>
+            <li><strong>🌑 המולד האסטרונומי (הקיבוץ האמיתי):</strong> הרגע הפיזיקלי המדויק שבו הירח חולף בדיוק בקו האורך האקליפטי של השמש (זווית הפרש <span dir="ltr">0.000°</span>). מכיוון שמסלולי הירח וכדור הארץ הם אליפטיים (ולא מעגליים), מהירותם משתנה במהלך החודש והשנה — ולכן המולד האסטרונומי יכול להקדים או לאחר את המולד הממוצע ב-<strong>עד ±14 שעות</strong>!</li>
+          </ul>
+          <p class="text-xs text-slate-400"><strong>שימוש:</strong> לחיצה על כל אחד משני הכפתורים קופצת מיד לאותו רגע מדויק בסימולטור — במולד האסטרונומי תראה ב-3D שהשמש, הירח וכדור הארץ מתיישרים על קו אחד.</p>
+        </article>
+
+        <!-- קידוש לבנה -->
+        <article id="kiddushLevana" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">✨ חלון קידוש לבנה</h3>
+            <span class="badge-chip">לוח בקרה ← קידוש לבנה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            מציג תגית סטטוס חיה (<em>„כעת זמן קידוש לבנה!” / „טרם הגיע הזמן” / „חלף הזמן”</em>) ואת טווח התאריכים והשעות המדויקים לעירך לפי המולד ההלכתי: <strong>זמן תחילה לאחר 3 ימים שלמים (72 שעות)</strong> כשיטת השולחן ערוך, <strong>לאחר 7 ימים</strong> כמנהג האר״י והספרדים (לכתחילה), ו-<strong>סוף הזמן במחצית החודש הסינודי (<span dir="ltr">14.76529</span> ימים = 14 יום, 18 שעות ו-22 דקות מהמולד)</strong> כפסק הרמ״א והמשנה ברורה.
+          </p>
+        </article>
+
+        <!-- סימולטור ראיית הלבנה החדשה -->
+        <article id="crescentVisibility" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🌒 סימולטור ראיית הלבנה החדשה (קריטריוני Odeh ו-Yallop)</h3>
+            <span class="badge-chip">לוח בקרה ← ראיית הלבנה (קידוש החודש)</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> בודק עבור שני הערבים הראשונים שלאחר המולד האסטרונומי האם הסהר הדק של הלבנה החדשה ייראה בעין מעל האופק המערבי של עירך — ומספק כפתור <strong>🌅 צפה בסהר בשקיעה</strong> שמטיס אותך מיד למבט האופק 3D ומכוון את המצלמה אל הנקודה המדויקת שבה הסהר צפוי להופיע!
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>הפרמטרים המוצגים בשפה פשוטה:</strong> <strong>גיל הירח</strong> (שעות מאז המולד האסטרונומי), <strong>שהייה (Lag)</strong> — כמה דקות הירח נשאר בשמיים אחרי שקיעת השמש, <strong>ARCL</strong> — המרחק הזוויתי הכולל בין השמש לירח (קובע את עובי הסהר), <strong>ARCV</strong> — הפרש הגובה האנכי בין הירח לשמש, <strong>DAZ</strong> — הפרש האזימוט הצדי, ו-<strong>W′</strong> — רוחב הסהר המואר בדקות קשת.
+          </p>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 הנוסחאות האסטרונומיות המלאות של Odeh (2004) ו-Yallop (1997)</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p><strong>רגע הצפייה המיטבי (Best Time):</strong> מבוסס על איזון בין שקיעת אור הדמדומים לבין ירידת הירח אל האובך של האופק:</p>
+              <div class="formula-eq">T_b = T_sunset + (4 / 9) · Lag
+SD' = asin(1737.4 / dist_topo_km) · (180/π) · 60′   (רדיוס זוויתי טופוצנטרי של הירח)
+W'  = SD' · (1 - cos(ARCL))                          (רוחב הסהר המואר בדקות קשת)</div>
+              <p><strong>1. קריטריון Odeh (2004) — מבוסס על קואורדינטות טופוצנטריות (ממקום הצופה):</strong></p>
+              <div class="formula-eq">ARCV_min(W') = -0.1018·W'³ + 0.7319·W'² - 6.3226·W' + 7.1651
+V = ARCV_topo - ARCV_min(W')
+• V ≥ 5.65  → אזור A (נראה בקלות בעין)
+• 2.00 ≤ V  → אזור B (נראה בעין בתנאים מצוינים)
+• -0.96 ≤ V → אזור C (משקפת / טלסקופ בלבד)
+• V &lt; -0.96 → אזור D (בלתי נראה)</div>
+              <p><strong>2. קריטריון Yallop (1997) — מבוסס על קואורדינטות גאוצנטריות (ממרכז כדוה״א) ו-SD′ טופוצנטרי:</strong></p>
+              <div class="formula-eq">q = ( ARCV_geo - (11.8371 - 6.3226·W' + 0.7319·W'² - 0.1018·W'³) ) / 10
+• q &gt; +0.216 → A (בקלות בעין)   • q &gt; -0.014 → B (תנאים טובים)
+• q &gt; -0.160 → C (אופטיקה ואז עין) • q &gt; -0.232 → D (אופטיקה בלבד) • E/F (בלתי נראה)</div>
+            </div>
+          </details>
+        </article>
+
+        <!-- הלכות קידוש החודש לרמב"ם (פרקים י"ב-י"ז) -->
+        <article id="rambamKh" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">📜 מודול הלכות קידוש החודש לרמב״ם (פרקים י״ב–י״ז)</h3>
+            <span class="badge-chip">לוח בקרה ← קידוש החודש לרמב״ם</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> מממש מן היסוד את <strong>אלגוריתם חישוב ראיית הירח המקורי של הרמב״ם</strong> במשנה תורה (הלכות קידוש החודש פרקים י״ב–י״ז) מנקודת „העיקר” שקבע הרמב״ם עצמו — <strong>ליל חמישי, ג׳ בניסן שנת ד׳תתקל״ח (22 במרץ 1178 יוליאני)</strong> — ומציג שלב-אחר-שלב את כל תוצאות הביניים לצד <strong>השוואה חיה לאסטרונומיה המודרנית</strong> (VSOP87/ELP2000 + עודה ויאלופ)!
+          </p>
+          <p class="text-xs text-slate-300 leading-relaxed">
+            <strong>4 מצבי בדיקה בראש הכרטיס:</strong> <strong>ערב א׳</strong> (הערב הראשון לאחר המולד), <strong>ערב ב׳</strong>, <strong>פעיל</strong> (היום שנבחר בסימולטור), ו-<strong>ב׳ אייר 1178</strong> — <em>הדוגמה המקורית שכתב הרמב״ם בסוף פרק י״ז</em>, שמאפשרת לאמת בעיניך שכל מעלה וחלק יוצאים זהים ללשון הרמב״ם (קשת ראייה <span dir="ltr">12° 43′</span>, אורך ראשון <span dir="ltr">10° 53′</span>, סכום <span dir="ltr">23° 36′</span> — מעל גבול הראייה)!
+          </p>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 פירוט 5 שלבי החישוב של הרמב״ם (פרקים י״ב–י״ז) וגבולי הראייה</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p><strong>שלב א׳ — מקום השמש והירח האמיתי ו„מקום הראש” (פרקים י״ב–ט״ז):</strong> מן העיקר (<span dir="ltr">JDN 2,151,403</span>) מחושבים מהלכי השמש האמצעי והגובה, תיקון „מנת המסלול” (טבלת פי״ג ה״ד), מהלך הירח האמצעי בתוספת תיקון שעת הראייה (כ-20 דק׳ אחר השקיעה בירושלים), המסלול הנכון (פי״ד–ט״ו), תיקון הירח הכפול („מנת המסלול הנכון” פי״ה ה״ו), ומקום ראש התלי הנסוג לאחור לחישוב <strong>הרוחב הראשון</strong> (<span dir="ltr">β₁</span> עד ±5°).</p>
+              <div class="formula-eq">1. אורך ראשון (L₁)  = λ_moon_true - λ_sun_true
+2. אורך שני (L₂)    = L₁ - שינוי_מראה_באורך(מזל)     [תיקון פרלקסה!]
+   רוחב שני (β₂)    = β₁ - שינוי_מראה_ברוחב(מזל)     [הירח נמשך דרומה בגלל קו הרוחב של א״י]
+3. אורך שלישי (L₃)  = L₂ ± נליזת_המעגל(β₂, מזל)      [הטיה עקב נטיית המילקה על האופק]
+4. אורך רביעי (L₄)  = L₃ ± מנת_המזל(מזל) · L₃        [הפרש שקיעת המעלות במזלות זקופים ועקומים]
+5. קשת הראייה (Arc) = L₄ ± גובה_המדינה(β₂)            [2/3 מן הרוחב השני בקו רוחב ארץ ישראל]</div>
+              <p><strong>גבולי הראייה (פרק י״ז הלכות ג׳–ד׳):</strong></p>
+              <div class="formula-eq">• אם L₁ ≤ 9° או Arc ≤ 9°    → לא ייראה כלל.
+• אם L₁ &gt; 24° או Arc &gt; 14°  → ייראה בוודאי.
+• בתחום הביניים (9° &lt; Arc ≤ 14°):
+  Arc ∈ (9°,10°]  → נדרש L₁ ≥ 13°  |  Arc ∈ (10°,11°] → L₁ ≥ 12°
+  Arc ∈ (11°,12°] → נדרש L₁ ≥ 11°  |  Arc ∈ (12°,13°] → L₁ ≥ 10°
+  Arc ∈ (13°,14°] → נדרש L₁ ≥ 9°   (כלל השלמה: סכום Arc + L₁ מעל ~22°)</div>
+            </div>
+          </details>
+        </article>
+
+        <!-- ארבע התקופות ומחזור החמה -->
+        <article id="tekufot" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🍂☀️ ארבע התקופות (אסטרונומית, שמואל ורב אדא) ומחזור החמה (ברכת החמה)</h3>
+            <span class="badge-chip">לוח בקרה ← ארבע התקופות ומחזור החמה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>בשפה פשוטה:</strong> „תקופה” היא הרגע שבו השמש נכנסת לאחת מארבע עונות השנה — <strong>תקופת ניסן</strong> (שוויון האביב), <strong>תקופת תמוז</strong> (היום הארוך בקיץ), <strong>תקופת תשרי</strong> (שוויון הסתיו) ו-<strong>תקופת טבת</strong> (היום הקצר בחורף). בתוך האקורדיון ניתן לעבור בין 3 השיטות, להשוות את הפער ההיסטורי ביניהן וללחוץ על כל תקופה כדי לקפוץ מיד לדקה המדויקת שלה:
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>☀️ אסטרונומית מדויקת:</strong> הרגע הפיזיקלי האמיתי שבו השמש חוצה את קו האורך האקליפטי <span dir="ltr">0° / 90° / 180° / 270°</span> (<code>Astronomy.Seasons</code> — דיוק של שניות).</li>
+            <li><strong>📜 תקופת שמואל:</strong> מניחה אורך שנה קבוע של בדיוק <strong>365 יום ו-6 שעות (365.25 ימים)</strong>, כלומר כל תקופה בדיוק <strong>91 יום, 7 שעות וחצי</strong>. שיטה זו היא הקובעת לעניין <strong>„ותן טל ומטר”</strong> בחו״ל (60 יום מתקופת תשרי) ולעניין <strong>מחזור החמה וברכת החמה</strong>.</li>
+            <li><strong>📐 תקופת רב אדא:</strong> מבוססת על מחזור העיבור של 19 שנים (<span dir="ltr">235/19</span> חודשי לבנה = <strong>365 יום, 5 שעות, 997 חלקים ו-48 רגעים</strong> — קרובה במיוחד לשנה הטרופית האמיתית!).</li>
+            <li><strong>☀️ מחזור החמה (28 שנים) וברכת החמה:</strong> אחת ל-28 שנה, לפי חשבון שמואל, חוזרת תקופת ניסן ליפול בדיוק בתחילת ליל רביעי (שעת בריאת המאורות). בבוקר יום רביעי מברכים את <strong>ברכת החמה</strong> (הבאה בתור: כ״ג בניסן תשצ״ז — 8 באפריל 2037). הכרטיס מציג את מספר המחזור, השנה הנוכחית מתוך 28, ספירה לאחור בימים וכפתור קפיצה ישיר להנץ החמה של אותו בוקר!</li>
+          </ul>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 מדוע נוצר פער של ~18 יום בין תקופת שמואל לאסטרונומיה?</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-2 leading-relaxed">
+              <p>השנה הטרופית האמיתית אורכת <code>365.24219</code> ימים. שנת שמואל (<code>365.25</code>) ארוכה ממנה ב-<strong>11 דקות ו-14 שניות בכל שנה</strong> — פער שמצטבר ליום שלם כל ~128 שנים, ולכן כיום תקופת ניסן דשמואל חלה סביב ה-7–8 באפריל (באיחור של ~18 יום מהשוויון האסטרונומי ב-20–21 במרץ). שנת רב אדא (<code>365.24682</code>) מדויקת פי שניים אך גם היא נצברת בקצב של ~6 דקות ו-40 שניות לשנה.</p>
+              <div class="formula-eq">Month_days     = 765,433 / 25,920 = 29.5305941358 ימים
+Shmuel_year    = 365.250000 ימים   (רבע שנה = 91י 7ש 30דק׳)
+RavAda_year    = (235 / 19) · Month_days = 365.246822 ימים
+Tropical_year  ≈ 365.242190 ימים</div>
+            </div>
+          </details>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 7: מנוע הליקויים הדינמי, מאתר תופעות ומדדים יומיים
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">🌑</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 7: ליקויי מאורות, „מה קורה החודש?” ומדדים יומיים</h2>
+        </div>
+
+        <!-- מנוע הליקויים -->
+        <article id="eclipsesEngine" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">🌑🌕 מנוע ליקויי החמה והלבנה הדינמי (שנים 1600–2400)</h3>
+            <span class="badge-chip">לוח בקרה ← ליקויי חמה ולבנה</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> במקום רשימה סגורה של כמה תאריכים בודדים, המנוע סורק בזמן אמת את <strong>כל ליקויי החמה (מלא, טבעתי, היברידי וחלקי) וכל ליקויי הלבנה (מלא, חלקי וחצי-צל)</strong> עבור כל שנה שתבחר בין <strong>1600 ל-2400</strong>, וכולל כפתור <strong>⏭️ הליקוי הבא מהתאריך הפעיל</strong>.
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>בדיקת נראות וזמני מגע מדויקים לעירך:</strong> בלחיצה על כל ליקוי המערכת מחשבת מיד האם הליקוי נראה מהעיר הפעילה, מה אחוז הכיסוי המקסימלי, כמה זמן נמשך השיא, וטבלת זמני מגע מלאה (לחיצה לקפיצה לכל שלב!): <strong>C1–C4</strong> בליקוי חמה (תחילת חלקי, תחילת מלא/טבעתי, שיא, סיום מלא, סיום חלקי) ו-<strong>P1, U1, U2, MAX, U3, U4, P4</strong> בליקוי לבנה — עם סימון האם השמש/הירח מעל האופק בכל שלב.</li>
+            <li><strong>🗺️ רצועת מסלול הליקוי המלא/הטבעתי על הגלובוס 3D:</strong> בליקויי חמה מרכזיים, המערכת מציירת בזמן אמת על גבי גלובוס כדור הארץ את <strong>קו המרכז של מסלול הצל המלא/הטבעתי</strong> (בכתום-אדום) ואת <strong>נקודת השיא העולמי</strong>, ומאפשרת לקפוץ בלחיצה אחת ישירות לנקודת השיא בגלובוס או למבט האופק לצפייה בשמש המתכסה!</li>
+          </ul>
+        </article>
+
+        <!-- מאתר תופעות שמיים -->
+        <article id="phenomenaFinder" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">✨ מאתר תופעות שמיים קרובות („מה קורה החודש?”)</h3>
+            <span class="badge-chip">לוח בקרה ← מה קורה החודש?</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            <strong>מה זה עושה:</strong> סורק קדימה מהתאריך הפעיל (בטווח של <strong>30 יום</strong>, <strong>90 יום</strong> או <strong>שנה שלמה</strong>) ומאתר אוטומטית את כל האירועים האסטרונומיים המעניינים ביותר, מסוננים לפי 4 קטגוריות ועם בדיקה האם האירוע נראה בלילה מעל האופק בעירך:
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1 leading-relaxed">
+            <li><strong>🪐 התקבצויות (Conjunctions):</strong> מפגשים קרובים בין הירח לכוכבי הלכת, בין כוכבי לכת זה לזה, ובין הירח לכוכבי האקליפטיקה הבהירים (<strong>כימה M45, אלדברן, רגולוס, ספיקה ואנטארס</strong>).</li>
+            <li><strong>🔭 ניגודים ומירב ריחוק:</strong> <strong>ניגוד (Opposition)</strong> של מאדים, צדק, שבתאי, אורנוס ונפטון (כשהם הכי קרובים ובהירים בשנה!), <strong>מירב ריחוק מזרחי/מערבי</strong> של כוכב חמה ונוגה (הזמן הטוב ביותר לצפות בהם), ו<strong>שיא בהירות נוגה</strong>.</li>
+            <li><strong>⚫ מעברי צל של ירחי צדק:</strong> רגעים נדירים שבהם הירחים הגליליאניים (איו, אירופה, גנימד וקליסטו) מטילים נקודת צל שחורה על דיסקת צדק — לחיצה קופצת ישר לטלסקופ מכוון לצדק כדי לראות את הצל נע עליו!</li>
+            <li><strong>🌠 מטאורים וסופר-מון:</strong> שיאי מטרות המטאורים העיקריים ולילות <strong>סופר-מון</strong> (ירח מלא קרוב לפריגיאה — במרחק מתחת ל-362,000 ק״מ).</li>
+          </ul>
+          <details class="deep-math formula-box">
+            <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
+              <span>📐 איך המאתר מוצא את דקת השיא המדויקת? (חיפוש חתך הזהב)</span>
+              <span class="text-slate-400">לחץ להרחבה ▾</span>
+            </summary>
+            <div class="pt-2.5 text-xs text-slate-300 space-y-1.5 leading-relaxed">
+              <p>המאתר מבצע תחילה סריקה גסה לאיתור עמקים מקומיים של ההפרש הזוויתי בין שני גופים, ואז מפעיל 18 איטרציות של <strong>חיפוש חתך הזהב (Golden Section Search, φ ≈ 0.618)</strong> עד לדיוק של דקה אחת בדיוק — מה שמבטיח מהירות גבוהה מאוד ללא תקיעת הדפדפן גם בסריקה של שנה שלמה.</p>
+            </div>
+          </details>
+        </article>
+
+        <!-- פרמטרים אסטרונומיים יומיים -->
+        <article id="dailyMetrics" class="topic-card space-y-2.5">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-sky-300">🔬 פרמטרים אסטרונומיים יומיים</h3>
+            <span class="badge-chip">לוח בקרה ← פרמטרים אסטרונומיים יומיים</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">לוח מחוונים מהיר לנתוני היום הפעיל בעירך:</p>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-2 text-xs text-slate-300">
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5"><strong class="text-amber-300">נטיית השמש (δ):</strong> זווית השמש מצפון (+) או מדרום (-) לקו המשווה השמיימי (בין <span dir="ltr">-23.4°</span> בדצמבר ל-<span dir="ltr">+23.4°</span> ביוני).</div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5"><strong class="text-sky-300">משוואת הזמן (EoT):</strong> ההפרש בדקות בין השמש האמיתית לשמש הממוצעת של השעון (מ-<code>-14.3</code> דק׳ בפברואר עד <code>+16.4</code> דק׳ בנובמבר).</div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5"><strong class="text-emerald-300">אורך היום וגובה בחצות:</strong> משך השמש מעל האופק (הנץ–שקיעה) והזווית המקסימלית שאליה השמש מגיעה בחצות היום (<span dir="ltr">90° - |φ - δ|</span>).</div>
+            <div class="bg-slate-950/70 border border-slate-800 rounded-lg p-2.5"><strong class="text-indigo-300">שעה זמנית ונתוני הירח:</strong> אורך שעה זמנית בדקות לגר״א ולמג״א, אחוז הארת הירח (מתמלא/מתמעט) וגיל הירח המדויק בימים מאז המולד האסטרונומי האחרון.</div>
+          </div>
+        </article>
+      </section>
+
+      <!-- ===============================================================
+           פרק 8: סיכום טכני, מילון נוסחאות ומקורות
+           =============================================================== -->
+      <section class="space-y-4">
+        <div class="flex items-center gap-2 border-b border-slate-800 pb-2">
+          <span class="text-2xl">📚</span>
+          <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 8: סיכום המנועים, הקבועים, הדיוק והערה הלכתית</h2>
+        </div>
+
+        <article id="formulaGlossary" class="topic-card space-y-4">
+          <h3 class="text-lg font-bold text-sky-300">📚 טבלת ייחוס מרוכזת של כל מנועי החישוב במערכת</h3>
+          <div class="overflow-x-auto">
+            <table class="w-full text-right text-xs border-collapse">
+              <thead>
+                <tr class="bg-slate-950 text-sky-300 border-b border-slate-800">
+                  <th class="p-2">תחום</th>
+                  <th class="p-2">מודל / אלגוריתם</th>
+                  <th class="p-2">רמת דיוק</th>
+                  <th class="p-2">פועל אופליין?</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                <tr><td class="p-2 font-bold">שמש, ירח ו-8 כוכבי לכת</td><td class="p-2">VSOP87 + ELP2000 (J2000.0)</td><td class="p-2">~1 שניית קשת / שניות בודדות</td><td class="p-2 text-emerald-300">כן (עם גיבוי אנליטי)</td></tr>
+                <tr><td class="p-2 font-bold">זמני היום (מישורי וגובה)</td><td class="p-2">פתרון חציית גובה מדויקת לשנייה</td><td class="p-2">±1–2 שניות</td><td class="p-2 text-emerald-300">כן</td></tr>
+                <tr><td class="p-2 font-bold">הנץ/שקיעה טופוגרפיים</td><td class="p-2">פרופיל DEM של 28 נק׳ (עד 165 ק״מ) + שבירת Bennett</td><td class="p-2">תלוי רזולוציית DEM (~30–90 מ׳)</td><td class="p-2 text-amber-300">דורש רשת (עם גיבוי גובה)</td></tr>
+                <tr><td class="p-2 font-bold">אסטרואידים ושביטים</td><td class="p-2">אינטגרציית N-Body + פותר קפלר</td><td class="p-2">גבוהה (כולל אפופיס 2029)</td><td class="p-2 text-emerald-300">כן</td></tr>
+                <tr><td class="p-2 font-bold">תחנת החלל (ISS) ולוויינים</td><td class="p-2">SGP4 עם TLE עדכני + חרוט צל</td><td class="p-2">~קילומטרים בודדים</td><td class="p-2 text-amber-300">TLE חי ברשת / גיבוי מובנה</td></tr>
+                <tr><td class="p-2 font-bold">כוכבי שבת ו-DSO</td><td class="p-2">קטלוג Hipparcos + Gaia DR3 בזום + תמונות DSO</td><td class="p-2">עד בהירות 16 בזום</td><td class="p-2 text-amber-300">Hipparcos כן; Gaia/תמונות ברשת</td></tr>
+                <tr><td class="p-2 font-bold">ראיית הלבנה החדשה</td><td class="p-2">Odeh (2004), Yallop (1997) והרמב״ם (פי״ב–י״ז)</td><td class="p-2">קואורדינטות טופוצנטריות + גאוצנטריות</td><td class="p-2 text-emerald-300">כן</td></tr>
+                <tr><td class="p-2 font-bold">ליקויים ותופעות</td><td class="p-2">סריקה דינמית (1600–2400) + חתך הזהב</td><td class="p-2">~דקה (מגעים C1–C4 / P1–P4)</td><td class="p-2 text-emerald-300">כן</td></tr>
+                <tr><td class="p-2 font-bold">לוח עברי, פרשות ותקופות</td><td class="p-2">Hebcal + נוסחאות שמואל, רב אדא ואסטרונומי</td><td class="p-2">מדויקת</td><td class="p-2 text-amber-300">תקופות כן; Hebcal מ-CDN</td></tr>
+              </tbody>
+            </table>
+          </div>
+
+          <div class="p-3.5 rounded-xl bg-amber-950/30 border border-amber-500/35 text-xs text-amber-200 leading-relaxed space-y-1">
+            <div class="font-bold text-amber-300">⚖️ הערה הלכתית חשובה</div>
+            <p>כל החישובים האסטרונומיים וההלכתיים במערכת נכתבו בהקפדה יתרה ומתאימים ללימוד, להמחשה, לתכנון ולעיון. עם זאת, לעניין הלכה למעשה (כגון כניסת ויציאת שבת, סוף זמן קריאת שמע וביעור חמץ) יש לנהוג תמיד במרווח ביטחון הלכתי נאות, להתחשב בתנאי האופק המקומיים ובמנהג המקום, ולהתייעץ עם רב מורה הוראה בעת הצורך.</p>
+          </div>
+        </article>
+      </section>
+
+    </main>
+  </div>
+
+  <!-- מגירת תוכן עניינים למובייל -->
+  <div id="mobileTocOverlay" class="hidden fixed inset-0 z-50 bg-slate-950/80 backdrop-blur-sm lg:hidden">
+    <div class="w-80 max-w-[88vw] h-full bg-slate-900 border-l border-slate-700 p-4 overflow-y-auto space-y-3">
+      <div class="flex items-center justify-between border-b border-slate-800 pb-2">
+        <span class="font-bold text-sky-300 text-sm">📑 תוכן עניינים</span>
+        <button id="btnCloseMobileToc" type="button" class="px-2 py-1 rounded-lg bg-slate-800 text-slate-300 hover:text-white text-xs font-bold cursor-pointer">✕</button>
+      </div>
+      <div id="mobileTocHost" class="space-y-1"></div>
+    </div>
+  </div>
+
+  <script>
+    (function () {
+      const searchInput = document.getElementById("guideSearchInput");
+      const searchCount = document.getElementById("guideSearchCount");
+      const cards = Array.from(document.querySelectorAll("main article.topic-card, main section.topic-card"));
+      const tocLinks = Array.from(document.querySelectorAll("#tocNav a.toc-link"));
+
+      // שכפול תפריט הניווט למגירת המובייל
+      const mobileHost = document.getElementById("mobileTocHost");
+      const mobileOverlay = document.getElementById("mobileTocOverlay");
+      const tocNav = document.getElementById("tocNav");
+      if (mobileHost && tocNav) {
+        mobileHost.innerHTML = tocNav.innerHTML;
+        mobileHost.querySelectorAll("a").forEach(a => {
+          a.addEventListener("click", () => {
+            if (mobileOverlay) mobileOverlay.classList.add("hidden");
+          });
+        });
+      }
+      document.getElementById("btnMobileToc")?.addEventListener("click", () => {
+        if (mobileOverlay) mobileOverlay.classList.remove("hidden");
+      });
+      document.getElementById("btnCloseMobileToc")?.addEventListener("click", () => {
+        if (mobileOverlay) mobileOverlay.classList.add("hidden");
+      });
+      mobileOverlay?.addEventListener("click", (e) => {
+        if (e.target === mobileOverlay) mobileOverlay.classList.add("hidden");
+      });
+
+      // כפתור פתיחה/סגירה של כל תיבות הנוסחאות
+      let allMathOpen = false;
+      const btnMath = document.getElementById("btnExpandAllMath");
+      btnMath?.addEventListener("click", () => {
+        allMathOpen = !allMathOpen;
+        document.querySelectorAll("details.deep-math").forEach(d => { d.open = allMathOpen; });
+        btnMath.textContent = allMathOpen ? "קפל את כל הנוסחאות" : "פתח את כל הנוסחאות";
+      });
+
+      const isEmbedded = (window.self !== window.top);
+
+      // כפתור "חזרה לסימולטור" — בתוך iframe סוגר את החלון הפנימי, ובלשונית נפרדת מחזיר ללשונית המקורית
+      const btnBack = document.getElementById("btnBackToSim");
+      if (btnBack) {
+        btnBack.addEventListener("click", (e) => {
+          if (isEmbedded) {
+            e.preventDefault();
+            window.parent.postMessage({ type: "closeFullGuide" }, "*");
+          } else if (window.opener && !window.opener.closed) {
+            e.preventDefault();
+            window.opener.focus();
+          }
+        });
+      }
+
+      // סגירה מהירה ב-Esc גם כשהפוקוס בתוך ה-iframe
+      if (isEmbedded) {
+        document.addEventListener("keydown", (e) => {
+          if (e.key !== "Escape") return;
+          if (mobileOverlay && !mobileOverlay.classList.contains("hidden")) {
+            mobileOverlay.classList.add("hidden");
+            return;
+          }
+          if (document.activeElement === searchInput && searchInput.value) {
+            searchInput.value = "";
+            searchInput.dispatchEvent(new Event("input"));
+            return;
+          }
+          window.parent.postMessage({ type: "closeFullGuide" }, "*");
+        });
+      }
+
+      // הדגשה רכה וגלילה לסעיף היעד בעת כניסה עם #hash או מעבר מ-postMessage (מכפתורי ? בסימולטור)
+      function jumpAndHighlightSection(explicitId, fromPostMessage = false) {
+        const id = typeof explicitId === "string"
+          ? explicitId.trim()
+          : (window.location.hash && window.location.hash.length > 1 ? decodeURIComponent(window.location.hash.slice(1)) : "");
+
+        // ניקוי סינון חיפוש פעיל כדי שהסעיף המבוקש תמיד יהיה גלוי
+        if (searchInput && searchInput.value) {
+          searchInput.value = "";
+          cards.forEach(c => c.classList.remove("hidden"));
+          if (searchCount) searchCount.classList.add("hidden");
+        }
+
+        if (!id) {
+          if (fromPostMessage) window.scrollTo({ top: 0, behavior: "smooth" });
+          return;
+        }
+        const el = document.getElementById(id);
+        if (!el) return;
+
+        if (fromPostMessage) {
+          try { history.replaceState(null, "", `#${encodeURIComponent(id)}`); } catch (err) {}
+        }
+
+        const targetBox = el.classList.contains("topic-card") ? el : (el.closest(".topic-card") || el);
+        el.scrollIntoView({ behavior: "smooth", block: "center" });
+
+        document.querySelectorAll(".anchor-spotlight").forEach(x => x.classList.remove("anchor-spotlight"));
+        void targetBox.offsetWidth;
+        targetBox.classList.add("anchor-spotlight");
+
+        tocLinks.forEach(a => {
+          a.classList.toggle("active-toc", a.getAttribute("href") === `#${id}`);
+        });
+        if (isEmbedded) {
+          window.parent.postMessage({ type: "guideSectionChanged", sectionId: id }, "*");
+        }
+      }
+
+      window.addEventListener("hashchange", () => jumpAndHighlightSection());
+      window.addEventListener("DOMContentLoaded", () => {
+        setTimeout(() => jumpAndHighlightSection(), 120);
+      });
+      window.addEventListener("message", (e) => {
+        const data = e && e.data;
+        if (data && data.type === "jumpToSection") {
+          jumpAndHighlightSection(data.sectionId || "", true);
+        }
+      });
+
+      tocLinks.forEach(a => {
+        a.addEventListener("click", () => {
+          const href = a.getAttribute("href") || "";
+          if (isEmbedded && href.startsWith("#")) {
+            window.parent.postMessage({ type: "guideSectionChanged", sectionId: href.slice(1) }, "*");
+          }
+        });
+      });
+
+      // חיפוש חי מיידי בכל סעיפי המדריך
+      if (searchInput) {
+        searchInput.addEventListener("input", () => {
+          const q = searchInput.value.trim().toLowerCase();
+          if (!q) {
+            cards.forEach(c => c.classList.remove("hidden"));
+            if (searchCount) searchCount.classList.add("hidden");
+            return;
+          }
+          let hits = 0;
+          cards.forEach(c => {
+            const match = c.textContent.toLowerCase().includes(q);
+            c.classList.toggle("hidden", !match);
+            if (match) hits++;
+          });
+          if (searchCount) {
+            searchCount.textContent = hits > 0 ? `${hits} תוצאות` : "אין תוצאות";
+            searchCount.classList.remove("hidden");
+          }
+        });
+      }
+
+      // מעקב גלילה לעדכון הסעיף הפעיל בתוכן העניינים
+      if ("IntersectionObserver" in window) {
+        const observer = new IntersectionObserver((entries) => {
+          entries.forEach(ent => {
+            if (ent.isIntersecting && ent.target.id) {
+              const href = `#${ent.target.id}`;
+              tocLinks.forEach(a => a.classList.toggle("active-toc", a.getAttribute("href") === href));
+            }
+          });
+        }, { rootMargin: "-18% 0px -70% 0px" });
+        cards.forEach(c => { if (c.id) observer.observe(c); });
+      }
+    })();
+  </script>
+</body>
+</html>

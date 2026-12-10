@@ -57,7 +57,7 @@ function refitOpenBottomPopups() {
   pairs.forEach(([pId, bId]) => {
     const p = document.getElementById(pId);
     const b = document.getElementById(bId);
-    if (p && b && !p.classList.contains("hidden")) {
+    if (p && b && !p.classList.contains("hidden") && !p.classList.contains("orbit-menu-hidden")) {
       fitUpwardPopupPanel(p, b);
     }
   });
@@ -612,8 +612,7 @@ function initSkySearchUI() {
 
   btn.addEventListener("click", (e) => {
     e.stopPropagation();
-    const orbitPanel = document.getElementById("orbitMenuPanel");
-    if (orbitPanel) orbitPanel.classList.add("hidden");
+    if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
     const obsPanel = document.getElementById("obsToolsPanel");
     if (obsPanel) obsPanel.classList.add("hidden");
 
@@ -680,11 +679,13 @@ function initSkySearchUI() {
     if (!panel.classList.contains("hidden")) fitUpwardPopupPanel(panel, btn);
     const orbitPanel = document.getElementById("orbitMenuPanel");
     const orbitBtn = document.getElementById("btnOrbitMenu");
-    if (orbitPanel && orbitBtn && !orbitPanel.classList.contains("hidden")) {
+    if (orbitPanel && orbitBtn && !orbitPanel.classList.contains("hidden") && !orbitPanel.classList.contains("orbit-menu-hidden")) {
       fitUpwardPopupPanel(orbitPanel, orbitBtn);
     }
   });
 }
+
+
 
 
 

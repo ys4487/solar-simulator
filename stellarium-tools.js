@@ -958,7 +958,7 @@ function initStellariumToolsUI() {
   if (btnTools && panel) {
     btnTools.addEventListener("click", (e) => {
       e.stopPropagation();
-      document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+      if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
       document.getElementById("skySearchPanel")?.classList.add("hidden");
 
       const opening = panel.classList.contains("hidden");
@@ -1002,7 +1002,7 @@ function initStellariumToolsUI() {
   document.getElementById("btnToggleAngleRuler")?.addEventListener("click", () => {
     setAngleRulerMode(!isAngleRulerMode);
     if (isAngleRulerMode) {
-      document.getElementById("orbitMenuPanel")?.classList.add("hidden");
+      if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
       if (panel) panel.classList.add("hidden");
     }
   });
@@ -1052,6 +1052,8 @@ function initStellariumToolsUI() {
 
   syncCapsuleButtonVisuals();
 }
+
+
 
 
 
