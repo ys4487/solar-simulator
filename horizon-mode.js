@@ -30,6 +30,7 @@ let groundTargetDir = null;
 let groundDownX = 0;
 let groundDownY = 0;
 let isAutoZoomTransition = false;
+let groundPendingAutoZoomFov = null;
 let groundLockSettled = false;
 let lastGroundLockTarget = null;
 let lastHorizonCamMs = 0;
@@ -266,6 +267,7 @@ function bindGroundControls() {
       isGroundLockActive = false;
       groundLockSettled = false;
       groundTargetDir = null;
+      groundPendingAutoZoomFov = null;
     }
 
     const sens = (threeCamera ? threeCamera.fov : 60) / 60;
@@ -378,6 +380,7 @@ function bindGroundControls() {
     if (!isGroundMode || !threeCamera) return;
     e.preventDefault();
     // זום עדין ואיטי יותר (~6.5% לכל קליק בגלגלת, מותאם גם למשטח מגע)
+    groundPendingAutoZoomFov = null;
     isAutoZoomTransition = false;
     const step = Math.max(-1, Math.min(1, e.deltaY / 100));
     const zoomFactor = Math.pow(1.065, step);
@@ -401,6 +404,7 @@ function enterGroundHorizonMode() {
   threeCamera.fov = 60;
   groundTargetFov = 60;
   isAutoZoomTransition = false;
+  groundPendingAutoZoomFov = null;
   groundLockSettled = false;
   lastGroundLockTarget = null;
   lastHorizonCamMs = performance.now();
@@ -411,6 +415,7 @@ function enterGroundHorizonMode() {
 
   applySpaceRealSizes(false);
   applyHorizonCleanSky();
+  if (typeof applyChazalSkyVisibility === "function") applyChazalSkyVisibility();
 
   if (threeAmbientLight) threeAmbientLight.intensity = 0.0;
 }
@@ -422,6 +427,7 @@ function exitGroundHorizonMode() {
   isGroundLockActive = false;
   groundLockSettled = false;
   isAutoZoomTransition = false;
+  groundPendingAutoZoomFov = null;
   lastGroundLockTarget = null;
   groundTrackedTarget = null;
   groundSelectedStar = null;
@@ -435,6 +441,7 @@ function exitGroundHorizonMode() {
   if (typeof resetStellariumToolsForSpaceMode === "function") resetStellariumToolsForSpaceMode();
   if (typeof resetHorizonLandscapesForSpaceMode === "function") resetHorizonLandscapesForSpaceMode();
   if (typeof resetSkyAdvancedForSpaceMode === "function") resetSkyAdvancedForSpaceMode();
+  if (typeof applyChazalSkyVisibility === "function") applyChazalSkyVisibility();
   const skySearchP = document.getElementById("skySearchPanel");
   if (skySearchP) skySearchP.classList.add("hidden");
   lastHorizonBasis.valid = false;
@@ -832,11 +839,33 @@ function updateGroundAutoZoomButton() {
   }
 }
 
+// התמקדות קודם בשדה רחב ומהיר, ורק לאחר המרכוז — זום חלק אל העצם הנבחר
+function focusAndZoomGroundTarget(targetFovDeg) {
+  if (!isGroundMode) return;
+  const clampedFov = Math.max(0.00003, Math.min(60, Number(targetFovDeg) || 12));
+  isGroundLockActive = true;
+  groundLockSettled = false;
+  groundTargetDir = null;
+  groundPendingAutoZoomFov = clampedFov;
+
+  // אם המצלמה כרגע בזום עמוק על עצם אחר — פותחים שדה ל-48° כדי להסתובב מהר וחלק
+  const curFov = threeCamera ? threeCamera.fov : groundTargetFov;
+  if (curFov < 22) {
+    groundTargetFov = 48;
+    isAutoZoomTransition = true;
+  } else {
+    groundTargetFov = curFov;
+    isAutoZoomTransition = false;
+  }
+  updateGroundAutoZoomButton();
+}
+
 function toggleGroundAutoZoom(mode) {
   if (!isGroundMode) return;
   const hasTarget = Boolean(groundTrackedTarget || groundSelectedStar);
 
   if (mode === "out" || (!mode && (!hasTarget || (groundTargetFov <= getIdealGroundZoomFov() * 1.35 && groundTargetFov < 25)))) {
+    groundPendingAutoZoomFov = null;
     isAutoZoomTransition = true;
     groundTargetFov = 60;
     updateGroundAutoZoomButton();
@@ -844,16 +873,23 @@ function toggleGroundAutoZoom(mode) {
   }
 
   if (!hasTarget) {
+    groundPendingAutoZoomFov = null;
     isAutoZoomTransition = true;
     groundTargetFov = Math.max(0.00003, groundTargetFov * 0.4);
     updateGroundAutoZoomButton();
     return;
   }
 
-  isAutoZoomTransition = true;
-  isGroundLockActive = true;
-  groundTargetFov = Math.max(0.00003, Math.min(60, getIdealGroundZoomFov()));
-  updateGroundAutoZoomButton();
+  const idealFov = Math.max(0.00003, Math.min(60, getIdealGroundZoomFov()));
+  if (!groundLockSettled) {
+    focusAndZoomGroundTarget(idealFov);
+  } else {
+    groundPendingAutoZoomFov = null;
+    isAutoZoomTransition = true;
+    isGroundLockActive = true;
+    groundTargetFov = idealFov;
+    updateGroundAutoZoomButton();
+  }
 }
 
 // קיצורי מקלדת בסגנון סטלריום במבט האופק: / להגדלה לעצם, \ להרחקה, רווח למרכוז
@@ -1317,11 +1353,20 @@ function updateGroundHorizonCamera() {
       // לאחר שהגלישה הושלמה — מעקב צמוד וחלק אחר תנועת השמיים
       groundAzimuthDeg = targetAz;
       groundElevationDeg = targetEl;
+      // הפעלת הזום הממתין רק לאחר שהמצלמה כבר ממורכזת והצלילה מהחלל הושלמה
+      if (groundPendingAutoZoomFov !== null && groundDiveProgress >= 0.96) {
+        groundTargetFov = groundPendingAutoZoomFov;
+        groundPendingAutoZoomFov = null;
+        isAutoZoomTransition = true;
+      }
     } else {
-      // גלישה קולנועית איטית ומרוסנת אל העצם הנבחר
-      const panAlpha = 1.0 - Math.exp(-3.1 * dtCamSec);
+      // גלישה חלקה אל העצם — מהירה ורחבה כשמחכים להתמקדות לפני זום (ללא "טיסה אינסופית" בזום עמוק)
+      const isPendingZoom = groundPendingAutoZoomFov !== null;
+      const panAlpha = 1.0 - Math.exp((isPendingZoom ? -6.2 : -3.4) * dtCamSec);
       const fovCur = threeCamera ? threeCamera.fov : 60;
-      const maxDegStep = Math.max(fovCur * 2.2, 0.25) * dtCamSec * 1.15;
+      const maxDegStep = isPendingZoom
+        ? Math.max(fovCur * 3.0, 140.0) * dtCamSec
+        : Math.max(fovCur * 2.2, 0.35) * dtCamSec * 1.15;
       const cosEl = Math.max(0.15, Math.cos(groundElevationDeg * DEG_TO_RAD));
       const angDist = Math.hypot(dAz * cosEl, dEl);
       let stepFrac = panAlpha;
@@ -1332,12 +1377,17 @@ function updateGroundHorizonCamera() {
       groundAzimuthDeg = ((groundAzimuthDeg + dAz * stepFrac) % 360 + 360) % 360;
       groundElevationDeg = Math.max(minElBound, Math.min(89, groundElevationDeg + dEl * stepFrac));
 
-      const settleTol = Math.max(0.002, fovCur * 0.004);
+      const settleTol = isPendingZoom ? Math.max(0.25, fovCur * 0.01) : Math.max(0.002, fovCur * 0.004);
       if (angDist < settleTol) {
         if (isGroundLockActive) {
           groundLockSettled = true;
           groundAzimuthDeg = targetAz;
           groundElevationDeg = targetEl;
+          if (groundPendingAutoZoomFov !== null && groundDiveProgress >= 0.96) {
+            groundTargetFov = groundPendingAutoZoomFov;
+            groundPendingAutoZoomFov = null;
+            isAutoZoomTransition = true;
+          }
         } else {
           groundTargetDir = null;
         }
@@ -1489,6 +1539,8 @@ function findNearestSunMoonInHorizon(rayWorldDir, fovDeg) {
   }
   return bestMesh;
 }
+
+
 
 
 

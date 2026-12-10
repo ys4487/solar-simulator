@@ -201,6 +201,7 @@ function setAllOrbitLayersVisible(visible) {
   applyOrbitLayersVisibility();
   if (typeof setMinorOrbitsVisible === "function") setMinorOrbitsVisible(visible);
   if (typeof setSatelliteOrbitsVisible === "function") setSatelliteOrbitsVisible(visible);
+  if (typeof setSpacecraftOrbitsVisible === "function") setSpacecraftOrbitsVisible(visible);
   if (typeof syncSpaceAllOrbitsState === "function") syncSpaceAllOrbitsState(visible);
 }
 let isHorizonCleanSky = true; // ברירת מחדל: שמיים נקיים (רק שמש, ירח ומזלות)
@@ -844,13 +845,14 @@ function initSolarSystem3D() {
           uJupShadowOn: { value: 0.0 }
         };
         pMat.jupShadowUniforms = jupShadowUniforms;
+        pMat.customProgramCacheKey = () => "jupiter_shadow_transit_v2";
         pMat.onBeforeCompile = (shader) => {
           Object.assign(shader.uniforms, jupShadowUniforms);
           shader.vertexShader = shader.vertexShader
             .replace(
               "#include <common>",
               `#include <common>
-               varying vec3 vJupWorldPos;
+               varying vec3 vJupFragRel;
                varying vec3 vJupWorldNorm;`
             )
             .replace(
@@ -860,7 +862,8 @@ function initSolarSystem3D() {
             )
             .replace(
               "#include <project_vertex>",
-              `vJupWorldPos = (modelMatrix * vec4(transformed, 1.0)).xyz;
+              `// וקטור יחסי ממרכז צדק לפני השטח: חסין לחלוטין להזזת שבירה אטמוספרית ולאובדן דיוק float32
+               vJupFragRel = mat3(modelMatrix) * transformed;
                #include <project_vertex>`
             );
           shader.fragmentShader = shader.fragmentShader
@@ -868,11 +871,10 @@ function initSolarSystem3D() {
               "#include <common>",
               `#include <common>
                uniform vec3 uJupSunDirW;
-               uniform vec3 uJupCenterW;
                uniform vec3 uJupMoonRelW[4];
                uniform float uJupMoonRadW[4];
                uniform float uJupShadowOn;
-               varying vec3 vJupWorldPos;
+               varying vec3 vJupFragRel;
                varying vec3 vJupWorldNorm;`
             )
             .replace(
@@ -882,7 +884,7 @@ function initSolarSystem3D() {
                  vec3 L = normalize(uJupSunDirW);
                  float ndl = dot(N, L);
                  if (ndl > 0.01) {
-                   vec3 fragRel = vJupWorldPos - uJupCenterW;
+                   vec3 fragRel = vJupFragRel;
                    float shadowFactor = 1.0;
                    for (int i = 0; i < 4; i++) {
                      float mRad = uJupMoonRadW[i];
@@ -893,10 +895,10 @@ function initSolarSystem3D() {
                          float rPerp = length(toMoon - L * tSun);
                          // חרוט צל פיזיקלי (רדיוס זוויתי של השמש מצדק ~0.00089 rad)
                          float pen = tSun * 0.00095;
-                         float rUmbra = max(mRad * 0.25, mRad - pen);
+                         float rUmbra = max(mRad * 0.35, mRad - pen);
                          float rPenumbra = mRad + pen * 1.15;
                          float s = smoothstep(rUmbra, rPenumbra, rPerp);
-                         shadowFactor = min(shadowFactor, mix(0.06, 1.0, s));
+                         shadowFactor = min(shadowFactor, mix(0.03, 1.0, s));
                        }
                      }
                    }
@@ -1382,6 +1384,7 @@ function initSolarSystem3D() {
   // 9. Zodiac Constellations Sphere
   buildZodiacSphere3D();
   if (typeof initMinorBodies3D === "function") initMinorBodies3D();
+  if (typeof initSpacecraft3D === "function") initSpacecraft3D();
 
   applyHorizonCleanSky();
   bindSkyHoverTooltip();
@@ -1422,6 +1425,9 @@ function onPlanetPointerUp(event) {
   }
   if (typeof getMinorBodiesInteractiveMeshes === "function") {
     interactiveMeshes.push(...getMinorBodiesInteractiveMeshes());
+  }
+  if (typeof getSpacecraftInteractiveMeshes === "function") {
+    interactiveMeshes.push(...getSpacecraftInteractiveMeshes());
   }
 
   const intersects = raycaster.intersectObjects(interactiveMeshes);
@@ -1525,6 +1531,9 @@ function updateUnifiedLabelSizes() {
   if (typeof updateMinorBodiesLabelSizes === "function") {
     updateMinorBodiesLabelSizes(applyConstantPixelSize, camPos, tanHalfFov, viewportH);
   }
+  if (typeof updateSpacecraftLabelSizes === "function") {
+    updateSpacecraftLabelSizes(applyConstantPixelSize, camPos, tanHalfFov, viewportH);
+  }
 
   // 3. תוויות המזלות וכוכב הצפון
   threeSkyLabels.forEach(sprite => {
@@ -1566,7 +1575,7 @@ function animate3D() {
         }
 
         threeControls.maxDistance = isRealScaleSpace ? 14000 : 1500;
-        const rawMinDist = focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0;
+        const rawMinDist = focusedTarget.userData.isSpacecraft ? (isRealScaleSpace ? 0.015 : 4.5) : (focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0);
         threeControls.minDistance = isRealScaleSpace ? Math.max(0.0012, rawMinDist) : rawMinDist;
 
         if (isZoomingToTarget) {
@@ -2049,6 +2058,10 @@ function updatePlanetaryPositions3D() {
   if (typeof updateSatellites3D === "function") {
     updateSatellites3D(utcDate);
   }
+  if (typeof updateSpacecraft3D === "function") {
+    const earthObjForSc = threePlanets.find(p => p.data.isEarth);
+    updateSpacecraft3D(jd, earthObjForSc ? earthObjForSc.helioAU : null);
+  }
 
 }
 
@@ -2076,6 +2089,8 @@ function applyHorizonCleanSky() {
   
   applyOrbitLayersVisibility();
   if (typeof applyMinorBodiesSpaceVisibility === "function") applyMinorBodiesSpaceVisibility();
+  if (typeof applySpacecraftVisibility === "function") applySpacecraftVisibility();
+  if (typeof applyGlobalCrescentMapVisibility === "function") applyGlobalCrescentMapVisibility();
 }
 
 const SPACE_UNITS_PER_KM = 72 / 149597870.7; // 1 AU = 72 יחידות
@@ -2173,6 +2188,8 @@ function toggleHorizonCleanSky() {
     btn.textContent = isHorizonCleanSky ? "✨ שמיים נקיים: פעיל" : "🪐 הצג את כל כוכבי הלכת";
   }
 }
+
+
 
 
 

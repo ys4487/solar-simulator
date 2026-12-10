@@ -27,8 +27,9 @@ let autoDayProgression = true;
 let isRealTimeClock = true;
 let simSpeedMultiplier = 1;
 let useElevationForSunriseSunset = false;
+let horizonCalcMode = "sea"; // "sea" (מישורי) | "elev" (גובה אסטרונומי) | "topo" (הנץ ושקיעה נראים מעל הרים)
 
-// שליפת גובה מעל פני הים (במטרים) לכל נ.צ. בעולם דרך Open-Meteo (חינמי וללא מפתח)
+// שליפת גובה מעל פני הים (במטרים, כולל מקומות מתחת לפני הים) לכל נ.צ. בעולם דרך Open-Meteo
 function fetchElevationForLocation(locKey) {
   const loc = LOCATIONS[locKey];
   if (!loc) return;
@@ -39,7 +40,7 @@ function fetchElevationForLocation(locKey) {
     .then(res => res.json())
     .then(data => {
       if (data && Array.isArray(data.elevation) && typeof data.elevation[0] === "number") {
-        loc.elevation = Math.max(0, Math.round(data.elevation[0]));
+        loc.elevation = Math.round(data.elevation[0]);
         if (typeof updateHalachicTable === "function") updateHalachicTable();
       }
     })
@@ -223,6 +224,17 @@ function formatTime(totalMinutes, showSecs = false) {
   return showSecs ? `${hh}:${mm}:${ss}` : `${hh}:${mm}`;
 }
 
+// עיצוב זמן הלכתי מדויק לשנייה הקרובה (מעוגל ללא חיתוך)
+function formatZmanTime(totalMinutes) {
+  if (totalMinutes === null || isNaN(totalMinutes)) return "--:--:--";
+  let totalSec = Math.round(totalMinutes * 60);
+  totalSec = ((totalSec % 86400) + 86400) % 86400;
+  const hh = String(Math.floor(totalSec / 3600)).padStart(2, '0');
+  const mm = String(Math.floor((totalSec % 3600) / 60)).padStart(2, '0');
+  const ss = String(totalSec % 60).padStart(2, '0');
+  return `${hh}:${mm}:${ss}`;
+}
+
 function getNASA_SunDeclinationAndEoT(date, minuteOfDay, tz) {
   const { T } = getUtcJulianData(date, minuteOfDay, tz);
   const { sunTrueLongRad } = getNASA_SunOrbit(T);
@@ -300,46 +312,414 @@ function getNASA_MoonPhaseData(date, minuteOfDay, tz) {
   return { moonAge, moonFraction, moonPhaseLabel, elongationDeg, isWaxing };
 }
 
-function getHalachicTimes() {
-  const loc = LOCATIONS[activeLocationKey];
-  const doy = getDayOfYear(activeDate);
-  const effectiveTz = getLocationTimezone(activeLocationKey, activeDate);
-  const { dec, eot } = getNASA_SunDeclinationAndEoT(activeDate, 720, effectiveTz);
+// מטמון זמני שמש יומיים (מחושב פעם אחת ביום/עיר — דיוק לשנייה ללא עומס על קצב הפריימים)
+const dailySolarZmanimCache = new Map();
+const shabbatTimesCache = new Map();
 
-  const chatzot = 720 - eot - (loc.lon - effectiveTz * 15) * 4;
-  const sunrise = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833, true, effectiveTz);
-  const sunset = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833, false, effectiveTz);
-  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
-  const elevDipDeg = (useElevationForSunriseSunset && elevationMeters > 0)
+// חישוב חצות היום המדויק (מעבר השמש במרידיאן) + נטיית השמש, משוואת הזמן וגובה שיא
+function findExactSolarNoonData(date, lat, lon, tz) {
+  const localMidnightUtcMs = Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0) - tz * 3600000;
+  const approxNoonMin = 720 - (lon - tz * 15) * 4;
+
+  if (typeof Astronomy !== "undefined" && typeof Astronomy.SearchHourAngle === "function") {
+    try {
+      const observer = new Astronomy.Observer(lat, lon, 0);
+      const searchStart = new Date(localMidnightUtcMs + (approxNoonMin - 240) * 60000);
+      const tr = Astronomy.SearchHourAngle("Sun", observer, 0, searchStart, +1);
+      if (tr && tr.time && tr.time.date) {
+        const chatzot = (tr.time.date.getTime() - localMidnightUtcMs) / 60000.0;
+        const eq = Astronomy.Equator("Sun", tr.time, observer, true, true);
+        const dec = eq ? eq.dec : getNASA_SunDeclinationAndEoT(date, chatzot, tz).dec;
+        const eot = approxNoonMin - chatzot;
+        const maxAlt = (tr.hor && typeof tr.hor.altitude === "number")
+          ? tr.hor.altitude
+          : (90 - Math.abs(lat - dec));
+        return { chatzot, dec, eot, maxAlt, localMidnightUtcMs };
+      }
+    } catch (e) {}
+  }
+
+  // גיבוי איטרטיבי מדויק למצב אופליין
+  let t = 720;
+  let dec = 0, eot = 0;
+  for (let i = 0; i < 3; i++) {
+    const s = getNASA_SunDeclinationAndEoT(date, t, tz);
+    dec = s.dec;
+    eot = s.eot;
+    t = approxNoonMin - eot;
+  }
+  const maxAlt = 90 - Math.abs(lat - dec);
+  return { chatzot: t, dec, eot, maxAlt, localMidnightUtcMs };
+}
+
+// חישוב מדויק לשנייה של רגע חציית גובה גיאומטרי מוגדר של מרכז השמש
+function findExactSunAltitudeTime(date, lat, lon, tz, targetAltDeg, isMorning, noonData) {
+  const localMidnightUtcMs = noonData
+    ? noonData.localMidnightUtcMs
+    : (Date.UTC(date.getFullYear(), date.getMonth(), date.getDate(), 0, 0, 0) - tz * 3600000);
+  const chatzotMin = noonData ? noonData.chatzot : (720 - (lon - tz * 15) * 4);
+
+  if (typeof Astronomy !== "undefined" && typeof Astronomy.SearchAltitude === "function") {
+    try {
+      const observer = new Astronomy.Observer(lat, lon, 0);
+      const chatzotUtcMs = localMidnightUtcMs + chatzotMin * 60000;
+      const startDate = new Date(isMorning ? (chatzotUtcMs - 12 * 3600000) : chatzotUtcMs);
+      const res = Astronomy.SearchAltitude("Sun", observer, isMorning ? +1 : -1, startDate, 0.52, targetAltDeg);
+      if (res && res.date) {
+        return (res.date.getTime() - localMidnightUtcMs) / 60000.0;
+      }
+      return null;
+    } catch (e) {}
+  }
+
+  // גיבוי איטרטיבי למצב אופליין: עדכון נטייה ומשוואת הזמן ברגע האירוע עצמו (3 איטרציות)
+  let s0 = getNASA_SunDeclinationAndEoT(date, chatzotMin, tz);
+  let t = calculateTimeForAltitude(lat, lon, s0.dec, s0.eot, targetAltDeg, isMorning, tz);
+  if (t === null) return null;
+  for (let i = 0; i < 3; i++) {
+    const s = getNASA_SunDeclinationAndEoT(date, t, tz);
+    const nextT = calculateTimeForAltitude(lat, lon, s.dec, s.eot, targetAltDeg, isMorning, tz);
+    if (nextT === null) return null;
+    t = nextT;
+  }
+  return t;
+}
+
+/* =========================================================================
+   מנוע הנץ ושקיעה נראים טופוגרפית (פרופיל הרים אמיתי לאורך אזימוט השמש)
+   • דוגם 28 מרחקים (0.25–165 ק״מ) לכל כיוון בקריאה מאוחדת אחת ל-Open-Meteo Elevation
+   • משקלל עקמומיות כדור הארץ + שבירה יבשתית (k=0.13) + שבירה אסטרונומית לפי גובה הרכס
+   • מבצע עידון אזימוט אוטומטי אם הרכס החוסם תלול (> 1.5°) עקב תנועת השמש האלכסונית
+   ========================================================================= */
+const TOPO_SAMPLE_DIST_KM = [
+  0.25, 0.5, 0.8, 1.2, 1.7, 2.3, 3.0, 4.0, 5.2, 6.5, 8.0, 10.0,
+  12.5, 15.5, 19.0, 23.0, 28.0, 34.0, 41.0, 49.0, 58.0, 68.0,
+  79.0, 91.0, 105.0, 120.0, 140.0, 165.0
+];
+const TOPO_EARTH_RADIUS_M = 6371000.0;
+const TOPO_TERR_REFR_K = 0.13;
+const TOPO_SUN_SEMIDIAM_DEG = 0.266667;
+const TOPO_BENNETT_NORM = 0.566667 / (1.0 / Math.tan((7.31 / 4.4) * DEG_TO_RAD) / 60.0);
+
+const topoHorizonCache = new Map();
+
+function destinationLatLon(latDeg, lonDeg, bearingDeg, distKm) {
+  const d = distKm / 6371.0;
+  const brng = bearingDeg * DEG_TO_RAD;
+  const lat1 = latDeg * DEG_TO_RAD;
+  const lon1 = lonDeg * DEG_TO_RAD;
+  const sinLat2 = Math.sin(lat1) * Math.cos(d) + Math.cos(lat1) * Math.sin(d) * Math.cos(brng);
+  const lat2 = Math.asin(Math.max(-1, Math.min(1, sinLat2)));
+  const y = Math.sin(brng) * Math.sin(d) * Math.cos(lat1);
+  const x = Math.cos(d) - Math.sin(lat1) * Math.sin(lat2);
+  const lon2 = lon1 + Math.atan2(y, x);
+  const lon2Deg = ((lon2 * RAD_TO_DEG + 540.0) % 360.0) - 180.0;
+  return { lat: lat2 * RAD_TO_DEG, lon: lon2Deg };
+}
+
+// שבירה אטמוספרית תקנית עבור קצה הדיסקה העליון של השמש בגובה נראה hAppDeg
+function getSunRefractionAtLimbDeg(hAppDeg) {
+  if (hAppDeg >= 0) {
+    const rArcmin = 1.0 / Math.tan((hAppDeg + 7.31 / (hAppDeg + 4.4)) * DEG_TO_RAD);
+    return Math.max(0, (rArcmin / 60.0) * TOPO_BENNETT_NORM);
+  }
+  return 0.566667 + 0.18 * Math.abs(hAppDeg);
+}
+
+// אזימוט השמש המדויק ברגע מקומי נתון (בדקות מחצות)
+function getSunAzimuthAtMinute(lat, lon, date, minuteOfDay, tz) {
+  if (minuteOfDay === null || isNaN(minuteOfDay)) return null;
+  if (typeof Astronomy !== "undefined") {
+    try {
+      const { jd } = getUtcJulianData(date, minuteOfDay, tz);
+      const utcDate = new Date((jd - 2440587.5) * 86400000.0);
+      const observer = new Astronomy.Observer(lat, lon, 0);
+      const eq = Astronomy.Equator("Sun", utcDate, observer, true, true);
+      const hor = Astronomy.Horizon(utcDate, observer, eq.ra, eq.dec);
+      return hor.azimuth;
+    } catch (e) {}
+  }
+  const s = getNASA_SunDeclinationAndEoT(date, minuteOfDay, tz);
+  return calculateAltitudeAndAzimuth(lat, lon, s.dec, s.eot, minuteOfDay, tz).azimuth;
+}
+
+// הערכת זווית החסימה המקסימלית לאורך קרן דגימה (מעלות נראות + גובה גיאומטרי נדרש למרכז השמש)
+function evaluateTopoRayProfile(h0, elevArray) {
+  const hObs = h0 + 2.0; // גובה עין מעל פני הקרקע (2 מ׳)
+  let maxAppDeg = -90.0;
+  let blockingDistKm = 0;
+  let blockingElevM = h0;
+
+  for (let i = 0; i < TOPO_SAMPLE_DIST_KM.length && i < elevArray.length; i++) {
+    const hI = typeof elevArray[i] === "number" && !isNaN(elevArray[i]) ? elevArray[i] : 0;
+    const dM = TOPO_SAMPLE_DIST_KM[i] * 1000.0;
+    const slope = (hI - hObs) / dM - (dM * (1.0 - TOPO_TERR_REFR_K)) / (2.0 * TOPO_EARTH_RADIUS_M);
+    const appDeg = Math.atan(slope) * RAD_TO_DEG;
+    if (appDeg > maxAppDeg) {
+      maxAppDeg = appDeg;
+      blockingDistKm = TOPO_SAMPLE_DIST_KM[i];
+      blockingElevM = Math.round(hI);
+    }
+  }
+
+  if (maxAppDeg < -10.0) {
+    maxAppDeg = hObs > 0 ? -0.02994 * Math.sqrt(hObs) : 0;
+  }
+
+  const refrDeg = getSunRefractionAtLimbDeg(maxAppDeg);
+  const targetGeomAltDeg = maxAppDeg - refrDeg - TOPO_SUN_SEMIDIAM_DEG;
+  const isOpenSea = blockingElevM <= 2 && maxAppDeg <= -0.02;
+
+  return {
+    maxAppDeg,
+    blockingDistKm,
+    blockingElevM,
+    targetGeomAltDeg,
+    isOpenSea
+  };
+}
+
+function getTopoHorizonCacheKey(loc, azRiseDeg, azSetDeg) {
+  const rBucket = azRiseDeg !== null && !isNaN(azRiseDeg) ? Math.round(azRiseDeg) : -1;
+  const sBucket = azSetDeg !== null && !isNaN(azSetDeg) ? Math.round(azSetDeg) : -1;
+  return `${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${rBucket}_${sBucket}`;
+}
+
+function fetchTopoElevationsBatch(lat, lon, azRiseDeg, azSetDeg) {
+  const lats = [lat.toFixed(5)];
+  const lons = [lon.toFixed(5)];
+
+  const hasRise = azRiseDeg !== null && !isNaN(azRiseDeg);
+  const hasSet = azSetDeg !== null && !isNaN(azSetDeg);
+
+  if (hasRise) {
+    for (let i = 0; i < TOPO_SAMPLE_DIST_KM.length; i++) {
+      const pt = destinationLatLon(lat, lon, azRiseDeg, TOPO_SAMPLE_DIST_KM[i]);
+      lats.push(pt.lat.toFixed(5));
+      lons.push(pt.lon.toFixed(5));
+    }
+  }
+  if (hasSet) {
+    for (let i = 0; i < TOPO_SAMPLE_DIST_KM.length; i++) {
+      const pt = destinationLatLon(lat, lon, azSetDeg, TOPO_SAMPLE_DIST_KM[i]);
+      lats.push(pt.lat.toFixed(5));
+      lons.push(pt.lon.toFixed(5));
+    }
+  }
+
+  const url = `https://api.open-meteo.com/v1/elevation?latitude=${lats.join(",")}&longitude=${lons.join(",")}`;
+  return fetch(url)
+    .then(res => {
+      if (!res.ok) throw new Error("Elevation API error");
+      return res.json();
+    })
+    .then(data => {
+      if (!data || !Array.isArray(data.elevation) || data.elevation.length < 2) {
+        throw new Error("Invalid elevation response");
+      }
+      const arr = data.elevation;
+      const h0 = typeof arr[0] === "number" ? arr[0] : 0;
+      const n = TOPO_SAMPLE_DIST_KM.length;
+      let offset = 1;
+      const riseElevs = hasRise ? arr.slice(offset, offset + n) : null;
+      if (hasRise) offset += n;
+      const setElevs = hasSet ? arr.slice(offset, offset + n) : null;
+      return {
+        obsElevDem: Math.round(h0),
+        rise: riseElevs ? evaluateTopoRayProfile(h0, riseElevs) : null,
+        set: setElevs ? evaluateTopoRayProfile(h0, setElevs) : null
+      };
+    });
+}
+
+function fetchTopographicHorizonProfile(locKey, date) {
+  const loc = LOCATIONS[locKey];
+  if (!loc) return;
+
+  const tz = getLocationTimezone(locKey, date);
+  const noonData = findExactSolarNoonData(date, loc.lat, loc.lon, tz);
+  const sunrise = findExactSunAltitudeTime(date, loc.lat, loc.lon, tz, -0.833333, true, noonData);
+  const sunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, tz, -0.833333, false, noonData);
+  const azRise = getSunAzimuthAtMinute(loc.lat, loc.lon, date, sunrise, tz);
+  const azSet = getSunAzimuthAtMinute(loc.lat, loc.lon, date, sunset, tz);
+  if (azRise === null && azSet === null) return;
+
+  const key = getTopoHorizonCacheKey(loc, azRise, azSet);
+  const existing = topoHorizonCache.get(key);
+  if (existing && (existing.status === "loading" || existing.status === "ready")) return;
+
+  if (topoHorizonCache.size > 120) topoHorizonCache.clear();
+  topoHorizonCache.set(key, { status: "loading", azRise, azSet });
+
+  fetchTopoElevationsBatch(loc.lat, loc.lon, azRise, azSet)
+    .then(firstPass => {
+      // עידון אוטומטי לאזימוט המוסט במקרה של רכס תלול (> 1.5°) שבו השמש זזה הצידה בזמן העלייה/הירידה
+      let azRise2 = azRise;
+      let azSet2 = azSet;
+      let needRefine = false;
+
+      if (firstPass.rise && firstPass.rise.maxAppDeg > 1.5) {
+        const tR2 = findExactSunAltitudeTime(date, loc.lat, loc.lon, tz, firstPass.rise.targetGeomAltDeg, true, noonData);
+        const aR2 = getSunAzimuthAtMinute(loc.lat, loc.lon, date, tR2, tz);
+        if (aR2 !== null && Math.abs(aR2 - azRise) > 1.2) {
+          azRise2 = aR2;
+          needRefine = true;
+        }
+      }
+      if (firstPass.set && firstPass.set.maxAppDeg > 1.5) {
+        const tS2 = findExactSunAltitudeTime(date, loc.lat, loc.lon, tz, firstPass.set.targetGeomAltDeg, false, noonData);
+        const aS2 = getSunAzimuthAtMinute(loc.lat, loc.lon, date, tS2, tz);
+        if (aS2 !== null && Math.abs(aS2 - azSet) > 1.2) {
+          azSet2 = aS2;
+          needRefine = true;
+        }
+      }
+
+      if (!needRefine) {
+        return { ...firstPass, azRise, azSet };
+      }
+
+      return fetchTopoElevationsBatch(loc.lat, loc.lon, azRise2, azSet2)
+        .then(refined => ({
+          obsElevDem: refined.obsElevDem,
+          rise: refined.rise || firstPass.rise,
+          set: refined.set || firstPass.set,
+          azRise: azRise2,
+          azSet: azSet2
+        }))
+        .catch(() => ({ ...firstPass, azRise, azSet }));
+    })
+    .then(finalProfile => {
+      topoHorizonCache.set(key, {
+        status: "ready",
+        obsElevDem: finalProfile.obsElevDem,
+        rise: finalProfile.rise,
+        set: finalProfile.set,
+        azRise: finalProfile.azRise,
+        azSet: finalProfile.azSet
+      });
+      if (typeof updateHalachicTable === "function") updateHalachicTable();
+    })
+    .catch(() => {
+      topoHorizonCache.set(key, { status: "error", azRise, azSet });
+      if (typeof updateHalachicTable === "function") updateHalachicTable();
+    });
+}
+
+function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
+  const mode = (hMode === "topo" || hMode === "elev") ? hMode : "sea";
+  const elevationMeters = Number(loc.elevation) || 0;
+  const hasAstro = typeof Astronomy !== "undefined" && typeof Astronomy.SearchAltitude === "function" ? 1 : 0;
+
+  let topoEntry = null;
+  let topoStatus = "off";
+  let topoCacheSig = "none";
+
+  const noonData = findExactSolarNoonData(date, loc.lat, loc.lon, effectiveTz);
+  const SEA_LEVEL_SUN_ALT = -0.833333; // 50 דקות קשת (34' שבירה תקנית + 16' רדיוס שמש)
+
+  let preSunrise = null, preSunset = null;
+  if (mode === "topo") {
+    preSunrise = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, true, noonData);
+    preSunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, false, noonData);
+    const azR = getSunAzimuthAtMinute(loc.lat, loc.lon, date, preSunrise, effectiveTz);
+    const azS = getSunAzimuthAtMinute(loc.lat, loc.lon, date, preSunset, effectiveTz);
+    const tKey = getTopoHorizonCacheKey(loc, azR, azS);
+    topoEntry = topoHorizonCache.get(tKey) || null;
+    topoStatus = topoEntry ? topoEntry.status : "missing";
+    topoCacheSig = `${tKey}_${topoStatus}`;
+  }
+
+  const cacheKey = `${locKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${date.getFullYear()}-${date.getMonth()}-${date.getDate()}_${effectiveTz}_${mode}_${elevationMeters}_${hasAstro}_${topoCacheSig}`;
+  const hit = dailySolarZmanimCache.get(cacheKey);
+  if (hit) return hit;
+
+  if (dailySolarZmanimCache.size > 400) dailySolarZmanimCache.clear();
+
+  const { chatzot, dec, eot, maxAlt } = noonData;
+  const sunrise = preSunrise !== null ? preSunrise : findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, true, noonData);
+  const sunset = preSunset !== null ? preSunset : findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, false, noonData);
+
+  const elevDipDeg = (mode !== "sea" && elevationMeters > 0)
     ? 0.0353 * Math.sqrt(elevationMeters)
     : 0;
-  const displaySunrise = elevDipDeg > 0
-    ? calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833 - elevDipDeg, true, effectiveTz)
-    : sunrise;
-  const displaySunset = elevDipDeg > 0
-    ? calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -0.833 - elevDipDeg, false, effectiveTz)
-    : sunset;
 
-  const alot16 = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -16.1, true, effectiveTz);
-  const alot72min = sunrise - 72;
-  const misheyakir11_5 = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -11.5, true, effectiveTz);
-  const tzait8_5 = calculateTimeForAltitude(loc.lat, loc.lon, dec, eot, -8.5, false, effectiveTz);
-  const tzaitRT = sunset + 72;
+  let displaySunrise = sunrise;
+  let displaySunset = sunset;
+  let usingTopoNow = false;
 
-  const dayGra = sunset - sunrise;
-  const shaaGra = dayGra / 12;
-  const dayMga = (sunset + 72) - alot72min;
-  const shaaMga = dayMga / 12;
+  if (mode === "topo" && topoEntry && topoEntry.status === "ready") {
+    usingTopoNow = true;
+    displaySunrise = topoEntry.rise
+      ? findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, topoEntry.rise.targetGeomAltDeg, true, noonData)
+      : sunrise;
+    displaySunset = topoEntry.set
+      ? findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, topoEntry.set.targetGeomAltDeg, false, noonData)
+      : sunset;
+  } else if (elevDipDeg > 0) {
+    displaySunrise = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT - elevDipDeg, true, noonData);
+    displaySunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT - elevDipDeg, false, noonData);
+  }
 
-  const shemaGra = sunrise + shaaGra * 3;
-  const shemaMga = alot72min + shaaMga * 3;
-  const tefillahGra = sunrise + shaaGra * 4;
-  const minchaGedola = chatzot + (shaaGra * 0.5);
-  const minchaKetana = sunrise + (shaaGra * 9.5);
-  const plagHaMincha = sunrise + (shaaGra * 10.75);
+  const alot16 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -16.1, true, noonData);
+  const alot16_9 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -16.9, true, noonData);
+  const misheyakir11_5 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -11.5, true, noonData);
+  const misheyakir11_0 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -11.0, true, noonData);
+  const misheyakir10_2 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -10.2, true, noonData);
+  const baalHatanyaSunrise = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -1.583, true, noonData);
+  const baalHatanyaSunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -1.583, false, noonData);
+  const tzait6_0 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -6.0, false, noonData);
+  const tzait8_5 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -8.5, false, noonData);
+  const tzait16_1 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -16.1, false, noonData);
+
+  const alot72min = sunrise !== null ? sunrise - 72 : null;
+  const alot90min = sunrise !== null ? sunrise - 90 : null;
+  const tzaitRT = sunset !== null ? sunset + 72 : null;
+
+  // 1. שיטת הגר״א / עיתים לבינה (מהנץ החמה עד שקיעת החמה)
+  const hasDay = sunrise !== null && sunset !== null;
+  const dayGra = hasDay ? (sunset - sunrise) : null;
+  const shaaGra = hasDay ? (dayGra / 12) : null;
+  const shemaGra = hasDay ? (sunrise + shaaGra * 3) : null;
+  const tefillahGra = hasDay ? (sunrise + shaaGra * 4) : null;
+  const achilatChametzGra = tefillahGra;
+  const biurChametzGra = hasDay ? (sunrise + shaaGra * 5) : null;
+  const minchaGedola = hasDay ? (chatzot + (shaaGra * 0.5)) : null;
+  const minchaKetana = hasDay ? (sunrise + (shaaGra * 9.5)) : null;
+  const plagHaMincha = hasDay ? (sunrise + (shaaGra * 10.75)) : null;
+
+  // 2. שיטת מגן אברהם — 72 דקות לפני הנץ ועד 72 דקות אחר שקיעה (+ חישוב מעלות 16.1°)
+  const dayMga = hasDay ? ((sunset + 72) - alot72min) : null;
+  const shaaMga = hasDay ? (dayMga / 12) : null;
+  const shemaMga = hasDay ? (alot72min + shaaMga * 3) : null;
+  const tefillahMga = hasDay ? (alot72min + shaaMga * 4) : null;
+  const achilatChametzMga = tefillahMga;
+  const biurChametzMga = hasDay ? (alot72min + shaaMga * 5) : null;
+  const minchaGedolaMga = hasDay ? Math.max(chatzot + 30, chatzot + (shaaMga * 0.5)) : null;
+  const minchaKetanaMga = hasDay ? (alot72min + (shaaMga * 9.5)) : null;
+  const plagHaMinchaMga = hasDay ? (alot72min + (shaaMga * 10.75)) : null;
+
+  const hasMga16 = alot16 !== null && tzait16_1 !== null;
+  const shaaMga16 = hasMga16 ? ((tzait16_1 - alot16) / 12) : null;
+  const shemaMga16 = hasMga16 ? (alot16 + shaaMga16 * 3) : null;
+  const tefillahMga16 = hasMga16 ? (alot16 + shaaMga16 * 4) : null;
+  const biurChametzMga16 = hasMga16 ? (alot16 + shaaMga16 * 5) : null;
+
+  // 3. שיטת בעל התניא (שולחן ערוך הרב — מהנץ האמיתי 1.583°- עד שקיעה אמיתית 1.583°-)
+  const hasBht = baalHatanyaSunrise !== null && baalHatanyaSunset !== null;
+  const dayBht = hasBht ? (baalHatanyaSunset - baalHatanyaSunrise) : null;
+  const shaaBht = hasBht ? (dayBht / 12) : null;
+  const shemaBht = hasBht ? (baalHatanyaSunrise + shaaBht * 3) : null;
+  const tefillahBht = hasBht ? (baalHatanyaSunrise + shaaBht * 4) : null;
+  const achilatChametzBht = tefillahBht;
+  const biurChametzBht = hasBht ? (baalHatanyaSunrise + shaaBht * 5) : null;
+  const minchaGedolaBht = hasBht ? Math.max(chatzot + 30, chatzot + (shaaBht * 0.5)) : null;
+  const minchaKetanaBht = hasBht ? (baalHatanyaSunrise + (shaaBht * 9.5)) : null;
+  const plagHaMinchaBht = hasBht ? (baalHatanyaSunrise + (shaaBht * 10.75)) : null;
 
   let elevTimes = null;
-  if (elevDipDeg > 0 && displaySunrise !== null && displaySunset !== null) {
+  const hasSecondaryTimes = (usingTopoNow || elevDipDeg > 0) && displaySunrise !== null && displaySunset !== null;
+  if (hasSecondaryTimes) {
     const elevShaaGra = (displaySunset - displaySunrise) / 12;
     const elevAlot72 = displaySunrise - 72;
     const elevShaaMga = ((displaySunset + 72) - elevAlot72) / 12;
@@ -347,8 +727,16 @@ function getHalachicTimes() {
     elevTimes = {
       alot72min: elevAlot72,
       shemaMga: elevAlot72 + elevShaaMga * 3,
+      tefillahMga: elevAlot72 + elevShaaMga * 4,
+      achilatChametzMga: elevAlot72 + elevShaaMga * 4,
+      biurChametzMga: elevAlot72 + elevShaaMga * 5,
+      minchaGedolaMga: Math.max(chatzot + 30, chatzot + (elevShaaMga * 0.5)),
+      minchaKetanaMga: elevAlot72 + (elevShaaMga * 9.5),
+      plagHaMinchaMga: elevAlot72 + (elevShaaMga * 10.75),
       shemaGra: displaySunrise + elevShaaGra * 3,
       tefillahGra: displaySunrise + elevShaaGra * 4,
+      achilatChametzGra: displaySunrise + elevShaaGra * 4,
+      biurChametzGra: displaySunrise + elevShaaGra * 5,
       minchaGedola: chatzot + (elevShaaGra * 0.5),
       minchaKetana: displaySunrise + (elevShaaGra * 9.5),
       plagHaMincha: displaySunrise + (elevShaaGra * 10.75),
@@ -356,17 +744,43 @@ function getHalachicTimes() {
     };
   }
 
-  const maxAlt = 90 - loc.lat + dec;
+  const res = {
+    dec, eot, chatzot, sunrise, sunset,
+    displaySunrise, displaySunset, elevationMeters, elevTimes,
+    horizonMode: mode,
+    topoStatus,
+    topoProfile: usingTopoNow ? topoEntry : null,
+    alot16, alot16_9, alot72min, alot90min,
+    misheyakir11_5, misheyakir11_0, misheyakir10_2,
+    baalHatanyaSunrise, baalHatanyaSunset,
+    tzait6_0, tzait8_5, tzait16_1, tzaitRT,
+    dayGra, shaaGra, shemaGra, tefillahGra, achilatChametzGra, biurChametzGra,
+    minchaGedola, minchaKetana, plagHaMincha,
+    dayMga, shaaMga, shemaMga, tefillahMga, achilatChametzMga, biurChametzMga,
+    minchaGedolaMga, minchaKetanaMga, plagHaMinchaMga,
+    shaaMga16, shemaMga16, tefillahMga16, biurChametzMga16,
+    dayBht, shaaBht, shemaBht, tefillahBht, achilatChametzBht, biurChametzBht,
+    minchaGedolaBht, minchaKetanaBht, plagHaMinchaBht,
+    maxAlt
+  };
+  dailySolarZmanimCache.set(cacheKey, res);
+  return res;
+}
 
+function getHalachicTimes() {
+  const loc = LOCATIONS[activeLocationKey];
+  const doy = getDayOfYear(activeDate);
+  const effectiveTz = getLocationTimezone(activeLocationKey, activeDate);
+  const solar = getCachedDailySolarZmanim(activeLocationKey, loc, activeDate, effectiveTz, horizonCalcMode);
   const { moonAge, moonFraction, moonPhaseLabel } = getNASA_MoonPhaseData(activeDate, activeMinuteOfDay, effectiveTz);
 
   return {
-    doy, dec, eot, chatzot, sunrise, sunset,
-    displaySunrise, displaySunset, elevationMeters, elevTimes,
-    alot16, alot72min, misheyakir11_5, tzait8_5, tzaitRT,
-    dayGra, shaaGra, shaaMga, shemaGra, shemaMga, tefillahGra,
-    minchaGedola, minchaKetana, plagHaMincha, maxAlt,
-    moonAge, moonFraction, moonPhaseLabel, effectiveTz
+    doy,
+    ...solar,
+    moonAge,
+    moonFraction,
+    moonPhaseLabel,
+    effectiveTz
   };
 }
 
@@ -509,7 +923,7 @@ function calculateMoonAltitudeAndAzimuth(latDeg, lonDeg, date, minuteOfDay, tz) 
   return { altitude: altDeg, azimuth: azDeg };
 }
 
-// חישוב זמני שבת הקרובה (הדלקת נרות בשישי + צאת שבת 8.5° ור"ת) לפי העיר הנוכחית
+// חישוב זמני שבת הקרובה (הדלקת נרות בשישי + צאת שבת 8.5° ור"ת) בדיוק לשנייה לפי העיר הנוכחית
 function getUpcomingShabbatTimes(baseDate) {
   const loc = LOCATIONS[activeLocationKey];
   if (!loc) return null;
@@ -518,20 +932,42 @@ function getUpcomingShabbatTimes(baseDate) {
   const shabbatDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + daysUntilShabbat);
   const fridayDate = new Date(shabbatDate.getFullYear(), shabbatDate.getMonth(), shabbatDate.getDate() - 1);
 
+  const elevationMeters = Number(loc.elevation) || 0;
+  const hasAstro = typeof Astronomy !== "undefined" && typeof Astronomy.SearchAltitude === "function" ? 1 : 0;
   const friTz = getLocationTimezone(activeLocationKey, fridayDate);
   const shabTz = getLocationTimezone(activeLocationKey, shabbatDate);
 
-  const friSolar = getNASA_SunDeclinationAndEoT(fridayDate, 720, friTz);
-  const shabSolar = getNASA_SunDeclinationAndEoT(shabbatDate, 720, shabTz);
+  const friNoon = findExactSolarNoonData(fridayDate, loc.lat, loc.lon, friTz);
+  const shabNoon = findExactSolarNoonData(shabbatDate, loc.lat, loc.lon, shabTz);
+  const SEA_LEVEL_SUN_ALT = -0.833333;
 
-  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
-  const elevDipDeg = (useElevationForSunriseSunset && elevationMeters > 0)
+  let topoSetTarget = null;
+  let topoSig = "off";
+  if (horizonCalcMode === "topo") {
+    const seaFriRise = findExactSunAltitudeTime(fridayDate, loc.lat, loc.lon, friTz, SEA_LEVEL_SUN_ALT, true, friNoon);
+    const seaFriSet = findExactSunAltitudeTime(fridayDate, loc.lat, loc.lon, friTz, SEA_LEVEL_SUN_ALT, false, friNoon);
+    const azR = getSunAzimuthAtMinute(loc.lat, loc.lon, fridayDate, seaFriRise, friTz);
+    const azS = getSunAzimuthAtMinute(loc.lat, loc.lon, fridayDate, seaFriSet, friTz);
+    const tEntry = topoHorizonCache.get(getTopoHorizonCacheKey(loc, azR, azS));
+    if (tEntry && tEntry.status === "ready" && tEntry.set) {
+      topoSetTarget = tEntry.set.targetGeomAltDeg;
+      topoSig = topoSetTarget.toFixed(3);
+    }
+  }
+
+  const cacheKey = `${activeLocationKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${shabbatDate.getFullYear()}-${shabbatDate.getMonth()}-${shabbatDate.getDate()}_${horizonCalcMode}_${elevationMeters}_${hasAstro}_${topoSig}`;
+  const cached = shabbatTimesCache.get(cacheKey);
+  if (cached) return cached;
+  if (shabbatTimesCache.size > 200) shabbatTimesCache.clear();
+
+  const elevDipDeg = (horizonCalcMode !== "sea" && elevationMeters > 0)
     ? 0.0353 * Math.sqrt(elevationMeters)
     : 0;
+  const effSetAlt = topoSetTarget !== null ? topoSetTarget : (SEA_LEVEL_SUN_ALT - elevDipDeg);
 
-  const friSunset = calculateTimeForAltitude(loc.lat, loc.lon, friSolar.dec, friSolar.eot, -0.833 - elevDipDeg, false, friTz);
-  const shabSunset = calculateTimeForAltitude(loc.lat, loc.lon, shabSolar.dec, shabSolar.eot, -0.833 - elevDipDeg, false, shabTz);
-  const shabTzait8_5 = calculateTimeForAltitude(loc.lat, loc.lon, shabSolar.dec, shabSolar.eot, -8.5, false, shabTz);
+  const friSunset = findExactSunAltitudeTime(fridayDate, loc.lat, loc.lon, friTz, effSetAlt, false, friNoon);
+  const shabSunset = findExactSunAltitudeTime(shabbatDate, loc.lat, loc.lon, shabTz, effSetAlt, false, shabNoon);
+  const shabTzait8_5 = findExactSunAltitudeTime(shabbatDate, loc.lat, loc.lon, shabTz, -8.5, false, shabNoon);
   const shabTzaitRT = shabSunset !== null ? shabSunset + 72 : null;
 
   // מנהג הדלקת נרות: 40 דק' בירושלים, 20 דק' בשאר הארץ, 18 דק' בחו"ל
@@ -542,7 +978,7 @@ function getUpcomingShabbatTimes(baseDate) {
 
   const candleLighting = friSunset !== null ? friSunset - candleOffset : null;
 
-  return {
+  const res = {
     fridayDate,
     shabbatDate,
     candleOffset,
@@ -550,109 +986,475 @@ function getUpcomingShabbatTimes(baseDate) {
     shabTzait8_5,
     shabTzaitRT
   };
+  shabbatTimesCache.set(cacheKey, res);
+  return res;
 }
 
-// סימולטור ראיית הלבנה החדשה (קידוש החודש) לפי קריטריון עודה (Odeh) ולפי המיקום הפעיל
+const crescentVisibilityCache = new Map();
+
+// דגימת נתוני שמש וירח מלאים (טופוצנטרי + גאוצנטרי ללא שבירה + רדיוס זוויתי טופוצנטרי SD') ברגע נתון
+function getCrescentSunMoonGeometry(lat, lon, elevMeters, date, minuteOfDay, tz) {
+  const { jd, T } = getUtcJulianData(date, minuteOfDay, tz);
+  const utcMs = (jd - 2440587.5) * 86400000.0;
+  const AU_KM = 149597870.7;
+  const MOON_RADIUS_KM = 1737.4;
+
+  if (typeof Astronomy !== "undefined") {
+    const utcDate = new Date(utcMs);
+    const tAstro = Astronomy.MakeTime(utcDate);
+    const observer = new Astronomy.Observer(lat, lon, elevMeters);
+
+    // קואורדינטות טופוצנטריות (ממקום הצופה) ללא שבירה אטמוספרית
+    const sunTopoEq = Astronomy.Equator("Sun", tAstro, observer, true, true);
+    const moonTopoEq = Astronomy.Equator("Moon", tAstro, observer, true, true);
+    const sunTopoHor = Astronomy.Horizon(tAstro, observer, sunTopoEq.ra, sunTopoEq.dec);
+    const moonTopoHor = Astronomy.Horizon(tAstro, observer, moonTopoEq.ra, moonTopoEq.dec);
+
+    const topoDistKm = Math.max(300000, moonTopoEq.dist * AU_KM);
+    const sdTopoArcmin = Math.asin(Math.min(1, MOON_RADIUS_KM / topoDistKm)) * RAD_TO_DEG * 60.0;
+
+    // הפרש זוויתי טופוצנטרי (ARCL) בין הירח לשמש
+    const sAltR = sunTopoHor.altitude * DEG_TO_RAD;
+    const mAltR = moonTopoHor.altitude * DEG_TO_RAD;
+    const dAzR = (moonTopoHor.azimuth - sunTopoHor.azimuth) * DEG_TO_RAD;
+    const cosArclTopo = Math.sin(sAltR) * Math.sin(mAltR) + Math.cos(sAltR) * Math.cos(mAltR) * Math.cos(dAzR);
+    const arclTopoDeg = Math.acos(Math.max(-1, Math.min(1, cosArclTopo))) * RAD_TO_DEG;
+
+    // קואורדינטות גאוצנטריות (ממרכז כדוה"א) ללא שבירה — נדרשות למדד Yallop (1997)
+    const rotEqd = Astronomy.Rotation_EQJ_EQD(tAstro);
+    const sunGeoVecD = Astronomy.RotateVector(rotEqd, Astronomy.GeoVector("Sun", tAstro, true));
+    const moonGeoVecD = Astronomy.RotateVector(rotEqd, Astronomy.GeoVector("Moon", tAstro, true));
+    const sunGeoSph = Astronomy.SphereFromVector(sunGeoVecD);
+    const moonGeoSph = Astronomy.SphereFromVector(moonGeoVecD);
+    const sunGeoHor = Astronomy.Horizon(tAstro, observer, sunGeoSph.lon / 15.0, sunGeoSph.lat);
+    const moonGeoHor = Astronomy.Horizon(tAstro, observer, moonGeoSph.lon / 15.0, moonGeoSph.lat);
+
+    const sGeoLen = Math.max(1e-12, Math.hypot(sunGeoVecD.x, sunGeoVecD.y, sunGeoVecD.z));
+    const mGeoLen = Math.max(1e-12, Math.hypot(moonGeoVecD.x, moonGeoVecD.y, moonGeoVecD.z));
+    const cosArclGeo = (sunGeoVecD.x * moonGeoVecD.x + sunGeoVecD.y * moonGeoVecD.y + sunGeoVecD.z * moonGeoVecD.z) / (sGeoLen * mGeoLen);
+    const arclGeoDeg = Math.acos(Math.max(-1, Math.min(1, cosArclGeo))) * RAD_TO_DEG;
+
+    const dazDeg = ((moonTopoHor.azimuth - sunTopoHor.azimuth + 540) % 360) - 180;
+
+    return {
+      sunTopoAlt: sunTopoHor.altitude,
+      sunTopoAz: sunTopoHor.azimuth,
+      moonTopoAlt: moonTopoHor.altitude,
+      moonTopoAz: moonTopoHor.azimuth,
+      arcvTopoDeg: moonTopoHor.altitude - sunTopoHor.altitude,
+      arclTopoDeg,
+      arcvGeoDeg: moonGeoHor.altitude - sunGeoHor.altitude,
+      arclGeoDeg,
+      dazDeg,
+      sdTopoArcmin,
+      topoDistKm
+    };
+  }
+
+  // גיבוי אנליטי מדויק למצב אופליין (כולל מרחק ירח רגעי ורדיוס זוויתי טופוצנטרי)
+  const solar = getNASA_SunDeclinationAndEoT(date, minuteOfDay, tz);
+  const sunTopo = calculateAltitudeAndAzimuth(lat, lon, solar.dec, solar.eot, minuteOfDay, tz);
+  const moonTopo = calculateMoonAltitudeAndAzimuth(lat, lon, date, minuteOfDay, tz);
+
+  const D_rad = (((297.8501921 + 445267.1114034 * T) % 360 + 360) % 360) * DEG_TO_RAD;
+  const Mp_rad = (((134.9633964 + 477198.8675055 * T) % 360 + 360) % 360) * DEG_TO_RAD;
+  const geoDistKm = 385000.56 - 20905.355 * Math.cos(Mp_rad) - 3699.111 * Math.cos(2 * D_rad - Mp_rad)
+    - 2955.968 * Math.cos(2 * D_rad) - 569.925 * Math.cos(2 * Mp_rad);
+  const sinPi = 6378.14 / geoDistKm;
+  const mAltRad = moonTopo.altitude * DEG_TO_RAD;
+  const sdGeoArcmin = Math.asin(Math.min(1, MOON_RADIUS_KM / geoDistKm)) * RAD_TO_DEG * 60.0;
+  const sdTopoArcmin = sdGeoArcmin * (1.0 + sinPi * Math.sin(mAltRad));
+  const topoDistKm = geoDistKm / (1.0 + sinPi * Math.sin(mAltRad));
+
+  const sAltRad = sunTopo.altitude * DEG_TO_RAD;
+  const dAzRad = (moonTopo.azimuth - sunTopo.azimuth) * DEG_TO_RAD;
+  const cosArcl = Math.sin(sAltRad) * Math.sin(mAltRad) + Math.cos(sAltRad) * Math.cos(mAltRad) * Math.cos(dAzRad);
+  const arclTopoDeg = Math.acos(Math.max(-1, Math.min(1, cosArcl))) * RAD_TO_DEG;
+
+  const moonGeoAlt = moonTopo.altitude + (Math.asin(sinPi) * RAD_TO_DEG) * Math.cos(mAltRad);
+  const mGeoRad = moonGeoAlt * DEG_TO_RAD;
+  const cosArclGeo = Math.sin(sAltRad) * Math.sin(mGeoRad) + Math.cos(sAltRad) * Math.cos(mGeoRad) * Math.cos(dAzRad);
+  const arclGeoDeg = Math.acos(Math.max(-1, Math.min(1, cosArclGeo))) * RAD_TO_DEG;
+  const dazDeg = ((moonTopo.azimuth - sunTopo.azimuth + 540) % 360) - 180;
+
+  return {
+    sunTopoAlt: sunTopo.altitude,
+    sunTopoAz: sunTopo.azimuth,
+    moonTopoAlt: moonTopo.altitude,
+    moonTopoAz: moonTopo.azimuth,
+    arcvTopoDeg: moonTopo.altitude - sunTopo.altitude,
+    arclTopoDeg,
+    arcvGeoDeg: moonGeoAlt - sunTopo.altitude,
+    arclGeoDeg,
+    dazDeg,
+    sdTopoArcmin,
+    topoDistKm
+  };
+}
+
+// סימולטור ראיית הלבנה החדשה (קידוש החודש) לפי שני הקריטריונים: Odeh (2004) ו-Yallop (1997)
 function calculateCrescentVisibility(astroNewMoonUtcMs) {
   const loc = LOCATIONS[activeLocationKey];
   if (!loc || !astroNewMoonUtcMs) return null;
+
+  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
+  const hasAstro = typeof Astronomy !== "undefined" ? 1 : 0;
+  const cacheKey = `${activeLocationKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${elevationMeters}_${useElevationForSunriseSunset ? 1 : 0}_${Math.round(astroNewMoonUtcMs / 60000)}_${hasAstro}`;
+  const cached = crescentVisibilityCache.get(cacheKey);
+  if (cached) return cached;
+  if (crescentVisibilityCache.size > 180) crescentVisibilityCache.clear();
 
   const baseTz = getLocationTimezone(activeLocationKey, new Date(astroNewMoonUtcMs));
   const nmLocal = new Date(astroNewMoonUtcMs + baseTz * 3600000);
   const startDate = new Date(nmLocal.getUTCFullYear(), nmLocal.getUTCMonth(), nmLocal.getUTCDate());
 
-  const elevationMeters = Math.max(0, Number(loc.elevation) || 0);
   const elevDipDeg = (useElevationForSunriseSunset && elevationMeters > 0)
     ? 0.0353 * Math.sqrt(elevationMeters)
     : 0;
+  const obsElevForMoon = useElevationForSunriseSunset ? elevationMeters : 0;
 
   const evenings = [];
 
   for (let dOffset = 0; dOffset <= 3 && evenings.length < 2; dOffset++) {
     const candDate = new Date(startDate.getFullYear(), startDate.getMonth(), startDate.getDate() + dOffset);
     const tz = getLocationTimezone(activeLocationKey, candDate);
-    const solar = getNASA_SunDeclinationAndEoT(candDate, 1080, tz);
-    const sunsetMin = calculateTimeForAltitude(loc.lat, loc.lon, solar.dec, solar.eot, -0.833 - elevDipDeg, false, tz);
+    const noonC = findExactSolarNoonData(candDate, loc.lat, loc.lon, tz);
+    const sunsetMin = findExactSunAltitudeTime(candDate, loc.lat, loc.lon, tz, -0.833333 - elevDipDeg, false, noonC);
     if (sunsetMin === null) continue;
 
-    const sunsetUtcMs = Date.UTC(candDate.getFullYear(), candDate.getMonth(), candDate.getDate(), 0, 0, 0) + (sunsetMin - tz * 60) * 60000;
+    const localMidnightUtcMs = Date.UTC(candDate.getFullYear(), candDate.getMonth(), candDate.getDate(), 0, 0, 0) - tz * 3600000;
+    const sunsetUtcMs = localMidnightUtcMs + sunsetMin * 60000;
     if (sunsetUtcMs <= astroNewMoonUtcMs) continue; // המולד עוד לא התרחש עד השקיעה
 
     const ageHours = (sunsetUtcMs - astroNewMoonUtcMs) / 3600000;
-    const sunAtSunset = calculateAltitudeAndAzimuth(loc.lat, loc.lon, solar.dec, solar.eot, sunsetMin, tz);
-    const moonAtSunset = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, sunsetMin, tz);
+    const geomSunset = getCrescentSunMoonGeometry(loc.lat, loc.lon, obsElevForMoon, candDate, sunsetMin, tz);
 
-    // הפרש זוויתי (ARCL) בין הירח לשמש בשקיעה
-    const sAlt = sunAtSunset.altitude * DEG_TO_RAD;
-    const mAlt = moonAtSunset.altitude * DEG_TO_RAD;
-    const dAz = (moonAtSunset.azimuth - sunAtSunset.azimuth) * DEG_TO_RAD;
-    const cosArc = Math.sin(sAlt) * Math.sin(mAlt) + Math.cos(sAlt) * Math.cos(mAlt) * Math.cos(dAz);
-    const arclDeg = Math.acos(Math.max(-1, Math.min(1, cosArc))) * RAD_TO_DEG;
-
-    // חישוב זמן שהייה (Lag Time) בדקות מהשקיעה ועד שקיעת הירח
+    // חישוב זמן שהייה מדויק (Lag Time) מהשקיעה ועד שקיעת הירח
     let lagMinutes = 0;
-    if (moonAtSunset.altitude > 0) {
-      let prevAlt = moonAtSunset.altitude;
-      for (let dt = 2; dt <= 180; dt += 2) {
-        const mc = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, sunsetMin + dt, tz);
-        if (mc.altitude <= 0) {
-          const frac = prevAlt / (prevAlt - mc.altitude);
-          lagMinutes = (dt - 2) + frac * 2;
-          break;
+    const moonAboveAtSunset = geomSunset.moonTopoAlt > -0.25;
+    if (moonAboveAtSunset) {
+      let exactLagFound = false;
+      if (typeof Astronomy !== "undefined" && typeof Astronomy.SearchRiseSet === "function") {
+        try {
+          const observer = new Astronomy.Observer(loc.lat, loc.lon, obsElevForMoon);
+          const mSet = Astronomy.SearchRiseSet("Moon", observer, -1, new Date(sunsetUtcMs), 0.35);
+          if (mSet && mSet.date) {
+            const diffMin = (mSet.date.getTime() - sunsetUtcMs) / 60000.0;
+            if (diffMin > 0 && diffMin <= 360) {
+              lagMinutes = diffMin;
+              exactLagFound = true;
+            }
+          }
+        } catch (e) {}
+      }
+      if (!exactLagFound && geomSunset.moonTopoAlt > 0) {
+        let prevAlt = geomSunset.moonTopoAlt;
+        for (let dt = 2; dt <= 180; dt += 2) {
+          const mc = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, sunsetMin + dt, tz);
+          if (mc.altitude <= 0) {
+            const frac = prevAlt / Math.max(1e-6, prevAlt - mc.altitude);
+            lagMinutes = (dt - 2) + frac * 2;
+            break;
+          }
+          prevAlt = mc.altitude;
+          lagMinutes = dt;
         }
-        prevAlt = mc.altitude;
-        lagMinutes = dt;
       }
     }
 
-    // חישוב קריטריון עודה (Odeh) ברגע הצפייה המיטבי (שקיעה + 4/9 מזמן השהייה)
+    // רגע הצפייה המיטבי: T_b = T_sunset + (4/9) * Lag
     const bestMin = sunsetMin + (4 / 9) * lagMinutes;
-    const sunBest = calculateAltitudeAndAzimuth(loc.lat, loc.lon, solar.dec, solar.eot, bestMin, tz);
-    const moonBest = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, bestMin, tz);
-    const arcvBest = moonBest.altitude - sunBest.altitude;
-    const widthArcmin = 15.5 * (1 - Math.cos(arclDeg * DEG_TO_RAD));
-    const V = arcvBest - (-0.1018 * widthArcmin ** 3 + 0.7319 * widthArcmin ** 2 - 6.3226 * widthArcmin + 7.1651);
+    const geomBest = getCrescentSunMoonGeometry(loc.lat, loc.lon, obsElevForMoon, candDate, bestMin, tz);
 
+    // 1. קריטריון Odeh (2004): ARCV, ARCL ורוחב סהר W' טופוצנטריים ברגע T_b עם SD' המדויק
+    const wOdehArcmin = geomBest.sdTopoArcmin * (1.0 - Math.cos(geomBest.arclTopoDeg * DEG_TO_RAD));
+    const arcvMinOdeh = -0.1018 * (wOdehArcmin ** 3) + 0.7319 * (wOdehArcmin ** 2) - 6.3226 * wOdehArcmin + 7.1651;
+    const odehV = geomBest.arcvTopoDeg - arcvMinOdeh;
+
+    let odehZone = "D";
     let status = "not_visible";
     let statusLabel = "לא ניתן לראייה";
     let badgeClass = "bg-rose-950 text-rose-300 border border-rose-600/50";
 
-    if (moonAtSunset.altitude > 0 && lagMinutes > 0) {
-      if (V >= 5.65) {
+    if (moonAboveAtSunset && lagMinutes > 0) {
+      if (odehV >= 5.65) {
+        odehZone = "A";
         status = "visible";
         statusLabel = "נראה בעין";
         badgeClass = "bg-emerald-950 text-emerald-300 border border-emerald-600/50";
-      } else if (V >= 2.0) {
+      } else if (odehV >= 2.0) {
+        odehZone = "B";
         status = "marginal";
         statusLabel = "גבולי (ראות מצוינת)";
         badgeClass = "bg-amber-950 text-amber-300 border border-amber-600/50";
-      } else if (V >= -0.96) {
+      } else if (odehV >= -0.96) {
+        odehZone = "C";
         status = "optical";
         statusLabel = "בטלסקופ בלבד";
         badgeClass = "bg-orange-950 text-orange-300 border border-orange-600/50";
       }
     }
 
-    // רגע צפייה מומלץ למבט אופק 3D (כ-15 דק' אחרי השקיעה, או מוקדם יותר אם הירח שוקע לפני)
-    const viewOffset = lagMinutes > 0 ? Math.min(15, Math.max(4, lagMinutes * 0.45)) : 10;
+    // 2. קריטריון Yallop (1997): ARCV ו-ARCL גאוצנטריים עם SD' טופוצנטרי ברגע T_b (אזורים A–F)
+    const wYallopArcmin = geomBest.sdTopoArcmin * (1.0 - Math.cos(geomBest.arclGeoDeg * DEG_TO_RAD));
+    const arcvMinYallop = 11.8371 - 6.3226 * wYallopArcmin + 0.7319 * (wYallopArcmin ** 2) - 0.1018 * (wYallopArcmin ** 3);
+    const yallopQ = (geomBest.arcvGeoDeg - arcvMinYallop) / 10.0;
+
+    let yallopZone = "F";
+    let yallopLabel = "שקע לפני השמש";
+    if (moonAboveAtSunset && lagMinutes > 0) {
+      if (yallopQ > 0.216) {
+        yallopZone = "A";
+        yallopLabel = "נראה בקלות בעין";
+      } else if (yallopQ > -0.014) {
+        yallopZone = "B";
+        yallopLabel = "נראה בתנאים טובים";
+      } else if (yallopQ > -0.160) {
+        yallopZone = "C";
+        yallopLabel = "איתור באופטיקה ואז בעין";
+      } else if (yallopQ > -0.232) {
+        yallopZone = "D";
+        yallopLabel = "משקפת / טלסקופ בלבד";
+      } else {
+        yallopZone = "E";
+        yallopLabel = "בלתי נראה";
+      }
+    }
+
+    // רגע צפייה מומלץ למבט אופק 3D (ברגע T_b או לכל היותר 22 דק' אחרי השקיעה)
+    const viewOffset = lagMinutes > 0 ? Math.min(22, Math.max(4, (4 / 9) * lagMinutes)) : 10;
     const viewMin = sunsetMin + viewOffset;
-    const moonAtView = calculateMoonAltitudeAndAzimuth(loc.lat, loc.lon, candDate, viewMin, tz);
+    const geomView = getCrescentSunMoonGeometry(loc.lat, loc.lon, obsElevForMoon, candDate, viewMin, tz);
 
     evenings.push({
       date: candDate,
       sunsetMin,
+      bestMin,
       viewMin,
       ageHours,
-      moonAltAtSunset: moonAtSunset.altitude,
-      arclDeg,
+      moonAltAtSunset: geomSunset.moonTopoAlt,
+      arclDeg: geomBest.arclTopoDeg,
+      arcvDeg: geomBest.arcvTopoDeg,
+      dazDeg: Math.abs(geomBest.dazDeg),
+      sdTopoArcmin: geomBest.sdTopoArcmin,
+      widthArcmin: wOdehArcmin,
+      odehV,
+      odehZone,
+      yallopQ,
+      yallopZone,
+      yallopLabel,
       lagMinutes,
       status,
       statusLabel,
       badgeClass,
-      moonViewAz: moonAtView.azimuth,
-      moonViewAlt: moonAtView.altitude
+      moonViewAz: geomView.moonTopoAz,
+      moonViewAlt: geomView.moonTopoAlt
     });
   }
 
+  crescentVisibilityCache.set(cacheKey, evenings);
   return evenings;
+}
+
+/* =========================================================================
+   מנוע ארבע התקופות המדויקות (אסטרונומית, שמואל ורב אדא) + מחזור החמה (ברכת החמה)
+   ========================================================================= */
+const astronomicalSeasonsCache = new Map();
+
+// המרת חותמת UTC לזמן מקומי מדויק של העיר הפעילה (כולל שעון קיץ/חורף בתאריך היעד)
+function utcMsToLocationDateAndMin(utcMs, locKey) {
+  const probe = new Date(utcMs);
+  let tz = getLocationTimezone(locKey, probe);
+  let local = new Date(utcMs + tz * 3600000);
+  const dCheck = new Date(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const tz2 = getLocationTimezone(locKey, dCheck);
+  if (tz2 !== tz) {
+    tz = tz2;
+    local = new Date(utcMs + tz * 3600000);
+  }
+  const dateObj = new Date(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate());
+  const minuteOfDay = local.getUTCHours() * 60 + local.getUTCMinutes() + local.getUTCSeconds() / 60;
+  return { date: dateObj, minuteOfDay, tz };
+}
+
+// גיבוי אנליטי (Meeus) לשוויונות והיפוכים למצב אופליין (דיוק ~דקה)
+function computeMeeusSeasonUtcMs(year, seasonIdx) {
+  const Y = (year - 2000.0) / 1000.0;
+  const Y2 = Y * Y, Y3 = Y2 * Y, Y4 = Y3 * Y;
+  let jde0;
+  if (seasonIdx === 0) jde0 = 2451623.80984 + 365242.37404 * Y + 0.05169 * Y2 - 0.00411 * Y3 - 0.00057 * Y4;
+  else if (seasonIdx === 1) jde0 = 2451716.56767 + 365241.62603 * Y + 0.00325 * Y2 + 0.00888 * Y3 - 0.00030 * Y4;
+  else if (seasonIdx === 2) jde0 = 2451810.21715 + 365242.01767 * Y - 0.11575 * Y2 + 0.00337 * Y3 + 0.00078 * Y4;
+  else jde0 = 2451900.05952 + 365242.74049 * Y - 0.06223 * Y2 - 0.00823 * Y3 + 0.00032 * Y4;
+
+  const T = (jde0 - 2451545.0) / 36525.0;
+  const W = 35999.373 * T - 2.47;
+  const dL = 1.0 + 0.0334 * Math.cos(W * DEG_TO_RAD) + 0.0007 * Math.cos(2 * W * DEG_TO_RAD);
+  const terms = [
+    [485, 324.96, 1934.136], [203, 337.23, 32964.467], [199, 342.08, 20.186],
+    [182, 27.85, 445267.112], [156, 73.14, 45036.886], [136, 171.52, 22518.443],
+    [77, 222.54, 65928.934], [74, 296.72, 3034.906], [70, 243.58, 9037.513],
+    [58, 119.81, 33718.147], [52, 297.17, 150.678], [50, 21.02, 2281.226],
+    [45, 247.54, 29929.562], [44, 325.15, 31555.956], [29, 60.93, 4443.417],
+    [18, 155.12, 67555.328], [17, 288.79, 4562.452], [16, 198.04, 62894.029],
+    [14, 199.76, 31436.921], [12, 95.39, 14577.848], [12, 287.11, 31931.756],
+    [12, 320.81, 34777.259], [9, 227.73, 1222.114], [8, 15.45, 16859.074]
+  ];
+  let S = 0;
+  for (let i = 0; i < terms.length; i++) {
+    S += terms[i][0] * Math.cos((terms[i][1] + terms[i][2] * T) * DEG_TO_RAD);
+  }
+  const jde = jde0 + (0.00001 * S) / dL;
+  const jdUtc = jde - 69.2 / 86400.0;
+  return (jdUtc - 2440587.5) * 86400000.0;
+}
+
+// שליפת 4 התקופות האסטרונומיות המדויקות (במילישניות UTC) עבור שנה לועזית
+function getAstronomicalSeasonsForYear(gregYear) {
+  const hasAstro = typeof Astronomy !== "undefined" && typeof Astronomy.Seasons === "function" ? 1 : 0;
+  const key = `${gregYear}_${hasAstro}`;
+  const hit = astronomicalSeasonsCache.get(key);
+  if (hit) return hit;
+  if (astronomicalSeasonsCache.size > 150) astronomicalSeasonsCache.clear();
+
+  let res = null;
+  if (hasAstro) {
+    try {
+      const s = Astronomy.Seasons(gregYear);
+      if (s && s.mar_equinox && s.jun_solstice && s.sep_equinox && s.dec_solstice) {
+        res = {
+          nissan: s.mar_equinox.date.getTime(),
+          tammuz: s.jun_solstice.date.getTime(),
+          tishrei: s.sep_equinox.date.getTime(),
+          tevet: s.dec_solstice.date.getTime()
+        };
+      }
+    } catch (e) {}
+  }
+
+  if (!res) {
+    res = {
+      nissan: computeMeeusSeasonUtcMs(gregYear, 0),
+      tammuz: computeMeeusSeasonUtcMs(gregYear, 1),
+      tishrei: computeMeeusSeasonUtcMs(gregYear, 2),
+      tevet: computeMeeusSeasonUtcMs(gregYear, 3)
+    };
+  }
+  astronomicalSeasonsCache.set(key, res);
+  return res;
+}
+
+// חישוב 4 התקופות (תשרי, טבת, ניסן, תמוז) של השנה העברית hYear בשלוש השיטות:
+// 1. אסטרונומית מדויקת לדקה (שוויון/היפוך אמיתי)
+// 2. תקופת שמואל (שנה = 365.25 ימים; ניסן שנה א׳ = 7י 9ש 642ח לפני מולד ניסן שנה א׳)
+// 3. תקופת רב אדא (שנה = 235/19 חודשי לבנה = 365י 5ש 997ח 48ר; ניסן שנה א׳ = 9ש 642ח לפני מולד ניסן שנה א׳)
+function getAllTekufotForHebrewYear(hYear) {
+  const CHALAKIM_PER_DAY = 25920.0;
+  const MONTH_DAYS = 765433.0 / CHALAKIM_PER_DAY;
+  const JD_JMT_MOLAD_TOHU = 347997.25 + (5 * 1080 + 204) / CHALAKIM_PER_DAY;
+  const JD_JMT_MOLAD_NISSAN_1 = JD_JMT_MOLAD_TOHU + 6 * MONTH_DAYS;
+
+  const JD_JMT_SHMUEL_NISSAN_1 = JD_JMT_MOLAD_NISSAN_1 - (7.0 + (9 * 1080 + 642) / CHALAKIM_PER_DAY);
+  const JD_JMT_RAVADA_NISSAN_1 = JD_JMT_MOLAD_NISSAN_1 - ((9 * 1080 + 642) / CHALAKIM_PER_DAY);
+
+  const SHMUEL_YEAR_DAYS = 365.25;
+  const SHMUEL_Q_DAYS = SHMUEL_YEAR_DAYS / 4.0; // 91 יום, 7 שעות ו-30 דקות
+  const RAVADA_YEAR_DAYS = (235.0 / 19.0) * MONTH_DAYS;
+  const RAVADA_Q_DAYS = RAVADA_YEAR_DAYS / 4.0; // 91 יום, 7 שעות, 519 חלקים ו-31 רגעים
+
+  // המרה מזמן שמש ממוצע ירושלים (JMT = UTC + 141 דק׳) למילישניות UTC
+  const jmtJdToUtcMs = (jdJmt) => (jdJmt - 2440587.5) * 86400000.0 - 141 * 60000.0;
+  const fmtJmtClock = (jdJmt) => {
+    const fracDay = ((jdJmt + 0.5) % 1 + 1) % 1;
+    const totalMin = Math.round(fracDay * 1440) % 1440;
+    return `${String(Math.floor(totalMin / 60)).padStart(2, "0")}:${String(totalMin % 60).padStart(2, "0")}`;
+  };
+
+  // תקופות תשרי וטבת שייכות לתחילת השנה העברית (hYear - 3761), וניסן ותמוז למחציתה השנייה (hYear - 3760)
+  const gStart = hYear - 3761;
+  const gEnd = hYear - 3760;
+  const astroStart = getAstronomicalSeasonsForYear(gStart);
+  const astroEnd = getAstronomicalSeasonsForYear(gEnd);
+
+  const shmuelNissanJd = JD_JMT_SHMUEL_NISSAN_1 + (hYear - 1) * SHMUEL_YEAR_DAYS;
+  const ravAdaNissanJd = JD_JMT_RAVADA_NISSAN_1 + (hYear - 1) * RAVADA_YEAR_DAYS;
+
+  const shmuelJds = {
+    tishrei: shmuelNissanJd - 2 * SHMUEL_Q_DAYS,
+    tevet:   shmuelNissanJd - 1 * SHMUEL_Q_DAYS,
+    nissan:  shmuelNissanJd,
+    tammuz:  shmuelNissanJd + 1 * SHMUEL_Q_DAYS
+  };
+  const ravAdaJds = {
+    tishrei: ravAdaNissanJd - 2 * RAVADA_Q_DAYS,
+    tevet:   ravAdaNissanJd - 1 * RAVADA_Q_DAYS,
+    nissan:  ravAdaNissanJd,
+    tammuz:  ravAdaNissanJd + 1 * RAVADA_Q_DAYS
+  };
+
+  return {
+    hYear,
+    astro: {
+      tishrei: { utcMs: astroStart.tishrei },
+      tevet:   { utcMs: astroStart.tevet },
+      nissan:  { utcMs: astroEnd.nissan },
+      tammuz:  { utcMs: astroEnd.tammuz }
+    },
+    shmuel: {
+      tishrei: { utcMs: jmtJdToUtcMs(shmuelJds.tishrei), jmtTime: fmtJmtClock(shmuelJds.tishrei) },
+      tevet:   { utcMs: jmtJdToUtcMs(shmuelJds.tevet),   jmtTime: fmtJmtClock(shmuelJds.tevet) },
+      nissan:  { utcMs: jmtJdToUtcMs(shmuelJds.nissan),  jmtTime: fmtJmtClock(shmuelJds.nissan) },
+      tammuz:  { utcMs: jmtJdToUtcMs(shmuelJds.tammuz),  jmtTime: fmtJmtClock(shmuelJds.tammuz) }
+    },
+    ravAda: {
+      tishrei: { utcMs: jmtJdToUtcMs(ravAdaJds.tishrei), jmtTime: fmtJmtClock(ravAdaJds.tishrei) },
+      tevet:   { utcMs: jmtJdToUtcMs(ravAdaJds.tevet),   jmtTime: fmtJmtClock(ravAdaJds.tevet) },
+      nissan:  { utcMs: jmtJdToUtcMs(ravAdaJds.nissan),  jmtTime: fmtJmtClock(ravAdaJds.nissan) },
+      tammuz:  { utcMs: jmtJdToUtcMs(ravAdaJds.tammuz),  jmtTime: fmtJmtClock(ravAdaJds.tammuz) }
+    }
+  };
+}
+
+// חישוב מחזור החמה (28 שנים לפי תקופת שמואל) ומועד ברכת החמה הקרוב
+function getBirkatHaChamaInfo(refDate, hYear, locKey) {
+  const cycleNum = Math.floor((hYear - 1) / 28) + 1;
+  const yearInCycle = ((hYear - 1) % 28) + 1; // 1..28
+
+  // שנה א׳ למחזור הקרוב: אם אנחנו בשנה 1 ועדיין לפני בוקר ברכת החמה — השנה הזו; אחרת המחזור הבא
+  const curCycleStartHYear = (cycleNum - 1) * 28 + 1;
+  const curCycleTekufah = getAllTekufotForHebrewYear(curCycleStartHYear).shmuel.nissan.utcMs;
+  // ברכת החמה נאמרת ביום רביעי בבוקר (12 שעות אחרי התקופה של ליל רביעי 18:00 JMT)
+  const curBlessingMorningUtcMs = curCycleTekufah + 12 * 3600000;
+
+  const refUtcMs = Date.UTC(refDate.getFullYear(), refDate.getMonth(), refDate.getDate(), 12, 0, 0);
+  let nextHYear = curCycleStartHYear;
+  let nextTekufahUtcMs = curCycleTekufah;
+  if (refUtcMs > curBlessingMorningUtcMs + 12 * 3600000) {
+    nextHYear = curCycleStartHYear + 28;
+    nextTekufahUtcMs = getAllTekufotForHebrewYear(nextHYear).shmuel.nissan.utcMs;
+  }
+
+  const nextMorningUtcMs = nextTekufahUtcMs + 12 * 3600000;
+  const locMorning = utcMsToLocationDateAndMin(nextMorningUtcMs, locKey);
+  const blessingDate = locMorning.date;
+
+  // חישוב שעת הנץ החמה ביום ברכת החמה לצורך קפיצה ישירה לבוקר הברכה
+  const loc = LOCATIONS[locKey] || LOCATIONS.jerusalem;
+  const bTz = getLocationTimezone(locKey, blessingDate);
+  const bNoon = findExactSolarNoonData(blessingDate, loc.lat, loc.lon, bTz);
+  const bSunrise = findExactSunAltitudeTime(blessingDate, loc.lat, loc.lon, bTz, -0.833333, true, bNoon);
+
+  const daysUntil = Math.round((Date.UTC(blessingDate.getFullYear(), blessingDate.getMonth(), blessingDate.getDate()) -
+    Date.UTC(refDate.getFullYear(), refDate.getMonth(), refDate.getDate())) / 86400000);
+
+  return {
+    cycleNum,
+    yearInCycle,
+    nextHYear,
+    blessingDate,
+    blessingSunriseMin: bSunrise !== null ? bSunrise : 390,
+    tekufahUtcMs: nextTekufahUtcMs,
+    daysUntil,
+    isToday: daysUntil === 0
+  };
 }

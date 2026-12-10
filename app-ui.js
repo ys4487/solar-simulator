@@ -6,97 +6,404 @@
    6. HALACHIC TABLE & DRAWER SYNC
    ========================================================================= */
 let lastZmanimTableKey = "";
+let activeZmanimProfile = "itim"; // "itim" | "mga" | "baalHatanya"
+try {
+  const savedProf = localStorage.getItem("solarSimZmanimProfile");
+  if (savedProf === "itim" || savedProf === "mga" || savedProf === "baalHatanya") {
+    activeZmanimProfile = savedProf;
+  }
+} catch (e) {}
+
+const ZMANIM_PROFILES_META = {
+  itim: {
+    heading: "לוח זמני היום (שיטת עיתים לבינה)",
+    sub: "שעות זמניות לגר״א (הנץ–שקיעה) ומעלות 16.1° / 11.5° / 8.5°"
+  },
+  mga: {
+    heading: "לוח זמני היום (שיטת מגן אברהם — מג״א)",
+    sub: "שעות זמניות מעלות השחר (72 דק׳ / 16.1°) עד צאת הכוכבים"
+  },
+  baalHatanya: {
+    heading: "לוח זמני היום (שיטת בעל התניא — שו״ע הרב)",
+    sub: "הנץ ושקיעה אמיתיים (1.583°-), עלות 16.9°-, משיכיר 10.2°-, צאת 6°-"
+  }
+};
+
+const OMER_SEFIROT_7 = ["חסד", "גבורה", "תפארת", "נצח", "הוד", "יסוד", "מלכות"];
+const OMER_SEFIROT_IN = ["שבחסד", "שבגבורה", "שבתפארת", "שבנצח", "שבהוד", "שביסוד", "שבמלכות"];
+
+function getOmerDayForHebDate(hMonth, hDay) {
+  if (hMonth === 1 && hDay >= 16 && hDay <= 30) return hDay - 15;       // ט״ז–ל׳ ניסן (1–15)
+  if (hMonth === 2 && hDay >= 1 && hDay <= 29)  return 15 + hDay;       // א׳–כ״ט אייר (16–44)
+  if (hMonth === 3 && hDay >= 1 && hDay <= 5)   return 44 + hDay;       // א׳–ה׳ סיוון (45–49)
+  return 0;
+}
+
+function formatOmerHebrewText(n) {
+  if (n < 1 || n > 49) return "";
+  const onesDays = ["", "יום אחד", "שני ימים", "שלושה ימים", "ארבעה ימים", "חמישה ימים", "שישה ימים", "שבעה ימים", "שמונה ימים", "תשעה ימים", "עשרה ימים"];
+  const teens = ["", "אחד עשר", "שנים עשר", "שלושה עשר", "ארבעה עשר", "חמישה עשר", "שישה עשר", "שבעה עשר", "שמונה עשר", "תשעה עשר"];
+  const onesM = ["", "אחד", "שנים", "שלושה", "ארבעה", "חמישה", "שישה", "שבעה", "שמונה", "תשעה"];
+  const tensM = ["", "", "עשרים", "שלושים", "ארבעים"];
+  const weeksStr = ["", "שבוע אחד", "שני שבועות", "שלושה שבועות", "ארבעה שבועות", "חמישה שבועות", "שישה שבועות", "שבעה שבועות"];
+  const remStr = ["", "ויום אחד", "ושני ימים", "ושלושה ימים", "וארבעה ימים", "וחמישה ימים", "ושישה ימים"];
+
+  let dayPart;
+  if (n <= 10) dayPart = onesDays[n];
+  else if (n <= 19) dayPart = `${teens[n - 10]} יום`;
+  else {
+    const t = Math.floor(n / 10), o = n % 10;
+    dayPart = o === 0 ? `${tensM[t]} יום` : `${onesM[o]} ו${tensM[t]} יום`;
+  }
+
+  if (n < 7) return `היום ${dayPart} לעומר`;
+  const w = Math.floor(n / 7), r = n % 7;
+  if (r === 0) return `היום ${dayPart}, שהם ${weeksStr[w]} לעומר`;
+  return `היום ${dayPart}, שהם ${weeksStr[w]} ${remStr[r]} לעומר`;
+}
+
+function getOmerSefirahLabel(n) {
+  if (n < 1 || n > 49) return "";
+  const inner = OMER_SEFIROT_7[(n - 1) % 7];
+  const outer = OMER_SEFIROT_IN[Math.floor((n - 1) / 7)];
+  return `${inner} ${outer}`;
+}
+
+function getSeasonalHalachaInfo(dateObj, zmanim) {
+  if (!window.hebcal || !window.hebcal.HDate) return null;
+  try {
+    const { HDate } = window.hebcal;
+    const hdDay = new HDate(dateObj);
+    const hdNight = hdDay.next();
+    const dM = hdDay.getMonth(), dD = hdDay.getDate();
+    const nM = hdNight.getMonth(), nD = hdNight.getDate();
+
+    const isErevBedikatChametz = (dM === 1 && dD === 13);
+    const isErevPesach = (dM === 1 && dD === 14);
+    const omerDay = getOmerDayForHebDate(dM, dD);
+    const omerNight = getOmerDayForHebDate(nM, nD);
+    const tzaitForSeason = activeZmanimProfile === "baalHatanya"
+      ? (zmanim.tzait6_0 ?? zmanim.tzait8_5)
+      : zmanim.tzait8_5;
+    const isAfterTzait = tzaitForSeason !== null && activeMinuteOfDay >= tzaitForSeason;
+
+    return {
+      hdDay, hdNight,
+      isErevBedikatChametz,
+      isErevPesach,
+      isErevPesachOnShabbat: isErevPesach && dateObj.getDay() === 6,
+      omerDay,
+      omerNight,
+      tzaitForSeason,
+      isAfterTzait
+    };
+  } catch (e) {
+    return null;
+  }
+}
+
+function jumpToTableMinute(targetMin) {
+  if (targetMin === null || isNaN(targetMin)) return;
+  const normalizedMin = ((targetMin % 1440) + 1440) % 1440;
+  activeMinuteOfDay = normalizedMin;
+  sliderTime.value = Math.floor(normalizedMin);
+  textClock.textContent = formatTime(normalizedMin, isRealTimeClock);
+  toggleDrawer(false);
+  refreshActiveView();
+  updateHalachicTable();
+}
+
+function syncZmanimProfileButtonsUI() {
+  document.querySelectorAll(".zmanim-profile-btn").forEach(btn => {
+    const on = (btn.dataset.profile === activeZmanimProfile);
+    btn.classList.toggle("bg-amber-600", on);
+    btn.classList.toggle("text-white", on);
+    btn.classList.toggle("font-bold", on);
+    btn.classList.toggle("text-slate-300", !on);
+    btn.classList.toggle("font-semibold", !on);
+  });
+  const meta = ZMANIM_PROFILES_META[activeZmanimProfile] || ZMANIM_PROFILES_META.itim;
+  const hEl = document.getElementById("zmanimTableHeading");
+  const sEl = document.getElementById("zmanimTableSubheading");
+  if (hEl) hEl.textContent = meta.heading;
+  if (sEl) sEl.textContent = meta.sub;
+}
 
 function updateHalachicTable() {
   const zmanim = getHalachicTimes();
-  const elevLabelEl = document.getElementById("labelElevationToggle");
-  if (elevLabelEl) elevLabelEl.textContent = `גובה (${zmanim.elevationMeters} מ')`;
+  const optElevEl = document.getElementById("optHorizonElev");
+  if (optElevEl) optElevEl.textContent = `גובה אסטרונומי (${zmanim.elevationMeters} מ׳)`;
 
-  const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${useElevationForSunriseSunset}_${zmanim.elevationMeters}`;
+  if (horizonCalcMode === "topo" && zmanim.topoStatus === "missing" && typeof fetchTopographicHorizonProfile === "function") {
+    fetchTopographicHorizonProfile(activeLocationKey, activeDate);
+  }
+
+  const topoBarEl = document.getElementById("topoHorizonStatusBar");
+  if (topoBarEl) {
+    if (horizonCalcMode !== "topo") {
+      topoBarEl.classList.add("hidden");
+    } else {
+      topoBarEl.classList.remove("hidden");
+      if (zmanim.topoProfile) {
+        const tp = zmanim.topoProfile;
+        const fmtSide = (side, dirLabel, azDeg) => {
+          if (!side) return "";
+          const angStr = `${side.maxAppDeg >= 0 ? "+" : ""}${side.maxAppDeg.toFixed(2)}°`;
+          const desc = side.isOpenSea
+            ? `אופק פתוח / ים (${side.blockingDistKm} ק״מ)`
+            : `רכס ב-${side.blockingDistKm} ק״מ (${side.blockingElevM} מ׳)`;
+          return `${dirLabel} (${Math.round(azDeg)}°): <span dir="ltr" class="font-sci-fi text-amber-300">${angStr}</span> • ${desc}`;
+        };
+        topoBarEl.innerHTML = `⛰️ <strong class="text-emerald-300">פרופיל הרים אמיתי</strong> (גובה קרקע ${tp.obsElevDem} מ׳) — ${fmtSide(tp.rise, "מזרח", tp.azRise)} &nbsp;|&nbsp; ${fmtSide(tp.set, "מערב", tp.azSet)}`;
+      } else if (zmanim.topoStatus === "error") {
+        topoBarEl.innerHTML = `⚠️ לא ניתן לטעון פרופיל הרים (אין חיבור רשת) — מוצג גיבוי לפי גובה אסטרונומי (${zmanim.elevationMeters} מ׳).`;
+      } else {
+        topoBarEl.innerHTML = `⛰️ מודד פרופיל הרים לאורך אזימוט הזריחה והשקיעה...`;
+      }
+    }
+  }
+
+  const seasonal = getSeasonalHalachaInfo(activeDate, zmanim);
+  const fmtZ = (v) => (typeof formatZmanTime === "function" ? formatZmanTime(v) : formatTime(v, true));
+
+  // באנר עונתי: ערב פסח (בדיקת חמץ + אכילה וביעור) וספירת העומר
+  const seasonalEl = document.getElementById("seasonalHalachaBanner");
+  if (seasonalEl) {
+    if (!seasonal || (!seasonal.isErevBedikatChametz && !seasonal.isErevPesach && !seasonal.omerDay && !seasonal.omerNight)) {
+      seasonalEl.classList.add("hidden");
+    } else if (seasonal.isErevBedikatChametz) {
+      seasonalEl.className = "px-3 py-2 border-b border-amber-500/35 bg-amber-950/30 text-[11px] leading-relaxed space-y-1";
+      const tzMin = seasonal.tzaitForSeason;
+      seasonalEl.innerHTML = `
+        <div class="flex items-center justify-between gap-2">
+          <strong class="text-amber-300">🕯️ אור לי״ד בניסן — ליל בדיקת חמץ!</strong>
+          <button type="button" id="btnSeasonalJump1" class="px-2 py-0.5 rounded bg-amber-600/80 hover:bg-amber-500 text-slate-950 text-[10px] font-bold transition cursor-pointer">קפוץ לצאת הכוכבים (${fmtZ(tzMin)})</button>
+        </div>
+        <div class="text-[10px] text-slate-300">בדיקת חמץ מתחילה מיד בצאת הכוכבים. <button type="button" id="btnSeasonalNextErevPesach" class="text-sky-300 hover:text-white underline cursor-pointer">עבור ליום י״ד ניסן לזמני אכילת וביעור חמץ ↵</button></div>
+      `;
+      seasonalEl.querySelector("#btnSeasonalJump1")?.addEventListener("click", () => jumpToTableMinute(tzMin));
+      seasonalEl.querySelector("#btnSeasonalNextErevPesach")?.addEventListener("click", () => adjustActiveDate(1));
+    } else if (seasonal.isErevPesach) {
+      seasonalEl.className = "px-3 py-2 border-b border-orange-500/40 bg-orange-950/30 text-[11px] leading-relaxed space-y-1";
+      const eatTime = activeZmanimProfile === "baalHatanya"
+        ? zmanim.achilatChametzBht
+        : (activeZmanimProfile === "mga" ? zmanim.achilatChametzMga : zmanim.achilatChametzGra);
+      const burnTime = activeZmanimProfile === "baalHatanya"
+        ? zmanim.biurChametzBht
+        : (activeZmanimProfile === "mga" ? zmanim.biurChametzMga : zmanim.biurChametzGra);
+      const profTag = activeZmanimProfile === "baalHatanya" ? "בעל התניא" : (activeZmanimProfile === "mga" ? "מג״א" : "גר״א");
+      const shabNote = seasonal.isErevPesachOnShabbat
+        ? `<div class="text-[10px] text-amber-200 font-semibold">⚠️ ערב פסח שחל בשבת — ביעור החמץ מוקדם ליום שישי י״ג ניסן; סוף זמן אכילה וביטול בשבת בבוקר.</div>`
+        : "";
+      seasonalEl.innerHTML = `
+        <div class="font-bold text-orange-300">🍞 ערב פסח (י״ד בניסן) — זמני חמץ (${profTag})</div>
+        <div class="text-[10px] text-slate-200 flex flex-wrap gap-x-3 gap-y-0.5">
+          <span>סוף אכילת חמץ: <strong dir="ltr" class="font-sci-fi text-amber-300">${fmtZ(eatTime)}</strong></span>
+          <span>סוף ביעור חמץ: <strong dir="ltr" class="font-sci-fi text-orange-300">${fmtZ(burnTime)}</strong></span>
+          ${activeZmanimProfile === "itim" ? `<span class="text-slate-400">(מג״א: אכילה <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.achilatChametzMga)}</span> • ביעור <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.biurChametzMga)}</span>)</span>` : ""}
+        </div>
+        ${shabNote}
+      `;
+    } else {
+      // עונת ספירת העומר (ט״ו ניסן בערב עד ה׳ סיוון)
+      seasonalEl.className = "px-3 py-2 border-b border-emerald-500/35 bg-emerald-950/25 text-[11px] leading-relaxed space-y-1.5";
+      const activeOmerNum = (seasonal.isAfterTzait && seasonal.omerNight > 0)
+        ? seasonal.omerNight
+        : (seasonal.omerDay > 0 ? seasonal.omerDay : seasonal.omerNight);
+      const pct = Math.min(100, Math.round((activeOmerNum / 49) * 100));
+      const specialTag = activeOmerNum === 33
+        ? ` <span class="px-1.5 py-0.5 rounded bg-orange-950 text-orange-300 border border-orange-500/40 text-[9px] font-bold">🔥 ל״ג בעומר</span>`
+        : (activeOmerNum === 29 ? ` <span class="px-1.5 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-500/40 text-[9px] font-bold">פסח שני</span>` : "");
+
+      let mainLine = "";
+      let subLine = "";
+      if (seasonal.isAfterTzait && seasonal.omerNight > 0) {
+        mainLine = `🌾 <strong class="text-emerald-300">ספירת העומר הלילה (יום ${seasonal.omerNight} מתוך 49):</strong>${specialTag}<div class="text-white font-bold mt-0.5">„${formatOmerHebrewText(seasonal.omerNight)}”</div>`;
+        subLine = `<div class="text-[10px] text-emerald-200/85">ספירת היום: <strong>${getOmerSefirahLabel(seasonal.omerNight)}</strong></div>`;
+      } else if (seasonal.omerDay > 0) {
+        mainLine = `🌾 <strong class="text-emerald-300">ספירת העומר (יום ${seasonal.omerDay} מתוך 49):</strong>${specialTag}<div class="text-slate-100 font-semibold mt-0.5">„${formatOmerHebrewText(seasonal.omerDay)}” <span class="text-[10px] text-slate-400">(${getOmerSefirahLabel(seasonal.omerDay)})</span></div>`;
+        if (seasonal.omerNight > 0) {
+          subLine = `<div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-sky-200 pt-0.5">
+            <span>הערב בצאת הכוכבים (<span dir="ltr" class="font-sci-fi text-amber-300">${fmtZ(seasonal.tzaitForSeason)}</span>): <strong>יום ${seasonal.omerNight}</strong> — ${formatOmerHebrewText(seasonal.omerNight)}</span>
+            <button type="button" id="btnJumpOmerTzait" class="px-2 py-0.5 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white text-[9px] font-bold transition cursor-pointer shrink-0">קפוץ לצאת ↵</button>
+          </div>`;
+        } else {
+          subLine = `<div class="text-[10px] text-amber-300">🎉 הערב חג השבועות — סיום מניין 49 ימי העומר!</div>`;
+        }
+      } else {
+        // יום ט״ו בניסן לפני צאת הכוכבים — הערב מתחילה ספירת העומר!
+        mainLine = `🌾 <strong class="text-emerald-300">הערב מתחילה ספירת העומר! (ליל ט״ז בניסן — יום 1 מתוך 49)</strong>`;
+        subLine = `<div class="flex flex-wrap items-center justify-between gap-1 text-[10px] text-sky-200">
+          <span>בצאת הכוכבים (<span dir="ltr" class="font-sci-fi text-amber-300">${fmtZ(seasonal.tzaitForSeason)}</span>): <strong>„${formatOmerHebrewText(1)}”</strong> (${getOmerSefirahLabel(1)})</span>
+          <button type="button" id="btnJumpOmerTzait" class="px-2 py-0.5 rounded bg-emerald-700/80 hover:bg-emerald-600 text-white text-[9px] font-bold transition cursor-pointer shrink-0">קפוץ לצאת ↵</button>
+        </div>`;
+      }
+
+      seasonalEl.innerHTML = `
+        ${mainLine}
+        ${subLine}
+        <div class="w-full h-1.5 rounded-full bg-slate-900 border border-slate-800 overflow-hidden mt-1">
+          <div class="h-full rounded-full bg-gradient-to-l from-emerald-400 to-sky-400" style="width:${pct}%"></div>
+        </div>
+      `;
+      seasonalEl.querySelector("#btnJumpOmerTzait")?.addEventListener("click", () => jumpToTableMinute(seasonal.tzaitForSeason));
+    }
+  }
+
+  const topoSigKey = zmanim.topoProfile
+    ? `${zmanim.topoProfile.obsElevDem}_${zmanim.topoProfile.rise ? zmanim.topoProfile.rise.maxAppDeg.toFixed(2) : "x"}_${zmanim.topoProfile.set ? zmanim.topoProfile.set.maxAppDeg.toFixed(2) : "x"}`
+    : zmanim.topoStatus;
+  const seasonalKey = seasonal ? `${seasonal.isErevPesach ? 1 : 0}_${seasonal.omerNight}_${seasonal.isErevBedikatChametz ? 1 : 0}` : "0";
+  const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${horizonCalcMode}_${activeZmanimProfile}_${seasonalKey}_${zmanim.elevationMeters}_${topoSigKey}_${typeof Astronomy !== 'undefined' ? 1 : 0}`;
 
   if (tableKey !== lastZmanimTableKey) {
     lastZmanimTableKey = tableKey;
     const tbody = document.getElementById("tableZmanimBody");
     tbody.innerHTML = "";
 
-  const eT = zmanim.elevTimes;
-  const rows = [
-    { name: "עלות השחר (מעלות)", method: "16.1° מתחת לאופק (עיתים לבינה)", time: zmanim.alot16, hl: false },
-    { name: "עלות השחר (דקות)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: false },
-    { name: "זמן משיכיר", method: "11.5° (ציצית ותפילין בברכה)", time: zmanim.misheyakir11_5, hl: true },
-    { name: "הנץ החמה", method: (useElevationForSunriseSunset && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורי / גיאומטרי (0.833°-)", time: zmanim.displaySunrise, hl: true },
-    { name: "סוף זמן ק\"ש (מג\"א)", method: "3 שעות זמניות (מעלות השחר)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: false },
-    { name: "סוף זמן ק\"ש (גר\"א)", method: "3 שעות זמניות (מהנץ החמה)", time: zmanim.shemaGra, elevTime: eT?.shemaGra, hl: true },
-    { name: "סוף זמן תפילה (גר\"א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.tefillahGra, elevTime: eT?.tefillahGra, hl: false },
-    { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
-    { name: "מנחה גדולה", method: "חצי שעה זמנית אחר חצות", time: zmanim.minchaGedola, elevTime: eT?.minchaGedola, hl: false },
-    { name: "מנחה קטנה", method: "9.5 שעות זמניות מהנץ", time: zmanim.minchaKetana, elevTime: eT?.minchaKetana, hl: false },
-    { name: "פלג המנחה", method: "10.75 שעות זמניות מהנץ", time: zmanim.plagHaMincha, elevTime: eT?.plagHaMincha, hl: false },
-    { name: "שקיעת החמה", method: (useElevationForSunriseSunset && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורית / 0.833° מתחת לאופק", time: zmanim.displaySunset, hl: true },
-    { name: "בין השמשות", method: "משקיעה עד 8.5° מתחת לאופק", time: zmanim.sunset, isRange: true, end: zmanim.tzait8_5 },
-    { name: "צאת הכוכבים (גאונים)", method: "8.5° (עיתים לבינה / 3 כוכבים)", time: zmanim.tzait8_5, hl: true },
-    { name: "צאת הכוכבים (ר\"ת)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: false }
-  ];
+    const eT = zmanim.elevTimes;
+    const tp = zmanim.topoProfile;
+    const riseMethodStr = (horizonCalcMode === "topo" && tp && tp.rise)
+      ? `נראה טופוגרפית (${tp.rise.maxAppDeg >= 0 ? "+" : ""}${tp.rise.maxAppDeg.toFixed(2)}° • ${tp.rise.isOpenSea ? "אופק פתוח" : tp.rise.blockingDistKm + " ק״מ"})`
+      : ((horizonCalcMode !== "sea" && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורי / גיאומטרי (0.833°-)");
+    const setMethodStr = (horizonCalcMode === "topo" && tp && tp.set)
+      ? `נראית טופוגרפית (${tp.set.maxAppDeg >= 0 ? "+" : ""}${tp.set.maxAppDeg.toFixed(2)}° • ${tp.set.isOpenSea ? "אופק פתוח" : tp.set.blockingDistKm + " ק״מ"})`
+      : ((horizonCalcMode !== "sea" && zmanim.elevationMeters > 0) ? `גובה אסטרונומי (${zmanim.elevationMeters} מ')` : "מישורית / 0.833° מתחת לאופק");
+    const secTitle = (horizonCalcMode === "topo" && tp) ? "חישוב לפי הנץ ושקיעה נראים טופוגרפית" : "חישוב אסטרונומי לפי גובה";
+    const omerTzaitNote = (seasonal && seasonal.omerNight > 0) ? ` • 🌾 ספירת העומר (יום ${seasonal.omerNight})` : "";
+    const bedikaNote = (seasonal && seasonal.isErevBedikatChametz) ? " • 🕯️ בדיקת חמץ" : "";
 
-  rows.forEach(r => {
-    const targetMin = r.isRange
-      ? (r.time !== null && r.end !== null ? (r.time + r.end) / 2 : null)
-      : r.time;
-    const isClickable = targetMin !== null && !isNaN(targetMin);
-
-    const tr = document.createElement("tr");
-    const baseClass = r.hl
-      ? "bg-sky-950/30 hover:bg-sky-900/50 text-slate-100"
-      : "hover:bg-slate-800/70 text-slate-300";
-    tr.className = `${baseClass} ${isClickable ? "cursor-pointer transition" : ""}`;
-
-    if (isClickable) {
-      tr.title = "לחץ לקפיצה לשעה זו";
-      tr.addEventListener("click", () => {
-        const normalizedMin = ((targetMin % 1440) + 1440) % 1440;
-        activeMinuteOfDay = normalizedMin;
-        sliderTime.value = Math.floor(normalizedMin);
-        textClock.textContent = formatTime(normalizedMin, isRealTimeClock);
-
-        toggleDrawer(false);
-        refreshActiveView();
-        updateHalachicTable();
-      });
-    }
-
-    const tdName = document.createElement("td");
-    tdName.className = "p-2 font-semibold";
-    tdName.textContent = r.name;
-
-    const tdMethod = document.createElement("td");
-    tdMethod.className = "p-2 text-slate-400 text-[10px]";
-    tdMethod.textContent = r.method;
-
-    const tdTime = document.createElement("td");
-    tdTime.className = "p-2 text-left font-sci-fi font-bold text-amber-300";
-    if (r.isRange) {
-      tdTime.textContent = `${formatTime(r.time)} - ${formatTime(r.end)}`;
-    } else if (r.elevTime !== null && r.elevTime !== undefined) {
-      tdTime.innerHTML = `<span class="text-cyan-300 text-[10px] font-normal ml-1.5" title="חישוב אסטרונומי לפי גובה">(${formatTime(r.elevTime)})</span><span>${formatTime(r.time)}</span>`;
+    let rows;
+    if (activeZmanimProfile === "mga") {
+      rows = [
+        { name: "עלות השחר (90 דק׳)", method: "90 דקות שוות לפני הנץ (לחומרא)", time: zmanim.alot90min, hl: false },
+        { name: "עלות השחר (מג״א 72 דק׳)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: true },
+        { name: "עלות השחר (16.1°)", method: "16.1° מתחת לאופק (72 דק׳ זמניות)", time: zmanim.alot16, hl: false },
+        { name: "זמן משיכיר (מג״א / משנ״ב)", method: "11.0° מתחת לאופק (טלית ותפילין)", time: zmanim.misheyakir11_0, hl: false },
+        { name: "הנץ החמה", method: riseMethodStr, time: zmanim.displaySunrise, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunrise !== zmanim.displaySunrise) ? zmanim.sunrise : null, hl: true },
+        { name: "סוף זמן ק״ש (מג״א 72 דק׳)", method: "3 שעות זמניות (מעלות 72 עד צאת 72)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: true },
+        { name: "סוף זמן ק״ש (מג״א 16.1°)", method: "3 שעות זמניות (מ-16.1°- עד 16.1°-)", time: zmanim.shemaMga16, hl: false },
+        { name: "סוף זמן תפילה (מג״א 72 דק׳)", method: "4 שעות זמניות (מעלות 72 עד צאת 72)", time: zmanim.tefillahMga, elevTime: eT?.tefillahMga, hl: true },
+        { name: "סוף זמן תפילה (מג״א 16.1°)", method: "4 שעות זמניות (מ-16.1°- עד 16.1°-)", time: zmanim.tefillahMga16, hl: false },
+        ...(seasonal && seasonal.isErevPesach ? [
+          { name: "🍞 סוף אכילת חמץ (מג״א)", method: "4 שעות זמניות (מג״א 72 דק׳)", time: zmanim.achilatChametzMga, elevTime: eT?.achilatChametzMga, seasonalRow: true },
+          { name: "🔥 סוף ביעור חמץ (מג״א)", method: "5 שעות זמניות (מג״א 72 דק׳)", time: zmanim.biurChametzMga, elevTime: eT?.biurChametzMga, seasonalRow: true },
+          { name: "🔥 ביעור חמץ (מג״א 16.1°)", method: "5 שעות זמניות (16.1°- לחומרא)", time: zmanim.biurChametzMga16, seasonalRow: true }
+        ] : []),
+        { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
+        { name: "מנחה גדולה (מג״א)", method: "6.5 שעות זמניות מעלות (מינ׳ 30 דק׳)", time: zmanim.minchaGedolaMga, elevTime: eT?.minchaGedolaMga, hl: false },
+        { name: "מנחה קטנה (מג״א)", method: "9.5 שעות זמניות מעלות 72", time: zmanim.minchaKetanaMga, elevTime: eT?.minchaKetanaMga, hl: false },
+        { name: "פלג המנחה (מג״א)", method: "10.75 שעות זמניות מעלות 72", time: zmanim.plagHaMinchaMga, elevTime: eT?.plagHaMinchaMga, hl: false },
+        { name: "שקיעת החמה", method: setMethodStr, time: zmanim.displaySunset, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunset !== zmanim.displaySunset) ? zmanim.sunset : null, hl: true },
+        { name: "צאת הכוכבים (3 כוכבים)", method: `8.5° מתחת לאופק${omerTzaitNote}${bedikaNote}`, time: zmanim.tzait8_5, hl: true },
+        { name: "צאת הכוכבים (ר״ת / מג״א)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: true }
+      ];
+    } else if (activeZmanimProfile === "baalHatanya") {
+      rows = [
+        { name: "עלות השחר (בעל התניא)", method: "16.9° מתחת לאופק (שו״ע הרב)", time: zmanim.alot16_9, hl: true },
+        { name: "זמן משיכיר (טלית ותפילין)", method: "10.2° מתחת לאופק (בעל התניא)", time: zmanim.misheyakir10_2, hl: true },
+        { name: "הנץ החמה האמיתי (ב״ה)", method: "1.583° מתחת לאופק (בסיס השעות)", time: zmanim.baalHatanyaSunrise, hl: true },
+        { name: "הנץ החמה הנראה", method: riseMethodStr, time: zmanim.displaySunrise, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunrise !== zmanim.displaySunrise) ? zmanim.sunrise : null, hl: false },
+        { name: "סוף זמן ק״ש (בעל התניא)", method: "3 שעות זמניות (מהנץ האמיתי)", time: zmanim.shemaBht, hl: true },
+        { name: "סוף זמן תפילה (בעל התניא)", method: "4 שעות זמניות (מהנץ האמיתי)", time: zmanim.tefillahBht, hl: false },
+        ...(seasonal && seasonal.isErevPesach ? [
+          { name: "🍞 סוף אכילת חמץ (ב״ה)", method: "4 שעות זמניות (בעל התניא)", time: zmanim.achilatChametzBht, seasonalRow: true },
+          { name: "🔥 סוף ביעור חמץ (ב״ה)", method: "5 שעות זמניות (בעל התניא)", time: zmanim.biurChametzBht, seasonalRow: true }
+        ] : []),
+        { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
+        { name: "מנחה גדולה (בעל התניא)", method: "חצי שעה זמנית אחר חצות (מינ׳ 30 דק׳)", time: zmanim.minchaGedolaBht, hl: false },
+        { name: "מנחה קטנה (בעל התניא)", method: "9.5 שעות זמניות מהנץ האמיתי", time: zmanim.minchaKetanaBht, hl: false },
+        { name: "פלג המנחה (בעל התניא)", method: "10.75 שעות זמניות מהנץ האמיתי", time: zmanim.plagHaMinchaBht, hl: false },
+        { name: "שקיעת החמה הנראית", method: setMethodStr, time: zmanim.displaySunset, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunset !== zmanim.displaySunset) ? zmanim.sunset : null, hl: false },
+        { name: "שקיעה אמיתית (בעל התניא)", method: "1.583° מתחת לאופק (סוף היום)", time: zmanim.baalHatanyaSunset, hl: true },
+        { name: "צאת הכוכבים (בעל התניא)", method: `6.0° מתחת לאופק (3 כוכבים בינוניים)${omerTzaitNote}${bedikaNote}`, time: zmanim.tzait6_0, hl: true },
+        { name: "צאת השבת / כוכבים קטנים", method: "8.5° מתחת לאופק (לחומרא)", time: zmanim.tzait8_5, hl: false }
+      ];
     } else {
-      tdTime.textContent = formatTime(r.time);
+      // עיתים לבינה (גר״א + הפניית מג״א לק״ש וחמץ)
+      rows = [
+        { name: "עלות השחר (מעלות)", method: "16.1° מתחת לאופק (עיתים לבינה)", time: zmanim.alot16, hl: false },
+        { name: "עלות השחר (דקות)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: false },
+        { name: "זמן משיכיר", method: "11.5° (ציצית ותפילין בברכה)", time: zmanim.misheyakir11_5, hl: true },
+        { name: "הנץ החמה", method: riseMethodStr, time: zmanim.displaySunrise, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunrise !== zmanim.displaySunrise) ? zmanim.sunrise : null, hl: true },
+        { name: "סוף זמן ק\"ש (מג\"א)", method: "3 שעות זמניות (מעלות השחר)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: false },
+        { name: "סוף זמן ק\"ש (גר\"א)", method: "3 שעות זמניות (מהנץ החמה)", time: zmanim.shemaGra, elevTime: eT?.shemaGra, hl: true },
+        { name: "סוף זמן תפילה (גר\"א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.tefillahGra, elevTime: eT?.tefillahGra, hl: false },
+        ...(seasonal && seasonal.isErevPesach ? [
+          { name: "🍞 סוף אכילת חמץ (מג״א)", method: "4 שעות זמניות (מעלות 72 דק׳)", time: zmanim.achilatChametzMga, elevTime: eT?.achilatChametzMga, seasonalRow: true },
+          { name: "🍞 סוף אכילת חמץ (גר״א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.achilatChametzGra, elevTime: eT?.achilatChametzGra, seasonalRow: true },
+          { name: "🔥 סוף ביעור חמץ (מג״א)", method: "5 שעות זמניות (מעלות 72 דק׳)", time: zmanim.biurChametzMga, elevTime: eT?.biurChametzMga, seasonalRow: true },
+          { name: "🔥 סוף ביעור חמץ (גר״א)", method: "5 שעות זמניות (מהנץ החמה)", time: zmanim.biurChametzGra, elevTime: eT?.biurChametzGra, seasonalRow: true }
+        ] : []),
+        { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
+        { name: "מנחה גדולה", method: "חצי שעה זמנית אחר חצות", time: zmanim.minchaGedola, elevTime: eT?.minchaGedola, hl: false },
+        { name: "מנחה קטנה", method: "9.5 שעות זמניות מהנץ", time: zmanim.minchaKetana, elevTime: eT?.minchaKetana, hl: false },
+        { name: "פלג המנחה", method: "10.75 שעות זמניות מהנץ", time: zmanim.plagHaMincha, elevTime: eT?.plagHaMincha, hl: false },
+        { name: "שקיעת החמה", method: setMethodStr, time: zmanim.displaySunset, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunset !== zmanim.displaySunset) ? zmanim.sunset : null, hl: true },
+        { name: "בין השמשות", method: "משקיעה עד 8.5° מתחת לאופק", time: zmanim.sunset, isRange: true, end: zmanim.tzait8_5 },
+        { name: "צאת הכוכבים (גאונים)", method: `8.5° (עיתים לבינה / 3 כוכבים)${omerTzaitNote}${bedikaNote}`, time: zmanim.tzait8_5, hl: true },
+        { name: "צאת הכוכבים (ר\"ת)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: false }
+      ];
     }
 
-    tr.appendChild(tdName);
-    tr.appendChild(tdMethod);
-    tr.appendChild(tdTime);
-    tbody.appendChild(tr);
-  });
+    rows.forEach(r => {
+      const targetMin = r.isRange
+        ? (r.time !== null && r.end !== null ? (r.time + r.end) / 2 : null)
+        : r.time;
+      const isClickable = targetMin !== null && !isNaN(targetMin);
+
+      const tr = document.createElement("tr");
+      const baseClass = r.seasonalRow
+        ? "bg-orange-950/40 hover:bg-orange-900/55 text-orange-100"
+        : (r.hl
+          ? "bg-sky-950/30 hover:bg-sky-900/50 text-slate-100"
+          : "hover:bg-slate-800/70 text-slate-300");
+      tr.className = `${baseClass} ${isClickable ? "cursor-pointer transition" : ""}`;
+
+      if (isClickable) {
+        tr.title = "לחץ לקפיצה לשעה זו";
+        tr.addEventListener("click", () => jumpToTableMinute(targetMin));
+      }
+
+      const tdName = document.createElement("td");
+      tdName.className = "p-2 font-semibold";
+      tdName.textContent = r.name;
+
+      const tdMethod = document.createElement("td");
+      tdMethod.className = "p-2 text-slate-400 text-[10px]";
+      tdMethod.textContent = r.method;
+
+      const tdTime = document.createElement("td");
+      tdTime.className = `p-2 text-left font-sci-fi font-bold ${r.seasonalRow ? "text-orange-300" : "text-amber-300"} whitespace-nowrap tabular-nums`;
+      if (r.isRange) {
+        tdTime.textContent = `${fmtZ(r.time)} - ${fmtZ(r.end)}`;
+      } else if (r.seaRefTime !== null && r.seaRefTime !== undefined) {
+        tdTime.innerHTML = `<span class="text-slate-400 text-[10px] font-normal ml-1.5" title="זמן מישורי (גובה הים)">(${fmtZ(r.seaRefTime)})</span><span class="${horizonCalcMode === "topo" && tp ? "text-emerald-300" : "text-amber-300"}">${fmtZ(r.time)}</span>`;
+      } else if (r.elevTime !== null && r.elevTime !== undefined) {
+        tdTime.innerHTML = `<span class="text-cyan-300 text-[10px] font-normal ml-1.5" title="${secTitle}">(${fmtZ(r.elevTime)})</span><span>${fmtZ(r.time)}</span>`;
+      } else {
+        tdTime.textContent = fmtZ(r.time);
+      }
+
+      tr.appendChild(tdName);
+      tr.appendChild(tdMethod);
+      tr.appendChild(tdTime);
+      tbody.appendChild(tr);
+    });
   }
 
   d3.select("#statDeclination").text(`${zmanim.dec >= 0 ? '+' : ''}${zmanim.dec.toFixed(1)}°`);
   d3.select("#statEoT").text(`${zmanim.eot >= 0 ? '+' : ''}${zmanim.eot.toFixed(1)} דק'`);
-  const dH = Math.floor(zmanim.dayGra / 60);
-  const dM = Math.floor(zmanim.dayGra % 60);
-  d3.select("#statDayLength").text(`${dH}:${String(dM).padStart(2, '0')} ש'`);
+  if (zmanim.dayGra !== null && !isNaN(zmanim.dayGra)) {
+    const dH = Math.floor(zmanim.dayGra / 60);
+    const dM = Math.floor(zmanim.dayGra % 60);
+    d3.select("#statDayLength").text(`${dH}:${String(dM).padStart(2, '0')} ש'`);
+  } else {
+    d3.select("#statDayLength").text("--:--");
+  }
   d3.select("#statMaxAlt").text(`${zmanim.maxAlt.toFixed(1)}°`);
-  d3.select("#statShaaGra").text(`${zmanim.shaaGra.toFixed(1)} דק'`);
-  d3.select("#statShaaMga").text(`${zmanim.shaaMga.toFixed(1)} דק'`);
+  d3.select("#statShaaGra").text(zmanim.shaaGra !== null ? `${zmanim.shaaGra.toFixed(2)} דק'` : "--");
+  d3.select("#statShaaMga").text(zmanim.shaaMga !== null ? `${zmanim.shaaMga.toFixed(2)} דק'` : "--");
   d3.select("#statMoonPhase").text(`${Math.round(zmanim.moonFraction * 100)}% (${zmanim.moonPhaseLabel})`);
   d3.select("#statMoonAge").text(`${zmanim.moonAge.toFixed(1)} ימים`);
 
@@ -106,16 +413,16 @@ function updateHalachicTable() {
 
   let badgeLabel = "לילה";
   let badgeClass = "bg-indigo-950 text-indigo-300 border-indigo-700";
-  if (activeMinuteOfDay >= zmanim.alot16 && activeMinuteOfDay < zmanim.misheyakir11_5) {
+  if (zmanim.alot16 !== null && zmanim.misheyakir11_5 !== null && activeMinuteOfDay >= zmanim.alot16 && activeMinuteOfDay < zmanim.misheyakir11_5) {
     badgeLabel = "עלות השחר (16.1°-)";
     badgeClass = "bg-amber-950 text-amber-300 border-amber-600";
-  } else if (activeMinuteOfDay >= zmanim.misheyakir11_5 && activeMinuteOfDay < zmanim.sunrise) {
+  } else if (zmanim.misheyakir11_5 !== null && zmanim.sunrise !== null && activeMinuteOfDay >= zmanim.misheyakir11_5 && activeMinuteOfDay < zmanim.sunrise) {
     badgeLabel = "משיכיר (ציצית ותפילין)";
     badgeClass = "bg-cyan-950 text-cyan-300 border-cyan-600";
-  } else if (activeMinuteOfDay >= zmanim.sunrise && activeMinuteOfDay < zmanim.sunset) {
+  } else if (zmanim.sunrise !== null && zmanim.sunset !== null && activeMinuteOfDay >= zmanim.sunrise && activeMinuteOfDay < zmanim.sunset) {
     badgeLabel = "יום (מעל האופק)";
     badgeClass = "bg-emerald-950 text-emerald-300 border-emerald-600";
-  } else if (activeMinuteOfDay >= zmanim.sunset && activeMinuteOfDay < zmanim.tzait8_5) {
+  } else if (zmanim.sunset !== null && zmanim.tzait8_5 !== null && activeMinuteOfDay >= zmanim.sunset && activeMinuteOfDay < zmanim.tzait8_5) {
     badgeLabel = "בין השמשות";
     badgeClass = "bg-rose-950 text-rose-300 border-rose-600";
   }
@@ -126,6 +433,12 @@ function updateHalachicTable() {
 
   const isAfterSunset = Boolean(zmanim.sunset !== null && activeMinuteOfDay >= zmanim.sunset);
   if (typeof updateHebrewDateUI === "function") updateHebrewDateUI(isAfterSunset);
+  if (typeof updateTekufotPanel === "function") updateTekufotPanel();
+  if (typeof refreshSelectedEclipseForActiveCity === "function") refreshSelectedEclipseForActiveCity();
+  if (typeof renderPhenomenaList === "function") renderPhenomenaList(false);
+  if (typeof updateChazalSkyDrawerList === "function") updateChazalSkyDrawerList(false);
+  if (typeof syncGlobalCrescentMapOnDateOrCityChange === "function") syncGlobalCrescentMapOnDateOrCityChange();
+  if (typeof renderRambamKhPanel === "function") renderRambamKhPanel(false);
 }
 
 /* =========================================================================
@@ -518,19 +831,142 @@ document.getElementById("selectLocation").addEventListener("change", (e) => {
   updateHalachicTable();
 });
 
+// --- ארבע התקופות המדויקות (אסטרונומית / שמואל / רב אדא) ומחזור ברכת החמה ---
+let activeTekufahMethod = "astro"; // "astro" | "shmuel" | "ravAda"
+let lastTekufotRenderKey = "";
+let lastTekufotData = null;
+let lastBirkatHaChamaData = null;
+
+function updateTekufotPanel(force = false) {
+  if (typeof getAllTekufotForHebrewYear !== "function" || typeof utcMsToLocationDateAndMin !== "function") return;
+
+  let hYear = activeDate.getFullYear() + 3760;
+  let hYearLabel = `${activeDate.getFullYear()}`;
+  if (window.hebcal && window.hebcal.HDate) {
+    const hd = new window.hebcal.HDate(activeDate);
+    hYear = hd.getFullYear();
+    hYearLabel = typeof window.hebcal.gematriya === "function" ? window.hebcal.gematriya(hYear) : `${hYear}`;
+  } else if (activeDate.getMonth() >= 8) {
+    hYear += 1;
+  }
+
+  const hasAstroSeasons = typeof Astronomy !== "undefined" && typeof Astronomy.Seasons === "function" ? 1 : 0;
+  const hasHebcal = window.hebcal && window.hebcal.HDate ? 1 : 0;
+  const renderKey = `${hYear}_${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${activeTekufahMethod}_${hasAstroSeasons}_${hasHebcal}`;
+  if (!force && renderKey === lastTekufotRenderKey) return;
+  lastTekufotRenderKey = renderKey;
+
+  const data = getAllTekufotForHebrewYear(hYear);
+  lastTekufotData = data;
+
+  const yearBadge = document.getElementById("tekufotYearBadge");
+  if (yearBadge) yearBadge.textContent = hYearLabel;
+
+  const methodSet = data[activeTekufahMethod] || data.astro;
+  const seasonKeys = ["nissan", "tammuz", "tishrei", "tevet"];
+  const fmtDMY = (d) => `${String(d.getDate()).padStart(2, "0")}/${String(d.getMonth() + 1).padStart(2, "0")}/${d.getFullYear()}`;
+  const dowShort = ["א׳", "ב׳", "ג׳", "ד׳", "ה׳", "ו׳", "שבת"];
+
+  seasonKeys.forEach(sk => {
+    const item = methodSet[sk];
+    if (!item) return;
+    const locDt = utcMsToLocationDateAndMin(item.utcMs, activeLocationKey);
+    const timeEl = document.getElementById(`tekufahTime_${sk}`);
+    const hebEl = document.getElementById(`tekufahHeb_${sk}`);
+    if (timeEl) {
+      timeEl.textContent = `${fmtDMY(locDt.date)} • ${formatTime(locDt.minuteOfDay)}`;
+      timeEl.title = item.jmtTime ? `שעת התקופה הממוצעת בירושלים (JMT): ${item.jmtTime}` : "זמן אסטרונומי מדויק בשעון העיר הפעילה";
+    }
+    if (hebEl) {
+      let hStr = `יום ${dowShort[locDt.date.getDay()]}`;
+      if (window.hebcal && window.hebcal.HDate) {
+        const hd = new window.hebcal.HDate(locDt.date);
+        hStr = `יום ${dowShort[locDt.date.getDay()]}, ${hd.renderGematriya(true)}`;
+      }
+      hebEl.textContent = hStr;
+    }
+  });
+
+  // השוואה קומפקטית של תקופת ניסן בין שלוש השיטות (מדגימה את הפער ההיסטורי ביניהן)
+  const cmpEl = document.getElementById("tekufotCompareBox");
+  if (cmpEl) {
+    const aN = utcMsToLocationDateAndMin(data.astro.nissan.utcMs, activeLocationKey);
+    const rN = utcMsToLocationDateAndMin(data.ravAda.nissan.utcMs, activeLocationKey);
+    const sN = utcMsToLocationDateAndMin(data.shmuel.nissan.utcMs, activeLocationKey);
+    const diffRaDays = ((data.ravAda.nissan.utcMs - data.astro.nissan.utcMs) / 86400000).toFixed(1);
+    const diffShDays = ((data.shmuel.nissan.utcMs - data.astro.nissan.utcMs) / 86400000).toFixed(1);
+    const fmtShort = (ld) => `${String(ld.date.getDate()).padStart(2, "0")}/${String(ld.date.getMonth() + 1).padStart(2, "0")} ${formatTime(ld.minuteOfDay)}`;
+    cmpEl.innerHTML =
+      `<div class="font-bold text-slate-200 mb-0.5">השוואת תקופת ניסן (${hYearLabel}):</div>` +
+      `☀️ אסטרונומית: <span dir="ltr" class="font-sci-fi text-emerald-300">${fmtShort(aN)}</span><br>` +
+      `📐 רב אדא: <span dir="ltr" class="font-sci-fi text-sky-300">${fmtShort(rN)}</span> <span class="text-slate-400">(${Number(diffRaDays) >= 0 ? "+" : ""}${diffRaDays} ימים)</span><br>` +
+      `📜 שמואל: <span dir="ltr" class="font-sci-fi text-amber-300">${fmtShort(sN)}</span> <span class="text-slate-400">(${Number(diffShDays) >= 0 ? "+" : ""}${diffShDays} ימים)</span>`;
+  }
+
+  // מחזור החמה (28 שנים) וברכת החמה
+  const bhEl = document.getElementById("birkatHaChamaText");
+  const bhBtnLbl = document.getElementById("labelJumpBirkatHaChama");
+  if (bhEl && typeof getBirkatHaChamaInfo === "function") {
+    const bh = getBirkatHaChamaInfo(activeDate, hYear, activeLocationKey);
+    lastBirkatHaChamaData = bh;
+
+    let nextHebStr = `${bh.nextHYear}`;
+    if (window.hebcal && window.hebcal.HDate) {
+      nextHebStr = new window.hebcal.HDate(bh.blessingDate).renderGematriya(true);
+    }
+    const gStr = fmtDMY(bh.blessingDate);
+    let countdownStr;
+    if (bh.isToday) {
+      countdownStr = `<span class="text-emerald-300 font-bold">היום בבוקר! 🎉</span>`;
+    } else if (bh.daysUntil > 0) {
+      const yrs = Math.floor(bh.daysUntil / 365.2425);
+      const remD = Math.max(0, Math.round(bh.daysUntil - yrs * 365.2425));
+      countdownStr = yrs > 0
+        ? `עוד <span class="font-sci-fi text-amber-300">${yrs}</span> שנים ו-<span class="font-sci-fi text-amber-300">${remD}</span> ימים (${bh.daysUntil.toLocaleString()} ימים)`
+        : `עוד <span class="font-sci-fi text-amber-300">${bh.daysUntil}</span> ימים`;
+    } else {
+      countdownStr = `חלף לפני ${Math.abs(bh.daysUntil).toLocaleString()} ימים`;
+    }
+
+    bhEl.innerHTML =
+      `<strong class="text-amber-300">☀️ מחזור החמה (שמואל):</strong> מחזור <span class="font-sci-fi">${bh.cycleNum}</span> • שנה <span class="font-sci-fi text-white font-bold">${bh.yearInCycle}</span> מתוך 28<br>` +
+      `ברכת החמה הבאה: <strong class="text-white">יום ד׳, ${nextHebStr}</strong> (<span dir="ltr" class="font-sci-fi text-amber-300">${gStr}</span>) • ${countdownStr}`;
+
+    if (bhBtnLbl) {
+      bhBtnLbl.textContent = `☀️ קפוץ לבוקר ברכת החמה — ${nextHebStr} (${gStr})`;
+    }
+  }
+}
+
+document.querySelectorAll(".tekufah-method-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    activeTekufahMethod = btn.dataset.method || "astro";
+    document.querySelectorAll(".tekufah-method-btn").forEach(b => {
+      const on = (b === btn);
+      b.classList.toggle("bg-sky-600", on);
+      b.classList.toggle("text-white", on);
+      b.classList.toggle("font-bold", on);
+      b.classList.toggle("text-slate-300", !on);
+      b.classList.toggle("font-semibold", !on);
+    });
+    updateTekufotPanel(true);
+  });
+});
+
 document.querySelectorAll(".season-pill").forEach(pill => {
   pill.addEventListener("click", () => {
-    const m = parseInt(pill.dataset.m) - 1;
-    const d = parseInt(pill.dataset.d);
+    const sk = pill.dataset.season;
+    if (!sk) return;
+    if (!lastTekufotData) updateTekufotPanel(true);
+    const methodSet = lastTekufotData && (lastTekufotData[activeTekufahMethod] || lastTekufotData.astro);
+    const entry = methodSet && methodSet[sk];
+    if (!entry) return;
 
-    let targetYear = activeDate.getFullYear();
-    if (window.hebcal && window.hebcal.HDate) {
-      const hYear = new window.hebcal.HDate(activeDate).getFullYear();
-      // תקופות תשרי (9) וטבת (12) שייכות לתחילת השנה העברית, וניסן (3) ותמוז (6) לשנה הלועזית שאחריה
-      targetYear = (m >= 8) ? (hYear - 3761) : (hYear - 3760);
-    }
-
-    activeDate = new Date(targetYear, m, d);
+    const locDt = utcMsToLocationDateAndMin(entry.utcMs, activeLocationKey);
+    activeDate = new Date(locDt.date.getTime());
+    activeMinuteOfDay = locDt.minuteOfDay;
+    sliderTime.value = Math.floor(activeMinuteOfDay);
+    textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
     updateDateDisplay();
     toggleDrawer(false);
     refreshActiveView();
@@ -538,47 +974,20 @@ document.querySelectorAll(".season-pill").forEach(pill => {
   });
 });
 
-document.querySelectorAll(".eclipse-btn").forEach(btn => {
-  btn.addEventListener("click", () => {
-    const y = parseInt(btn.dataset.y);
-    const m = parseInt(btn.dataset.m) - 1;
-    const d = parseInt(btn.dataset.d);
-    const utcMin = parseInt(btn.dataset.utc);
-    const cityId = btn.dataset.city;
-
-    // 1. מעבר אוטומטי לעיר הצפייה של הליקוי
-    if (cityId && typeof selectCityAndDive === "function") {
-      selectCityAndDive(cityId, false);
-    }
-
-    // 2. המרת שעת השיא מ-UTC לשעה המקומית של העיר שנבחרה
-    activeDate = new Date(y, m, d);
-    const tz = getLocationTimezone(activeLocationKey, activeDate);
-    let localMin = utcMin + (tz * 60);
-
-    while (localMin < 0) {
-      localMin += 1440;
-      activeDate.setDate(activeDate.getDate() - 1);
-    }
-    while (localMin >= 1440) {
-      localMin -= 1440;
-      activeDate.setDate(activeDate.getDate() + 1);
-    }
-
-    activeMinuteOfDay = localMin;
-    sliderTime.value = Math.floor(localMin);
-    textClock.textContent = formatTime(localMin, isRealTimeClock);
-    updateDateDisplay();
-
-    if (threeEarthMesh) {
-      focusOnObject(threeEarthMesh);
-    }
-
-    toggleDrawer(false);
-    refreshActiveView();
-    updateHalachicTable();
-  });
+document.getElementById("btnJumpBirkatHaChama")?.addEventListener("click", () => {
+  if (!lastBirkatHaChamaData) updateTekufotPanel(true);
+  if (!lastBirkatHaChamaData) return;
+  activeDate = new Date(lastBirkatHaChamaData.blessingDate.getTime());
+  activeMinuteOfDay = lastBirkatHaChamaData.blessingSunriseMin;
+  sliderTime.value = Math.floor(activeMinuteOfDay);
+  textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
+  updateDateDisplay();
+  toggleDrawer(false);
+  refreshActiveView();
+  updateHalachicTable();
 });
+
+// מנוע הליקויים הדינמי מנוהל כעת ב-eclipses-engine.js
 
 function adjustActiveDate(deltaDays, deltaMonths = 0, deltaYears = 0) {
   if (deltaYears !== 0) activeDate.setFullYear(activeDate.getFullYear() + deltaYears);
@@ -601,6 +1010,9 @@ document.getElementById("btnStepToday")?.addEventListener("click", () => {
   sliderTime.value = Math.floor(activeMinuteOfDay);
 
   setTimeSpeedLevel(1);
+  if (typeof resetEclipseYearToDate === "function") {
+    resetEclipseYearToDate(activeDate);
+  }
 
   updateDateDisplay();
   refreshActiveView();
@@ -833,6 +1245,8 @@ function syncSpaceAllOrbitsState(checked) {
   if (cbZ) cbZ.checked = on;
   const cbSat = document.getElementById("chkSpaceSatelliteOrbits");
   if (cbSat) cbSat.checked = on;
+  const cbScOrb = document.getElementById("chkSpaceSpacecraftOrbits");
+  if (cbScOrb) cbScOrb.checked = on;
   ["chkMinorOrbitDwarfs", "chkMinorOrbitAsteroids", "chkMinorOrbitComets"].forEach(id => {
     const el = document.getElementById(id);
     if (el) el.checked = on;
@@ -1034,6 +1448,12 @@ const MENU_HELP_TOPICS = {
     body: "מציג את קווי הגבול הרשמיים של האיגוד האסטרונומי הבינלאומי (IAU) המחלקים את כל כיפת השמיים ל-88 אזורים מדויקים — כך שכל כוכב או גלקסיה שייכים לקבוצה מוגדרת.",
     tip: "קיצור מקלדת מהיר במבט אופק: B."
   },
+  chazalSky: {
+    icon: "✡️",
+    title: "שמיים במסורת ישראל וחז״ל",
+    body: "שכבה ייעודית המדגישה על כיפת השמיים את גרמי השמיים והקבוצות המוזכרים במקרא, בגמרא (ברכות נ״ח–נ״ט) ובפרשנים: כימה (M45), כסיל (אוריון), עש על בניה (העגלה הגדולה), נחש בריח (הדרקון), חדרי תימן (שמי הדרום העמוק), נהר דינור (שביל החלב) וציר הצפון.",
+    tip: "פתח את אקורדיון ✡️ שמיים במסורת ישראל וחז״ל בלוח הבקרה לקריאת הפסוקים ודברי חז״ל ולקפיצה ישירה לכל קבוצה בשמי הלילה."
+  },
   constArt: {
     icon: "🎨",
     title: "איורי קבוצות כוכבים",
@@ -1064,6 +1484,12 @@ const MENU_HELP_TOPICS = {
     body: "בזום טלסקופי עמוק, המערכת שולפת בזמן אמת כוכבים חלשים במיוחד (עד בהירות 16) ממאגר לוויין החלל האירופי Gaia DR3 עבור האזור שאליו אתה מביט.",
     tip: "דורש חיבור אינטרנט פעיל וממלא את שדה הראייה בטלסקופ במאות כוכבים אמיתיים."
   },
+  spacecraft: {
+    icon: "🚀",
+    title: "חלליות במערכת השמש (וויאג׳ר, ניו הורייזונס, פארקר, JWST וג׳ונו)",
+    body: "מציג בזמן אמת במערכת השמש התלת-ממדית את 6 משימות החלל האיקוניות ביותר ואת מסלוליהן: וויאג׳ר 1 ו-2 בדרכן בחלל הבין-כוכבי, ניו הורייזונס בחגורת קויפר, פארקר הצוללת לעטרת השמש, ג׳יימס ווב בנקודת L2 וג׳ונו סביב צדק.",
+    tip: "לחץ על כל חללית בתלת-ממד או דרך אקורדיון החלליות בלוח הבקרה כדי לקבל מרחק חי, מהירות וזמן הגעת אות רדיו מכדור הארץ."
+  },
   satellites: {
     icon: "🛰️",
     title: "תחנת החלל הבינלאומית (ISS) ולוויינים",
@@ -1075,6 +1501,12 @@ const MENU_HELP_TOPICS = {
     title: "קו התאריך — שיטת החזון איש / בעל המאור",
     body: "מציג על גלובוס כדור הארץ את קו האורך 90° מזרחית לירושלים (125.23°E), שבו לפי שיטת בעל המאור והחזון איש מתחיל היום ההלכתי (השבת ומועדים) בחלקי מזרח אסיה ואוסטרליה.",
     tip: "כדי לראות את הקו בבירור, עבור למסך „כדור הארץ והירח” וסובב את הגלובוס למזרח אסיה."
+  },
+  globalCrescentMap: {
+    icon: "🌒",
+    title: "מפת ראיית הלבנה העולמית על הגלובוס (3D)",
+    body: "מחשבת ומקרינה על גבי כדור הארץ את אזורי הראות של הסהר החדש בערב ראש חודש לפי קריטריון עודה (Odeh 2004) או יאלופ (Yallop 1997): ירוק — נראה בקלות בעין, צהוב — נראה בתנאים מצוינים, כתום — משקפת/טלסקופ, ושקוף — אינו נראה.",
+    tip: "דרך מקרא המפה שבפינה השמאלית העליונה ניתן לדפדף בין ערב 1, ערב 2 וערב 3 לאחר המולד ולראות כיצד פרבולת הראייה מתקדמת ממערב למזרח."
   },
   dateLineTukachinsky: {
     icon: "🌐",
@@ -1220,17 +1652,67 @@ if (btnToggleRibbon && timeRibbonBar) {
   });
 }
 
-// --- מתג התחשבות בגובה מעל פני הים (הנץ ושקיעה בלבד) ---
-const chkUseElevation = document.getElementById("chkUseElevation");
-if (chkUseElevation) {
-  chkUseElevation.addEventListener("change", (e) => {
-    useElevationForSunriseSunset = e.target.checked;
+// --- בורר שיטת אופק להנץ ולשקיעה (מישורי / גובה אסטרונומי / הנץ נראה טופוגרפית מעל הרים) ---
+const selectHorizonCalcMode = document.getElementById("selectHorizonCalcMode");
+if (selectHorizonCalcMode) {
+  selectHorizonCalcMode.addEventListener("change", (e) => {
+    horizonCalcMode = e.target.value || "sea";
+    useElevationForSunriseSunset = (horizonCalcMode !== "sea");
     if (typeof fetchElevationForLocation === "function") {
       fetchElevationForLocation(activeLocationKey);
+    }
+    if (horizonCalcMode === "topo" && typeof fetchTopographicHorizonProfile === "function") {
+      fetchTopographicHorizonProfile(activeLocationKey, activeDate);
     }
     updateHalachicTable();
   });
 }
+
+// --- בורר פרופיל פוסקים (עיתים לבינה / מג״א / בעל התניא) וקפיצות עונתיות ---
+document.querySelectorAll(".zmanim-profile-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const nextProf = btn.dataset.profile || "itim";
+    activeZmanimProfile = nextProf;
+    try { localStorage.setItem("solarSimZmanimProfile", activeZmanimProfile); } catch (e) {}
+    syncZmanimProfileButtonsUI();
+    lastZmanimTableKey = "";
+    updateHalachicTable();
+  });
+});
+syncZmanimProfileButtonsUI();
+
+function jumpToNextHebrewDate(targetMonth, targetDay, targetHour = 9) {
+  if (!window.hebcal || !window.hebcal.HDate) return;
+  const { HDate } = window.hebcal;
+  const curHd = new HDate(activeDate);
+  let y = curHd.getFullYear();
+  let cand = new HDate(targetDay, targetMonth, y);
+  let g = cand.greg();
+  const curMid = new Date(activeDate.getFullYear(), activeDate.getMonth(), activeDate.getDate()).getTime();
+  if (g.getTime() < curMid) {
+    cand = new HDate(targetDay, targetMonth, y + 1);
+    g = cand.greg();
+  }
+  activeDate = new Date(g.getFullYear(), g.getMonth(), g.getDate());
+  activeMinuteOfDay = targetHour * 60;
+  sliderTime.value = Math.floor(activeMinuteOfDay);
+  textClock.textContent = formatTime(activeMinuteOfDay, isRealTimeClock);
+  updateDateDisplay();
+  refreshActiveView();
+  updateHalachicTable();
+}
+
+document.getElementById("btnJumpErevPesach")?.addEventListener("click", () => {
+  jumpToNextHebrewDate(1, 14, 9); // י״ד בניסן 09:00
+});
+document.getElementById("btnJumpOmerSeason")?.addEventListener("click", () => {
+  if (!window.hebcal || !window.hebcal.HDate) return;
+  const curHd = new window.hebcal.HDate(activeDate);
+  const inOmer = getOmerDayForHebDate(curHd.getMonth(), curHd.getDate()) > 0;
+  // אם כבר בעונת העומר — קופץ לל״ג בעומר (י״ח אייר); אחרת לליל א׳ של ספירת העומר (ט״ז ניסן / ערב ט״ו)
+  if (inOmer) jumpToNextHebrewDate(2, 18, 20);
+  else jumpToNextHebrewDate(1, 15, 20);
+});
 
 // --- כפתור איתור מיקום נוכחי (GPS) ---
 const btnMyLocation = document.getElementById("btnMyLocation");
@@ -1507,6 +1989,27 @@ if (typeof initHorizonLandscapesUI === "function") {
 if (typeof initSkyAdvancedUI === "function") {
   initSkyAdvancedUI();
 }
+if (typeof initEclipsesUI === "function") {
+  initEclipsesUI();
+}
+if (typeof initPhenomenaUI === "function") {
+  initPhenomenaUI();
+}
+if (typeof initSpacecraftUI === "function") {
+  initSpacecraftUI();
+}
+if (typeof initChazalSkyUI === "function") {
+  initChazalSkyUI();
+}
+if (typeof initGlobalCrescentMapUI === "function") {
+  initGlobalCrescentMapUI();
+}
+if (typeof initRambamKhUI === "function") {
+  initRambamKhUI();
+}
+if (typeof initZmanimExportUI === "function") {
+  initZmanimExportUI();
+}
 
 updateHeaderCityBadge();
 
@@ -1514,5 +2017,7 @@ updateHeaderCityBadge();
 if (window.hebcal && typeof window.initHebrewCalendarUI === "function") {
   window.initHebrewCalendarUI();
 }
+
+
 
 

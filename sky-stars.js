@@ -64,6 +64,7 @@ function buildZodiacSphere3D() {
   loadRealStarCatalog3D(threeZodiacGroup, zodiacRadius + 8);
   // 4. קווי כל 88 קבוצות הכוכבים הרשמיות (כולל 12 המזלות בדיוק J2000)
   loadConstellationLines3D(threeZodiacGroup, zodiacRadius + 8);
+  if (typeof initChazalSky3D === "function") initChazalSky3D(threeZodiacGroup, zodiacRadius + 7);
 
   // תוויות 12 המשבצות העונתיות בראש המסגרת הצפונית (+22°), גדולות מעט ונעלמות עם קווי המזלות
   ZODIAC_SIGNS.forEach(sign => {
@@ -659,8 +660,14 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     }
   }
 
-  // אם יש כוכב אמיתי תחת הסמן — הוא תמיד בעדיפות ראשונה (גם בתוך כימה, אוריון וערפיליות!)
+  // אם יש כוכב אמיתי תחת הסמן — הוא תמיד בעדיפות ראשונה
   if (bestStar) return bestStar;
+
+  // בדיקת גרמי שמיים משכבת מסורת ישראל וחז״ל (כאשר השכבה פעילה)
+  if (isGroundMode && typeof findNearestChazalSkyObject === "function") {
+    const pickedChazal = findNearestChazalSkyObject(skyRayDir, fovDeg, localUp);
+    if (pickedChazal) return pickedChazal;
+  }
 
   // בדיקת מוקדי מטרות מטאורים פעילים (כשאין כוכב ישירות מתחת לסמן)
   if (showMeteorShowersLayer && meteorRadiantsGroup3D && meteorRadiantsGroup3D.visible) {
@@ -771,6 +778,9 @@ function bindSkyHoverTooltip() {
     if (!isGroundMode && typeof getMinorBodiesInteractiveMeshes === "function") {
       bodyTargets.push(...getMinorBodiesInteractiveMeshes());
     }
+    if (!isGroundMode && typeof getSpacecraftInteractiveMeshes === "function") {
+      bodyTargets.push(...getSpacecraftInteractiveMeshes());
+    }
 
     let labelText = null;
     const hits = hoverRaycaster.intersectObjects(bodyTargets, false);
@@ -783,7 +793,8 @@ function bindSkyHoverTooltip() {
       const name = ud.name || null;
       if (name) {
         let ico = "🪐";
-        if (obj === threeSunMesh) ico = "☀️";
+        if (ud.isSpacecraft) ico = ud.icon || "🚀";
+        else if (obj === threeSunMesh) ico = "☀️";
         else if (obj === threeMoonMesh) ico = "🌙";
         else if (ud.category === "comet") ico = "☄️";
         else if (ud.category === "asteroid") ico = "🪨";
@@ -793,7 +804,7 @@ function bindSkyHoverTooltip() {
       // 2. במבט אופק בלבד — בדיקה מול כל ~20,000 הכוכבים בקטלוג
       const star = findNearestCatalogStar(hoverRaycaster.ray.direction, threeCamera ? threeCamera.fov : 60);
       if (star) {
-        labelText = `⭐ ${star.name}`;
+        labelText = star.isChazalSky ? `${star.name} — ${star.chazalData.subtitle}` : `⭐ ${star.name}`;
       }
     }
 
@@ -807,6 +818,8 @@ function bindSkyHoverTooltip() {
     }
   });
 }
+
+
 
 
 

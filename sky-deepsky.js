@@ -1241,7 +1241,8 @@ const DSO_LABEL_STYLES = {
   moon:          { stroke: "#a5b4fc", text: "#c7d2fe" },
   star:          { stroke: "#e2e8f0", text: "#e2e8f0" },
   constellation: { stroke: "#93c5fd", text: "#93c5fd" },
-  constZodiac:   { stroke: "#fbbf24", text: "#fde68a" }
+  constZodiac:   { stroke: "#fbbf24", text: "#fde68a" },
+  chazal:        { stroke: "#fbbf24", text: "#fef08a" }
 };
 
 function drawDsoMarkerIcon(ctx, type, x, y, r, color) {
@@ -1310,7 +1311,8 @@ function renderDeepSkyLabelsOverlay() {
     || (typeof isAngleRulerMode !== "undefined" && isAngleRulerMode)
     || (typeof showConstellationNames88 !== "undefined" && showConstellationNames88)
     || (typeof showSatellitesLayer !== "undefined" && showSatellitesLayer)
-    || (typeof showSolarAnalemma !== "undefined" && showSolarAnalemma);
+    || (typeof showSolarAnalemma !== "undefined" && showSolarAnalemma)
+    || (typeof showChazalSkyLayer !== "undefined" && showChazalSkyLayer);
   const hasDsoLbls = showDsoLabelsLayer && (showDeepSkyLayer || showMeteorShowersLayer) && lastDeepSkyNightFactor > 0.04;
 
   const active = Boolean(
@@ -1369,6 +1371,9 @@ function renderDeepSkyLabelsOverlay() {
   }
   if (typeof collectAdvancedSkyLabelCandidates === "function") {
     collectAdvancedSkyLabelCandidates(camPos, localUp, localCamFwd, zQuat, cosViewCone, fovNow, nightFactor, cssW, cssH, candidates);
+  }
+  if (typeof collectChazalSkyLabelCandidates === "function") {
+    collectChazalSkyLabelCandidates(camPos, localUp, localCamFwd, zQuat, cosViewCone, fovNow, nightFactor, cssW, cssH, candidates);
   }
 
   // 1. איסוף עצמי DSO מועמדים לתווית
@@ -1543,6 +1548,8 @@ function renderDeepSkyLabelsOverlay() {
     renderStellariumToolsOverlay2D(ctx, cssW, cssH, camPos, fovNow);
   }
 }
+
+
 
 
 

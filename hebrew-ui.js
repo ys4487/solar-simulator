@@ -328,18 +328,29 @@ function updateHebrewDateUI(isAfterSunset = false) {
           const dayIdx = ev.date.getDay();
           const dayLabel = dayIdx === 6 ? "מוצ״ש" : `ערב ${dowNames[(dayIdx + 1) % 7]}`;
           const hebAfterSunset = new HDate(ev.date).next().renderGematriya(true);
+          const vStr = `${ev.odehV >= 0 ? "+" : ""}${ev.odehV.toFixed(2)}`;
+          const qStr = `${ev.yallopQ >= 0 ? "+" : ""}${ev.yallopQ.toFixed(3)}`;
+          const yColor = ev.yallopZone === "A" ? "text-emerald-300" : (ev.yallopZone === "B" ? "text-amber-300" : (ev.yallopZone === "C" || ev.yallopZone === "D" ? "text-orange-300" : "text-rose-300"));
           return `
-            <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/80">
-              <div class="flex items-center justify-between gap-1 mb-1">
+            <div class="bg-slate-950/70 p-2 rounded-lg border border-slate-800/80 space-y-1">
+              <div class="flex items-center justify-between gap-1">
                 <span class="font-bold text-slate-200">${title}: ${dayLabel}, אור ל${hebAfterSunset}</span>
-                <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${ev.badgeClass}">${ev.statusLabel}</span>
+                <span class="px-1.5 py-0.5 rounded text-[9px] font-semibold ${ev.badgeClass}">${ev.statusLabel} (${ev.odehZone})</span>
               </div>
-              <div class="text-[10px] text-slate-400">
+              <div class="text-[10px] text-slate-400 leading-relaxed">
                 שקיעה: <span class="font-sci-fi text-amber-300">${formatTime(ev.sunsetMin)}</span> •
                 גיל: <span class="font-sci-fi text-sky-300">${ev.ageHours.toFixed(1)} ש׳</span> •
-                גובה: <span class="font-sci-fi text-indigo-300">${ev.moonAltAtSunset.toFixed(1)}°</span><br>
-                מרחק מהשמש: <span class="font-sci-fi text-slate-200">${ev.arclDeg.toFixed(1)}°</span> •
-                שהייה אחר השקיעה: <span class="font-sci-fi text-emerald-300">${Math.round(ev.lagMinutes)} דק׳</span>
+                גובה בשקיעה: <span class="font-sci-fi text-indigo-300">${ev.moonAltAtSunset.toFixed(1)}°</span> •
+                שהייה: <span class="font-sci-fi text-emerald-300">${Math.round(ev.lagMinutes)} דק׳</span><br>
+                בזמן מיטבי (<span class="font-sci-fi text-slate-300">${formatTime(ev.bestMin)}</span>):
+                <span dir="ltr" class="font-sci-fi text-slate-200">ARCL ${ev.arclDeg.toFixed(2)}°</span> •
+                <span dir="ltr" class="font-sci-fi text-slate-200">ARCV ${ev.arcvDeg.toFixed(2)}°</span> •
+                רוחב סהר <span dir="ltr" class="font-sci-fi text-cyan-300">${ev.widthArcmin.toFixed(2)}'</span>
+                <span class="text-slate-500">(SD' ${ev.sdTopoArcmin.toFixed(2)}')</span>
+              </div>
+              <div class="pt-1 border-t border-slate-800/80 flex flex-wrap items-center justify-between gap-1 text-[10px]">
+                <span class="text-slate-300">עודה (Odeh): <strong dir="ltr" class="font-sci-fi text-sky-300">V=${vStr}</strong> <span class="text-slate-400">(${ev.odehZone})</span></span>
+                <span class="text-slate-300">יאלופ (Yallop): <strong dir="ltr" class="font-sci-fi ${yColor}">q=${qStr}</strong> <span class="${yColor}">(${ev.yallopZone} — ${ev.yallopLabel})</span></span>
               </div>
             </div>`;
         };
@@ -451,3 +462,5 @@ window.initHebrewCalendarUI = function () {
 
   updateHalachicTable();
 };
+
+

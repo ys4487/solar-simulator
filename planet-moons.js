@@ -501,8 +501,9 @@ function updateJupiterShadowTransitsAndEclipses() {
     : jupPosW.clone().negate().normalize();
 
   const galKeys = ["io", "europa", "ganymede", "callisto"];
-  const mPosW = new THREE.Vector3();
   const relW = new THREE.Vector3();
+  const jupScale = jupObj.mesh.scale.x || 1.0;
+  const parentQuat = jupObj.mesh.parent ? jupObj.mesh.parent.quaternion : new THREE.Quaternion();
 
   if (u) {
     u.uJupSunDirW.value.copy(sunDirW);
@@ -517,9 +518,9 @@ function updateJupiterShadowTransitsAndEclipses() {
       continue;
     }
 
-    sm.mesh.getWorldPosition(mPosW);
-    relW.copy(mPosW).sub(jupPosW);
-    const moonRadW = sm.baseR * sm.data.radR * (jupObj.mesh.scale.x || 1.0) * (sm.mesh.scale.x || 1.0);
+    // חישוב וקטור יחסי ישירות ממערכת צדק (דיוק מלא וללא שגיאת חיסור של מרחקים גדולים)
+    relW.copy(sm.mesh.position).multiplyScalar(jupScale).applyQuaternion(parentQuat);
+    const moonRadW = sm.baseR * sm.data.radR * jupScale * (sm.mesh.scale.x || 1.0);
 
     if (u) {
       u.uJupMoonRelW.value[i].copy(relW);
@@ -551,3 +552,5 @@ function updateJupiterShadowTransitsAndEclipses() {
     }
   }
 }
+
+

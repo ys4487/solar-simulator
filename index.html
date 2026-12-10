@@ -289,6 +289,11 @@
                     <button type="button" class="help-info-btn" data-help="satellites" title="הסבר">?</button>
                   </div>
                   <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300"><input id="chkSpaceSatelliteOrbits" type="checkbox" class="accent-cyan-400 cursor-pointer"><span>קווי מסלול ללוויינים סביב כדוה״א</span></label>
+                  <div class="menu-item-row pt-1 border-t border-slate-800/70">
+                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-amber-200"><input id="chkSpaceSpacecraft" type="checkbox" checked class="accent-amber-400 cursor-pointer"><span>🚀 חלליות במערכת השמש (וויאג׳ר, JWST...)</span></label>
+                    <button type="button" class="help-info-btn" data-help="spacecraft" title="הסבר">?</button>
+                  </div>
+                  <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300"><input id="chkSpaceSpacecraftOrbits" type="checkbox" class="accent-amber-400 cursor-pointer"><span>קווי מסלול לחלליות במערכת השמש</span></label>
                 </div>
               </details>
 
@@ -306,6 +311,10 @@
                   <div class="menu-item-row">
                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-purple-300"><input id="chkDateLineTukachinsky" type="checkbox" class="accent-purple-400 cursor-pointer"><span>הרב טוקצ׳ינסקי (180° מירושלים)</span></label>
                     <button type="button" class="help-info-btn" data-help="dateLineTukachinsky" title="הסבר">?</button>
+                  </div>
+                  <div class="menu-item-row pt-1.5 border-t border-slate-800/70">
+                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-amber-300 font-semibold"><input id="chkGlobalCrescentMap" type="checkbox" class="accent-amber-400 cursor-pointer"><span>🌒 מפת ראיית הלבנה העולמית (3D)</span></label>
+                    <button type="button" class="help-info-btn" data-help="globalCrescentMap" title="הסבר">?</button>
                   </div>
                 </div>
               </details>
@@ -403,6 +412,10 @@
                   <div class="menu-item-row">
                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-sky-200"><input id="chkConstArt" type="checkbox" class="accent-sky-400 cursor-pointer"><span>איורי קבוצות כוכבים (R)</span></label>
                     <button type="button" class="help-info-btn" data-help="constArt" title="הסבר">?</button>
+                  </div>
+                  <div class="menu-item-row">
+                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-amber-300 font-semibold"><input id="chkChazalSkyLayer" type="checkbox" class="accent-amber-400 cursor-pointer"><span>✡️ שמיים במסורת ישראל וחז״ל</span></label>
+                    <button type="button" class="help-info-btn" data-help="chazalSky" title="הסבר">?</button>
                   </div>
 
                   <div class="pt-1.5 border-t border-slate-800/70 space-y-1.5">
@@ -595,6 +608,44 @@
       </div>
     </div>
 
+    <!-- מקרא ושליטה למפת ראיית הלבנה העולמית על הגלובוס ב-3D -->
+    <div id="crescentMapLegendCard" class="hidden absolute top-3 left-3 z-30 w-64 sm:w-72 glass-panel rounded-2xl border border-emerald-500/40 shadow-2xl overflow-hidden text-xs">
+      <div class="px-3 py-2 border-b border-slate-800/90 bg-slate-950/85 flex items-start justify-between gap-2">
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-emerald-300 truncate">🌒 מפת ראיית הלבנה העולמית</div>
+          <div id="crescentMapDateSubtitle" class="text-[10px] text-slate-400 truncate">--</div>
+        </div>
+        <button id="btnCloseCrescentMapLegend" type="button" class="w-6 h-6 shrink-0 rounded-lg bg-slate-900 hover:bg-rose-950/80 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer" title="הסר מפה מהגלובוס">✕</button>
+      </div>
+      <div class="p-2.5 space-y-2 text-[10px]">
+        <!-- בחירת ערב -->
+        <div class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800">
+          <button type="button" class="cmap-evening-btn flex-1 py-0.5 px-1 rounded font-bold bg-sky-600 text-white transition cursor-pointer" data-mode="ev1">ערב 1</button>
+          <button type="button" class="cmap-evening-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="ev2">ערב 2</button>
+          <button type="button" class="cmap-evening-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="ev3">ערב 3</button>
+          <button type="button" class="cmap-evening-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="active">פעיל</button>
+        </div>
+        <!-- בחירת קריטריון -->
+        <div class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800">
+          <button type="button" class="cmap-crit-btn flex-1 py-0.5 px-1.5 rounded font-bold bg-amber-600 text-white transition cursor-pointer" data-crit="odeh">עודה (Odeh)</button>
+          <button type="button" class="cmap-crit-btn flex-1 py-0.5 px-1.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-crit="yallop">יאלופ (Yallop)</button>
+        </div>
+        <!-- מקרא צבעים -->
+        <div class="space-y-1 bg-slate-950/75 p-2 rounded-lg border border-slate-800/90 text-slate-300">
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-emerald-500/85 border border-emerald-300 shrink-0"></span><span><strong class="text-emerald-300">אזור A:</strong> נראה בקלות בעין בלתי מזוינת</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-yellow-500/85 border border-yellow-200 shrink-0"></span><span><strong class="text-amber-300">אזור B:</strong> נראה בעין בתנאי ראות מצוינים</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-orange-500/85 border border-orange-200 shrink-0"></span><span><strong class="text-orange-300">אזור C:</strong> נראה במשקפת או טלסקופ בלבד</span></div>
+          <div class="flex items-center gap-2"><span class="w-3 h-3 rounded-sm bg-slate-900 border border-slate-700 shrink-0"></span><span class="text-slate-400">שקוף: אינו נראה / שוקע לפני השמש</span></div>
+        </div>
+        <!-- מצב העיר הפעילה + שקיפות -->
+        <div id="crescentMapCityReadout" class="px-2 py-1.5 rounded-lg bg-slate-950/85 border border-slate-800 leading-snug">--</div>
+        <div class="flex items-center gap-2 text-slate-400 px-0.5">
+          <span class="shrink-0">שקיפות:</span>
+          <input id="rangeCrescentMapOpacity" type="range" min="0.25" max="0.95" step="0.05" value="0.72" class="flex-1 h-1.5 bg-slate-800 rounded-lg accent-emerald-400 cursor-pointer">
+        </div>
+      </div>
+    </div>
+
     <!-- באנר התראה במצב אופק כשהעצם המבוקש נמצא כרגע מתחת לאופק -->
     <div id="belowHorizonBanner" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[92vw] sm:max-w-xl glass-panel rounded-xl border border-amber-500/50 bg-slate-950/92 px-3.5 py-2 shadow-2xl flex items-center gap-2.5 text-xs">
       <span class="text-base shrink-0">🌅</span>
@@ -607,9 +658,9 @@
       </button>
     </div>
 
-    <!-- פאנל נתונים אסטרונומיים מלא בזמן אמת (בסגנון סטלריום — למבט אופק) -->
-    <div id="astroInfoPanel" class="hidden absolute top-3 right-3 z-30 w-[calc(100vw-1.5rem)] sm:w-[365px] max-h-[calc(100%-1.5rem)] glass-panel rounded-2xl border border-sky-500/35 shadow-2xl flex flex-col overflow-hidden text-xs">
-      <div class="px-3.5 py-2.5 border-b border-slate-800/90 bg-slate-950/80 flex items-start justify-between gap-2">
+    <!-- פאנל נתונים אסטרונומיים מלא בזמן אמת + גרף גובה מול זמן -->
+    <div id="astroInfoPanel" class="hidden absolute top-3 right-3 z-30 w-[calc(100vw-1.5rem)] sm:w-[375px] max-h-[calc(100%-1.5rem)] glass-panel rounded-2xl border border-sky-500/35 shadow-2xl flex flex-col overflow-hidden text-xs">
+      <div class="px-3.5 py-2.5 border-b border-slate-800/90 bg-slate-950/80 flex items-start justify-between gap-2 shrink-0">
         <div class="min-w-0">
           <div id="astroInfoTitle" class="text-sm font-bold text-sky-300 truncate">פרטי גרם שמיים</div>
           <div id="astroInfoSubtitle" dir="ltr" class="text-[10px] text-slate-400 truncate text-right">בחר כוכב או כוכב לכת בשמיים</div>
@@ -618,7 +669,32 @@
           ✕
         </button>
       </div>
-      <div id="astroInfoBody" class="flex-1 overflow-y-auto px-3.5 py-2.5 space-y-1 text-[11px] leading-snug select-text">
+      <!-- גרף גובה מול זמן אינטראקטיבי (24 שעות / מסלול לוויין) -->
+      <div id="astroAltChartBox" class="hidden border-b border-slate-800/90 bg-slate-950/65 shrink-0">
+        <div class="px-3 py-1.5 flex items-center justify-between gap-2">
+          <button id="btnToggleAltChart" type="button" class="flex items-center gap-1.5 text-[11px] font-bold text-sky-300 hover:text-white transition cursor-pointer">
+            <span>📈</span>
+            <span id="astroAltChartTitle">גובה מול זמן (24 שעות)</span>
+            <span id="iconToggleAltChart" class="text-slate-400 text-[10px]">▾</span>
+          </button>
+          <span id="astroAltChartPeakBadge" class="text-[10px] text-amber-300 font-semibold tabular-nums truncate"></span>
+        </div>
+        <div id="astroAltChartBody" class="px-2.5 pb-2 space-y-1">
+          <div class="relative rounded-lg overflow-hidden border border-slate-800/90 bg-[#040918]">
+            <canvas id="astroAltChartCanvas" class="w-full block cursor-crosshair" style="height: 128px; touch-action: none;"></canvas>
+            <div id="astroAltChartTooltip" class="hidden pointer-events-none absolute top-1.5 left-1.5 px-2 py-1 rounded-md bg-slate-950/92 border border-sky-500/45 text-[10px] text-slate-100 shadow-lg leading-tight whitespace-nowrap z-10"></div>
+          </div>
+          <div class="flex items-center justify-between gap-2 text-[9px] text-slate-400 px-0.5">
+            <div class="flex items-center gap-2.5">
+              <span id="altLegendTarget" class="inline-flex items-center gap-1"><span id="altLegendTargetSwatch" class="w-2.5 h-0.5 bg-sky-400 inline-block"></span><span id="altLegendTargetText">עצם נבחר</span></span>
+              <span id="altLegendSun" class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-amber-400 inline-block"></span><span>שמש</span></span>
+              <span id="altLegendMoon" class="inline-flex items-center gap-1"><span class="w-2.5 h-0.5 bg-indigo-300 inline-block"></span><span>ירח</span></span>
+            </div>
+            <span class="text-slate-500">לחץ או גרור לקפיצה לשעה</span>
+          </div>
+        </div>
+      </div>
+      <div id="astroInfoBody" class="flex-1 min-h-0 overflow-y-auto px-3.5 py-2.5 space-y-1 text-[11px] leading-snug select-text">
         <div class="text-slate-400 py-6 text-center">לחץ על כוכב, כוכב לכת, השמש או הירח במבט האופק כדי להציג נתונים אסטרונומיים מלאים בזמן אמת.</div>
       </div>
     </div>
@@ -751,6 +827,29 @@
                 <span id="labelJumpCrescent">🌅 צפה בסהר בשקיעה (מבט אופק 3D)</span>
                 <span class="text-[10px] text-sky-400 whitespace-nowrap">צפה ↵</span>
               </button>
+              <button id="btnOpenGlobalCrescentMap" type="button" class="w-full text-right px-2.5 py-1.5 rounded-lg bg-emerald-950/55 hover:bg-emerald-900/65 border border-emerald-500/35 text-emerald-200 hover:text-white text-[11px] font-semibold transition flex items-center justify-between gap-2 cursor-pointer">
+                <span>🗺️ מפת ראיית הלבנה העולמית על הגלובוס (3D)</span>
+                <span class="text-[10px] text-emerald-400 whitespace-nowrap">גלובוס ↵</span>
+              </button>
+            </div>
+          </details>
+          <!-- שורה 6: מודול הלכות קידוש החודש לרמב״ם (פרק י״ז) והשוואה לעודה/יאלופ -->
+          <details id="rambamKhAccordion" class="group border-t border-slate-800/80 pt-2">
+            <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-semibold transition">
+              <span class="flex items-center gap-2">
+                <span>📜 קידוש החודש לרמב״ם (פרק י״ז)</span>
+                <span id="rambamKhBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">טוען...</span>
+              </span>
+              <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+            </summary>
+            <div class="pt-2 space-y-2 text-[11px] text-slate-300">
+              <div class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800 text-[10px]">
+                <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-bold bg-amber-600 text-white transition cursor-pointer" data-mode="ev1">ערב א׳</button>
+                <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="ev2">ערב ב׳</button>
+                <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="active">פעיל</button>
+                <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="ex1178" title="דוגמת הרמב״ם המקורית: ב׳ באייר ד׳תתקל״ח">ב׳ אייר 1178</button>
+              </div>
+              <div id="rambamKhBody" class="space-y-2">--</div>
             </div>
           </details>
         </div>
@@ -759,17 +858,31 @@
         <div class="bg-slate-900/90 rounded-xl border border-slate-800 overflow-hidden flex flex-col shadow">
           <div class="p-3 border-b border-slate-800 flex items-center justify-between gap-2 flex-wrap bg-slate-950/60">
             <div>
-              <h4 class="text-xs font-bold text-amber-300">לוח זמני היום (שיטת עיתים לבינה)</h4>
-              <p class="text-[10px] text-slate-400">מחושב לפי מעלות עומק השמש וזמן מישורי</p>
+              <h4 id="zmanimTableHeading" class="text-xs font-bold text-amber-300">לוח זמני היום (שיטת עיתים לבינה)</h4>
+              <p id="zmanimTableSubheading" class="text-[10px] text-slate-400">מחושב לפי מעלות עומק השמש וזמן מישורי</p>
             </div>
-            <div class="flex items-center gap-2">
-              <label class="flex items-center gap-1.5 cursor-pointer bg-slate-900 px-2 py-0.5 rounded border border-slate-700 text-[11px] text-slate-200 hover:border-sky-500/50 transition" title="משפיע על הנץ והשקיעה בלבד (ללא שינוי שעות זמניות)">
-                <input id="chkUseElevation" type="checkbox" class="accent-amber-400 cursor-pointer">
-                <span id="labelElevationToggle">גובה (0 מ')</span>
-              </label>
+            <div class="flex items-center gap-2 flex-wrap">
+              <select id="selectHorizonCalcMode" class="bg-slate-900 text-sky-200 text-[11px] font-semibold px-2 py-0.5 rounded border border-slate-700 hover:border-sky-500/60 focus:outline-none cursor-pointer transition" title="בחירת שיטת חישוב האופק להנץ ולשקיעה">
+                <option value="sea" selected>אופק מישורי (גובה הים)</option>
+                <option id="optHorizonElev" value="elev">גובה אסטרונומי (0 מ׳)</option>
+                <option value="topo">⛰️ נראה טופוגרפית (הרים)</option>
+              </select>
               <span id="badgeCurrentCityTable" class="text-xs px-2 py-0.5 rounded bg-sky-950 text-sky-300 border border-sky-800 font-semibold">ירושלים</span>
             </div>
           </div>
+
+          <!-- פרופיל שיטות פוסקים -->
+          <div class="px-2.5 py-1.5 bg-slate-950/85 border-b border-slate-800 flex items-center gap-1 text-[10px]">
+            <span class="text-slate-400 px-1 shrink-0">שיטת פסיקה:</span>
+            <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-amber-600 text-white transition cursor-pointer" data-profile="itim">עיתים לבינה (גר״א)</button>
+            <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="mga">מגן אברהם (מג״א)</button>
+            <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="baalHatanya">בעל התניא (שו״ע הרב)</button>
+          </div>
+
+          <div id="topoHorizonStatusBar" class="hidden px-3 py-1.5 bg-emerald-950/35 border-b border-emerald-500/25 text-[10px] text-emerald-200 leading-relaxed"></div>
+
+          <!-- באנר עונתי דינמי: זמני חמץ בערב פסח וספירת העומר בעונתם -->
+          <div id="seasonalHalachaBanner" class="hidden px-3 py-2 border-b border-amber-500/30 bg-amber-950/25 text-[11px] leading-relaxed"></div>
 
           <table class="w-full text-right text-xs">
             <thead class="bg-slate-950 text-slate-400 font-semibold border-b border-slate-800 text-[11px]">
@@ -781,71 +894,216 @@
             </thead>
             <tbody id="tableZmanimBody" class="divide-y divide-slate-800/60 font-medium"></tbody>
           </table>
+
+          <!-- קיצורי קפיצה עונתיים לערב פסח ולספירת העומר -->
+          <div class="px-3 py-1.5 bg-slate-950/70 border-t border-slate-800/90 flex items-center justify-between gap-2 text-[10px]">
+            <span class="text-slate-400">זמנים עונתיים:</span>
+            <div class="flex items-center gap-1.5">
+              <button id="btnJumpErevPesach" type="button" class="px-2 py-0.5 rounded bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/35 text-amber-200 hover:text-white font-semibold transition cursor-pointer">🍞 ערב פסח (חמץ)</button>
+              <button id="btnJumpOmerSeason" type="button" class="px-2 py-0.5 rounded bg-emerald-950/60 hover:bg-emerald-900/70 border border-emerald-500/35 text-emerald-200 hover:text-white font-semibold transition cursor-pointer">🌾 ספירת העומר</button>
+            </div>
+          </div>
+
+          <!-- ייצוא לוח זמנים חודשי להדפסה / PDF ו-CSV -->
+          <div class="px-3 py-2 bg-slate-950/90 border-t border-slate-800 flex flex-col gap-1.5 text-[10px]">
+            <div class="flex items-center justify-between gap-2 flex-wrap">
+              <span class="font-bold text-sky-300">🖨️ ייצוא לוח זמנים חודשי:</span>
+              <div class="flex items-center gap-2">
+                <select id="selectZmanimExportCal" class="bg-slate-900 text-slate-200 text-[10px] px-1.5 py-0.5 rounded border border-slate-700 focus:outline-none cursor-pointer">
+                  <option value="hebrew" selected>לפי חודש עברי</option>
+                  <option value="gregorian">לפי חודש לועזי</option>
+                </select>
+                <label class="flex items-center gap-1 text-slate-300 cursor-pointer whitespace-nowrap">
+                  <input id="chkZmanimExportSec" type="checkbox" class="accent-sky-400 cursor-pointer">
+                  <span>כולל שניות</span>
+                </label>
+              </div>
+            </div>
+            <div class="grid grid-cols-2 gap-1.5">
+              <button id="btnExportMonthlyPrint" type="button" class="px-2.5 py-1.5 rounded-lg bg-sky-950/70 hover:bg-sky-800/80 border border-sky-500/40 text-sky-200 hover:text-white font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <span>🖨️</span>
+                <span>הדפס / שמור כ-PDF</span>
+              </button>
+              <button id="btnExportMonthlyCSV" type="button" class="px-2.5 py-1.5 rounded-lg bg-emerald-950/65 hover:bg-emerald-800/80 border border-emerald-500/40 text-emerald-200 hover:text-white font-bold transition flex items-center justify-center gap-1.5 cursor-pointer">
+                <span>📊</span>
+                <span>הורד CSV (אקסל)</span>
+              </button>
+            </div>
+          </div>
         </div>
 
         <!-- 3. ACCORDION SECTIONS (Tekufot, Eclipses, Metrics, Explanations) -->
         <div class="bg-slate-900/90 p-3.5 rounded-xl border border-slate-800 flex flex-col gap-2.5 shadow text-xs">
 
-          <!-- ארבע התקופות ההלכתיות -->
-          <details class="group">
+          <!-- ארבע התקופות (אסטרונומית, שמואל ורב אדא) + מחזור החמה -->
+          <details id="tekufotAccordion" class="group">
             <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-sky-300 hover:text-white font-bold transition">
               <span class="flex items-center gap-1.5">
                 <span>🍂</span>
-                <span>ארבע התקופות ההלכתיות</span>
+                <span>ארבע התקופות ומחזור החמה</span>
+                <span id="tekufotYearBadge" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold"></span>
               </span>
               <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
             </summary>
-            <div class="grid grid-cols-2 sm:grid-cols-4 gap-1.5 pt-2">
-              <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-emerald-300 text-center font-semibold" data-m="3" data-d="21">תקופת ניסן</button>
-              <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-amber-300 text-center font-semibold" data-m="6" data-d="21">תקופת תמוז</button>
-              <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-sky-300 text-center font-semibold" data-m="9" data-d="23">תקופת תשרי</button>
-              <button class="season-pill px-2 py-1 rounded text-[11px] bg-slate-800 hover:bg-slate-700 text-indigo-300 text-center font-semibold" data-m="12" data-d="21">תקופת טבת</button>
+            <div class="pt-2 space-y-2.5">
+              <!-- בורר 3 שיטות חישוב התקופות -->
+              <div class="flex items-center gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 text-[10px]">
+                <button type="button" class="tekufah-method-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-sky-600 text-white transition cursor-pointer" data-method="astro">☀️ אסטרונומית מדויקת</button>
+                <button type="button" class="tekufah-method-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-method="shmuel">📜 תקופת שמואל</button>
+                <button type="button" class="tekufah-method-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-method="ravAda">📐 תקופת רב אדא</button>
+              </div>
+
+              <!-- 4 כרטיסיות קפיצה מדויקת לתאריך ולדקה -->
+              <div id="tekufotCardsGrid" class="grid grid-cols-2 gap-1.5">
+                <button type="button" class="season-pill px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-emerald-950/60 border border-emerald-500/30 text-right transition cursor-pointer" data-season="nissan">
+                  <div class="text-[11px] font-bold text-emerald-300">🌱 תקופת ניסן</div>
+                  <div id="tekufahTime_nissan" dir="ltr" class="font-sci-fi text-[10px] text-slate-100 mt-0.5 text-right">--</div>
+                  <div id="tekufahHeb_nissan" class="text-[10px] text-slate-400 truncate">--</div>
+                </button>
+                <button type="button" class="season-pill px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-amber-950/60 border border-amber-500/30 text-right transition cursor-pointer" data-season="tammuz">
+                  <div class="text-[11px] font-bold text-amber-300">☀️ תקופת תמוז</div>
+                  <div id="tekufahTime_tammuz" dir="ltr" class="font-sci-fi text-[10px] text-slate-100 mt-0.5 text-right">--</div>
+                  <div id="tekufahHeb_tammuz" class="text-[10px] text-slate-400 truncate">--</div>
+                </button>
+                <button type="button" class="season-pill px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-sky-950/60 border border-sky-500/30 text-right transition cursor-pointer" data-season="tishrei">
+                  <div class="text-[11px] font-bold text-sky-300">🍂 תקופת תשרי</div>
+                  <div id="tekufahTime_tishrei" dir="ltr" class="font-sci-fi text-[10px] text-slate-100 mt-0.5 text-right">--</div>
+                  <div id="tekufahHeb_tishrei" class="text-[10px] text-slate-400 truncate">--</div>
+                </button>
+                <button type="button" class="season-pill px-2.5 py-1.5 rounded-lg bg-slate-950/80 hover:bg-indigo-950/60 border border-indigo-500/30 text-right transition cursor-pointer" data-season="tevet">
+                  <div class="text-[11px] font-bold text-indigo-300">❄️ תקופת טבת</div>
+                  <div id="tekufahTime_tevet" dir="ltr" class="font-sci-fi text-[10px] text-slate-100 mt-0.5 text-right">--</div>
+                  <div id="tekufahHeb_tevet" class="text-[10px] text-slate-400 truncate">--</div>
+                </button>
+              </div>
+
+              <!-- השוואת 3 השיטות לתקופת ניסן של השנה -->
+              <div id="tekufotCompareBox" class="px-2.5 py-1.5 rounded-lg bg-slate-950/70 border border-slate-800/80 text-[10px] text-slate-300 leading-relaxed">--</div>
+
+              <!-- מחזור החמה (28 שנים) וספירה לברכת החמה -->
+              <div class="px-2.5 py-2 rounded-lg bg-amber-950/25 border border-amber-500/30 space-y-1.5">
+                <div id="birkatHaChamaText" class="text-[10px] text-amber-200 leading-relaxed">--</div>
+                <button id="btnJumpBirkatHaChama" type="button" class="w-full text-right px-2 py-1 rounded bg-amber-950/60 hover:bg-amber-900/70 border border-amber-500/35 text-amber-200 hover:text-white text-[10px] font-semibold transition flex items-center justify-between gap-2 cursor-pointer">
+                  <span id="labelJumpBirkatHaChama">☀️ קפוץ לבוקר ברכת החמה הבאה (הנץ החמה)</span>
+                  <span class="text-amber-400 whitespace-nowrap">קפוץ ↵</span>
+                </button>
+              </div>
             </div>
           </details>
 
-          <!-- ליקויי חמה ולבנה -->
-          <details class="group border-t border-slate-800/80 pt-2">
+          <!-- ליקויי חמה ולבנה (מנוע חיפוש דינמי לכל שנה + רצועת מסלול 3D + זמני מגע לעירך) -->
+          <details id="eclipseAccordion" class="group border-t border-slate-800/80 pt-2">
             <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-bold transition">
               <span class="flex items-center gap-1.5">
                 <span>🌑</span>
                 <span>ליקויי חמה ולבנה</span>
+                <span id="eclipseYearCountBadge" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold"></span>
               </span>
               <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
             </summary>
             <div class="flex flex-col gap-2 pt-2">
-              <span class="text-[11px] text-amber-300 font-bold flex items-center justify-between">
-                <span>🌑 ליקויי חמה (קפיצה לשיא + לעיר הצפייה):</span>
-                <span class="text-[10px] text-slate-400 font-normal">מכויל לפי UTC</span>
-              </span>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2024" data-m="4" data-d="8" data-utc="1097" data-city="mexico_city">
-                  🌑 8 באפריל 2024 (מלא) — מקסיקו, ארה״ב וקנדה
-                </button>
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2026" data-m="2" data-d="17" data-utc="732" data-city="johannesburg">
-                  🌑 17 בפברואר 2026 (טבעתי) — אנטארקטיקה ודרום אפריקה
-                </button>
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2027" data-m="8" data-d="2" data-utc="607" data-city="cairo">
-                  🌑 2 באוגוסט 2027 (מלא) — מצרים, ספרד (ובישראל חלקי עמוק)
-                </button>
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition" data-y="2028" data-m="7" data-d="22" data-utc="176" data-city="sydney">
-                  🌑 22 ביולי 2028 (מלא) — אוסטרליה (סידני) וניו זילנד
+              <!-- שורת בחירת שנה וחיפוש הליקוי הבא -->
+              <div class="flex flex-wrap items-center justify-between gap-1.5 bg-slate-950/85 p-1.5 rounded-lg border border-slate-800">
+                <div class="flex items-center gap-1">
+                  <button id="btnEclipsePrevYear" type="button" title="שנה קודמת" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer">▶</button>
+                  <input id="inputEclipseYear" type="number" min="1600" max="2400" value="2026" dir="ltr" class="w-16 text-center bg-slate-900 text-amber-300 font-sci-fi font-bold text-xs py-0.5 rounded border border-slate-700 focus:border-amber-400 focus:outline-none select-text" title="הקלד כל שנה בין 1600 ל-2400" />
+                  <button id="btnEclipseNextYear" type="button" title="שנה הבאה" class="px-2 py-0.5 rounded bg-slate-900 hover:bg-slate-800 border border-slate-700 text-slate-300 hover:text-white text-xs font-bold transition cursor-pointer">◀</button>
+                </div>
+                <button id="btnEclipseNextUpcoming" type="button" class="px-2.5 py-1 rounded-md bg-amber-950/70 hover:bg-amber-900/80 border border-amber-500/40 text-amber-200 hover:text-white text-[10px] font-bold transition cursor-pointer">
+                  ⏭️ הליקוי הבא מהתאריך הפעיל
                 </button>
               </div>
 
-              <span class="text-[11px] text-rose-300 font-bold mt-1">
-                🌕 ליקויי לבנה (קפיצה לשיא + לעיר הצפייה):
-              </span>
-              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2025" data-m="3" data-d="14" data-utc="418" data-city="newyork">
-                  🌕 14 במרץ 2025 (מלא) — אמריקה (ניו יורק)
-                </button>
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2025" data-m="9" data-d="7" data-utc="1092" data-city="jerusalem">
-                  🌕 7 בספטמבר 2025 (מלא) — ישראל, אירופה ואסיה
-                </button>
-                <button class="eclipse-btn px-2 py-1.5 rounded text-[11px] bg-slate-800 hover:bg-rose-950/80 border border-rose-500/30 text-rose-200 text-right font-semibold transition" data-y="2026" data-m="3" data-d="3" data-utc="694" data-city="tokyo">
-                  🌕 3 במרץ 2026 (מלא) — מזרח אסיה (טוקיו) ואוסטרליה
-                </button>
+              <!-- מסנן סוג ליקוי -->
+              <div class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800 text-[10px]">
+                <button type="button" class="eclipse-filter-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-sky-600 text-white transition cursor-pointer" data-filter="all">הכל</button>
+                <button type="button" class="eclipse-filter-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-filter="solar">🌑 ליקויי חמה</button>
+                <button type="button" class="eclipse-filter-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-filter="lunar">🌕 ליקויי לבנה</button>
               </div>
+
+              <!-- רשימת הליקויים הדינמית לשנה הנבחרת -->
+              <div id="eclipseListContainer" class="space-y-1.5"></div>
+
+              <!-- כרטיס פרטי הליקוי הנבחר + זמני מגע C1–C4 ורצועת 3D -->
+              <div id="eclipseDetailBox" class="hidden"></div>
+            </div>
+          </details>
+
+          <!-- מאתר תופעות שמיים קרובות ("מה קורה החודש?") -->
+          <details id="phenomenaAccordion" class="group border-t border-slate-800/80 pt-2">
+            <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-emerald-300 hover:text-white font-bold transition">
+              <span class="flex items-center gap-1.5">
+                <span>✨</span>
+                <span>מה קורה החודש? (תופעות קרובות)</span>
+                <span id="phenomenaCountBadge" class="px-1.5 py-0.5 rounded bg-slate-800 text-slate-300 text-[10px] font-semibold"></span>
+              </span>
+              <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+            </summary>
+            <div class="flex flex-col gap-2 pt-2">
+              <!-- בחירת טווח חיפוש מהתאריך הפעיל -->
+              <div class="flex items-center justify-between gap-1.5 bg-slate-950/85 p-1 rounded-lg border border-slate-800 text-[10px]">
+                <span class="text-slate-400 px-1.5 shrink-0">טווח מהתאריך הפעיל:</span>
+                <div class="flex items-center gap-1 flex-1">
+                  <button type="button" class="phenomena-span-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-amber-600 text-white transition cursor-pointer" data-days="30">30 יום</button>
+                  <button type="button" class="phenomena-span-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-days="90">90 יום</button>
+                  <button type="button" class="phenomena-span-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-days="365">שנה</button>
+                </div>
+              </div>
+
+              <!-- מסנן קטגוריות תופעות -->
+              <div class="flex flex-wrap items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800 text-[10px]">
+                <button type="button" class="phenomena-cat-btn px-2 py-0.5 rounded-md font-bold bg-sky-600 text-white transition cursor-pointer" data-cat="all">הכל</button>
+                <button type="button" class="phenomena-cat-btn px-2 py-0.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-cat="conjunction">🪐 התקבצויות</button>
+                <button type="button" class="phenomena-cat-btn px-2 py-0.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-cat="planetary">🔭 ניגודים וריחוק</button>
+                <button type="button" class="phenomena-cat-btn px-2 py-0.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-cat="jup_shadow">⚫ צל ירחי צדק</button>
+                <button type="button" class="phenomena-cat-btn px-2 py-0.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-cat="sky">🌠 מטאורים וירח</button>
+              </div>
+
+              <!-- רשימת התופעות הקרובות -->
+              <div id="phenomenaListContainer" class="space-y-1.5 max-h-80 overflow-y-auto overscroll-contain pl-0.5"></div>
+            </div>
+          </details>
+
+          <!-- חלליות היסטוריות ופעילות במערכת השמש -->
+          <details id="spacecraftAccordion" class="group border-t border-slate-800/80 pt-2">
+            <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-sky-300 hover:text-white font-bold transition">
+              <span class="flex items-center gap-1.5">
+                <span>🚀</span>
+                <span>חלליות במערכת השמש (מסלולים חיים)</span>
+              </span>
+              <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+            </summary>
+            <div class="flex flex-col gap-2 pt-2">
+              <div id="spacecraftListContainer" class="space-y-1.5"></div>
+              <div class="pt-1 border-t border-slate-800/80 space-y-1.5">
+                <span class="text-[10px] font-bold text-amber-300 block">📍 קפיצה לרגעי שיא היסטוריים (תצוגת 3D):</span>
+                <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5">
+                  <button type="button" class="spacecraft-event-btn px-2 py-1.5 rounded text-[10px] bg-slate-800 hover:bg-sky-950/80 border border-sky-500/30 text-sky-200 text-right font-semibold transition cursor-pointer" data-scevent="voyager1_saturn">🛰️ וויאג׳ר 1 — יעף שבתאי (1980)</button>
+                  <button type="button" class="spacecraft-event-btn px-2 py-1.5 rounded text-[10px] bg-slate-800 hover:bg-cyan-950/80 border border-cyan-500/30 text-cyan-200 text-right font-semibold transition cursor-pointer" data-scevent="voyager2_neptune">🛰️ וויאג׳ר 2 — יעף נפטון (1989)</button>
+                  <button type="button" class="spacecraft-event-btn px-2 py-1.5 rounded text-[10px] bg-slate-800 hover:bg-purple-950/80 border border-purple-500/30 text-purple-200 text-right font-semibold transition cursor-pointer" data-scevent="newhorizons_pluto">🛰️ ניו הורייזונס — פלוטו (2015)</button>
+                  <button type="button" class="spacecraft-event-btn px-2 py-1.5 rounded text-[10px] bg-slate-800 hover:bg-orange-950/80 border border-orange-500/30 text-orange-200 text-right font-semibold transition cursor-pointer" data-scevent="parker_perihelion">☀️ פארקר — שיא קרבה לשמש (2024)</button>
+                  <button type="button" class="spacecraft-event-btn px-2 py-1.5 rounded text-[10px] bg-slate-800 hover:bg-amber-950/80 border border-amber-500/30 text-amber-200 text-right font-semibold transition cursor-pointer" data-scevent="jwst_now">🔭 ג׳יימס ווב (נקודת L2 — היום)</button>
+                  <button type="button" class="spacecraft-event-btn px-2 py-1.5 rounded text-[10px] bg-slate-800 hover:bg-emerald-950/80 border border-emerald-500/30 text-emerald-200 text-right font-semibold transition cursor-pointer" data-scevent="juno_now">🪐 ג׳ונו — מסלול קוטבי סביב צדק</button>
+                </div>
+              </div>
+            </div>
+          </details>
+
+          <!-- שכבת שמיים במסורת ישראל וחז״ל -->
+          <details id="chazalSkyAccordion" class="group border-t border-slate-800/80 pt-2">
+            <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-bold transition">
+              <span class="flex items-center gap-1.5">
+                <span>✡️</span>
+                <span>שמיים במסורת ישראל וחז״ל</span>
+              </span>
+              <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
+            </summary>
+            <div class="flex flex-col gap-2 pt-2">
+              <label class="flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-lg bg-amber-950/30 border border-amber-500/30 text-[11px] text-amber-200 font-semibold cursor-pointer">
+                <span>הצג הדגשות ותוויות חז״ל על כיפת השמיים</span>
+                <input id="chkDrawerChazalSky" type="checkbox" class="accent-amber-400 cursor-pointer">
+              </label>
+              <div id="chazalSkyListContainer" class="space-y-1.5"></div>
             </div>
           </details>
 
@@ -1073,6 +1331,7 @@
   <script src="sky-deepsky.js"></script>
   <script src="planet-moons.js"></script>
   <script src="minor-bodies.js"></script>
+  <script src="spacecraft-3d.js"></script>
   <script src="horizon-mode.js"></script>
   <script src="astro-panel.js"></script>
   <script src="sky-search.js"></script>
@@ -1083,11 +1342,19 @@
   <!-- 4. תצוגות D3, לוח עברי וממשק משתמש -->
   <script src="azimuth-d3.js"></script>
   <script src="hebrew-ui.js"></script>
+  <script src="eclipses-engine.js"></script>
+  <script src="phenomena-finder.js"></script>
+  <script src="chazal-sky.js"></script>
+  <script src="crescent-map-3d.js"></script>
+  <script src="rambam-kh.js"></script>
+  <script src="zmanim-export.js"></script>
   <script src="app-ui.js"></script>
 
 
 
 </body>
 </html>
+
+
 
 

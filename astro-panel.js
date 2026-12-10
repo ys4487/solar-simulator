@@ -150,6 +150,10 @@ function resolveSpaceFocusedInfoTarget() {
       if (it.charonObj && it.charonObj.mesh === focusedTarget) return { selStar: it.charonObj.pickObj, tracked: null, isEarth: false };
     }
   }
+  if (typeof spacecraftList !== "undefined" && spacecraftList.length) {
+    const scItem = spacecraftList.find(it => it.hitSphere === focusedTarget);
+    if (scItem && scItem.pickObj) return { selStar: scItem.pickObj, tracked: null, isEarth: false };
+  }
   if (typeof saturnMoonsList !== "undefined" && saturnMoonsList.length) {
     const sm = saturnMoonsList.find(m => m.mesh === focusedTarget);
     if (sm && sm.pickObj) return { selStar: sm.pickObj, tracked: null, isEarth: false };
@@ -189,6 +193,7 @@ function updateAstroInfoPanel(force = false) {
   lastAstroPanelTargetKey = targetKey;
 
   if (targetKey.startsWith("none_")) {
+    hideAstroAltChart();
     titleEl.textContent = "פרטי גרם שמיים";
     subEl.textContent = isGroundMode ? "בחר כוכב או כוכב לכת בשמיים" : "לחץ על גרם שמיים במערכת השמש";
     bodyEl.innerHTML = isGroundMode
@@ -198,6 +203,7 @@ function updateAstroInfoPanel(force = false) {
   }
 
   if (typeof Astronomy === "undefined") {
+    hideAstroAltChart();
     bodyEl.innerHTML = `<div class="text-amber-300 py-4 text-center">מנוע astronomy-engine לא זמין במצב אופליין.</div>`;
     return;
   }
@@ -231,6 +237,7 @@ function updateAstroInfoPanel(force = false) {
   let extraRows = [];
   let riseStr = "—", transitStr = "—", setStr = "—";
   let conLabel = "";
+  let chartSpec = null;
 
   // כרטיס ייעודי לכדור הארץ במבט החלל / כדור הארץ והירח
   if (isEarthSpace) {
@@ -270,6 +277,14 @@ function updateAstroInfoPanel(force = false) {
     html += row("אזימוט/גובה ירחי", `${fmtAstroDMS(moonHor.azimuth, true)} / ${fmtAstroDMS(moonHor.altitude, true)}`, true);
     html += row("מרחק הירח / אחוז הארה", `${Math.round(moonDistKm).toLocaleString()} ק״מ • ${(moonIllum.phase_fraction * 100).toFixed(1)}%`, false);
     bodyEl.innerHTML = html;
+    updateAstroAltChart({
+      kind: "earth_sun_moon",
+      id: "earth_sun_moon",
+      label: "שמש וירח",
+      observer,
+      activeTz,
+      horRefrArg
+    });
     return;
   }
 
@@ -371,6 +386,26 @@ function updateAstroInfoPanel(force = false) {
       ]);
       if (md.discovery) extraRows.push(["גילוי", md.discovery, false]);
       if (md.note) extraRows.push(["מאפיין", md.note, false]);
+    } else if (s.isSpacecraft && s.scData) {
+      const sc = s.scData;
+      subtitle = `${sc.eng} • ${sc.agency}`;
+      typeLabel = "חללית מחקר בין-פלנטרית";
+      magVal = null;
+      const distSunKm = s.rAU * 149597870.7;
+      const distEarthKm = s.deltaAU * 149597870.7;
+      const oneWaySec = s.deltaAU * 499.004784;
+      const fmtLight = (sec) => sec < 60
+        ? `${sec.toFixed(1)} שנ׳`
+        : (sec < 3600 ? `${Math.floor(sec / 60)} דק׳ ${Math.round(sec % 60)} שנ׳` : `${Math.floor(sec / 3600)} ש׳ ${String(Math.floor((sec % 3600) / 60)).padStart(2, "0")} דק׳`);
+
+      extraRows.push(["שלב משימה נוכחי", s.phaseHeb || "פעילה", false]);
+      extraRows.push(["מרחק מהשמש", s.rAU < 0.25 ? `${(distSunKm / 1e6).toFixed(2)}M ק״מ (${s.rAU.toFixed(4)} AU)` : `${s.rAU.toFixed(2)} AU (${(distSunKm / 1e9).toFixed(2)}B ק״מ)`, true]);
+      extraRows.push(["מרחק מכדור הארץ", s.deltaAU < 0.05 ? `${Math.round(distEarthKm).toLocaleString()} ק״מ` : `${s.deltaAU.toFixed(2)} AU (${(distEarthKm / 1e9).toFixed(2)}B ק״מ)`, true]);
+      extraRows.push(["זמן אות רדיו (כיוון אחד / הלוך-ושוב)", `${fmtLight(oneWaySec)} / ${fmtLight(oneWaySec * 2)}`, false]);
+      extraRows.push(["מהירות הליוצנטרית", `${s.speedKmS.toFixed(2)} ק״מ/שנ׳ (~${Math.round(s.speedKmS * 3600).toLocaleString()} קמ״ש)`, false]);
+      extraRows.push(["תאריך שיגור", sc.launchHeb, false]);
+      extraRows.push(["ציוני דרך", sc.milestones, false]);
+      extraRows.push(["אודות המשימה", sc.note, false]);
     } else if (s.isSatellite && s.satData) {
       subtitle = `${s.satData.eng} (NORAD #${s.satData.norad})`;
       typeLabel = "לוויין מלאכותי במסלול נמוך (LEO)";
@@ -388,6 +423,16 @@ function updateAstroInfoPanel(force = false) {
       magVal = s.mag;
       extraRows.push(["גודל זוויתי", `${s.dsoData.majArcmin.toFixed(1)}' × ${s.dsoData.minArcmin.toFixed(1)}'`, true]);
       if (s.dsoData.dist) extraRows.push(["מרחק מכדור הארץ", s.dsoData.dist, false]);
+    } else if (s.isChazalSky && s.chazalData) {
+      const cd = s.chazalData;
+      subtitle = cd.subtitle;
+      typeLabel = "שמיים במסורת ישראל וחז״ל";
+      conLabel = cd.con || "";
+      magVal = null;
+      extraRows.push(["מקרא ופסוקים", cd.verse, false]);
+      extraRows.push(["דברי חז״ל ופרשנים", cd.chazal, false]);
+      extraRows.push(["זיהוי אסטרונומי", cd.astroDesc, false]);
+      extraRows.push(["עונת צפייה מיטבית", cd.bestSeason, false]);
     } else if (s.isMeteorRadiant && s.meteorData) {
       const md = s.meteorData;
       const ev = s.evalInfo;
@@ -628,7 +673,656 @@ function updateAstroInfoPanel(force = false) {
   html += row("אזימוט/גובה ירחי", `${fmtAstroDMS(moonHor.azimuth, true)} / ${fmtAstroDMS(moonHor.altitude, true)}`, true);
 
   bodyEl.innerHTML = html;
+
+  // בניית מפרט גרף גובה מול זמן עבור העצם הנבחר
+  if (activeSelStar) {
+    if (activeSelStar.isSatellite && activeSelStar.satData) {
+      chartSpec = {
+        kind: "satellite",
+        id: `sat_${activeSelStar.satData.id}`,
+        label: activeSelStar.satData.shortHeb || activeSelStar.satData.heb,
+        satId: activeSelStar.satData.id,
+        observer,
+        activeTz,
+        horRefrArg
+      };
+    } else if (activeSelStar.isMinorBody && activeSelStar.minorData) {
+      chartSpec = {
+        kind: activeSelStar.minorData.useAstroPluto ? "body" : "minor",
+        id: `minor_${activeSelStar.minorData.id}`,
+        label: activeSelStar.minorData.heb,
+        bodyName: activeSelStar.minorData.useAstroPluto ? "Pluto" : null,
+        minorData: activeSelStar.minorData,
+        observer,
+        activeTz,
+        horRefrArg
+      };
+    } else {
+      chartSpec = {
+        kind: "fixed",
+        id: `fixed_${activeSelStar.hipId || activeSelStar.name}_${raDateH.toFixed(3)}_${decDateD.toFixed(2)}`,
+        label: activeSelStar.shortLabel || activeSelStar.hebName || activeSelStar.name,
+        raDateH,
+        decDateD,
+        observer,
+        activeTz,
+        horRefrArg
+      };
+    }
+  } else if (activeTracked) {
+    let bName = null;
+    let bLabel = title;
+    if (activeTracked === threeSunMesh) { bName = "Sun"; bLabel = "שמש"; }
+    else if (activeTracked === threeMoonMesh) { bName = "Moon"; bLabel = "ירח"; }
+    else {
+      const pObj = threePlanets.find(p => p.mesh === activeTracked);
+      if (pObj && ASTRO_BODY_MAP[pObj.data.id]) {
+        bName = ASTRO_BODY_MAP[pObj.data.id];
+        bLabel = pObj.data.name;
+      }
+    }
+    if (bName) {
+      chartSpec = {
+        kind: "body",
+        id: `body_${bName}`,
+        label: bLabel,
+        bodyName: bName,
+        observer,
+        activeTz,
+        horRefrArg
+      };
+    } else {
+      chartSpec = {
+        kind: "fixed",
+        id: `tracked_${activeTracked.uuid}_${raDateH.toFixed(3)}_${decDateD.toFixed(2)}`,
+        label: bLabel,
+        raDateH,
+        decDateD,
+        observer,
+        activeTz,
+        horRefrArg
+      };
+    }
+  }
+
+  if (chartSpec) {
+    updateAstroAltChart(chartSpec);
+  } else {
+    hideAstroAltChart();
+  }
 }
+
+/* =========================================================================
+   גרף גובה מול זמן (24 שעות / חלון מסלול לוויין) אינטראקטיבי בתוך פאנל פרטי עצם
+   ========================================================================= */
+const astroAltDayRefCache = new Map();
+const astroAltSeriesCache = new Map();
+let astroAltChartCollapsed = false;
+let astroAltChartEventsBound = false;
+let astroAltCurrentChartState = null; // { mode, minStart, minEnd, points, sunRef, moonRef, spec, pad }
+let astroAltHoverMin = null;
+let astroAltIsScrubbing = false;
+
+function hideAstroAltChart() {
+  const box = document.getElementById("astroAltChartBox");
+  if (box) box.classList.add("hidden");
+  astroAltCurrentChartState = null;
+  astroAltHoverMin = null;
+}
+
+function getCachedDaySunMoonAltSeries(observer, locKey, dateObj, tzHours, horRefrArg) {
+  const y = dateObj.getFullYear(), m = dateObj.getMonth() + 1, d = dateObj.getDate();
+  const key = `${locKey}_${observer.latitude.toFixed(3)}_${observer.longitude.toFixed(3)}_${y}-${m}-${d}_${tzHours}_${horRefrArg ? 1 : 0}`;
+  const hit = astroAltDayRefCache.get(key);
+  if (hit) return hit;
+  if (astroAltDayRefCache.size > 60) astroAltDayRefCache.clear();
+
+  const localMidnightUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0) - tzHours * 3600000;
+  const pts = [];
+  for (let step = 0; step <= 96; step++) {
+    const min = step * 15;
+    const tS = Astronomy.MakeTime(new Date(localMidnightUtcMs + min * 60000));
+    const sEq = Astronomy.Equator("Sun", tS, observer, true, true);
+    const sHor = Astronomy.Horizon(tS, observer, sEq.ra, sEq.dec, horRefrArg);
+    const mEq = Astronomy.Equator("Moon", tS, observer, true, true);
+    const mHor = Astronomy.Horizon(tS, observer, mEq.ra, mEq.dec, horRefrArg);
+    pts.push({ min, sunAlt: sHor.altitude, moonAlt: mHor.altitude });
+  }
+  astroAltDayRefCache.set(key, pts);
+  return pts;
+}
+
+function computeAstroAltSeries(spec, dateObj) {
+  const { observer, activeTz, horRefrArg } = spec;
+  const y = dateObj.getFullYear(), m = dateObj.getMonth() + 1, d = dateObj.getDate();
+  const localMidnightUtcMs = Date.UTC(y, m - 1, d, 0, 0, 0) - activeTz * 3600000;
+
+  // חלון ממוקד ±90 דקות ללוויינים במסלול נמוך (הקפה כל ~92 דקות)
+  if (spec.kind === "satellite" && typeof satellitesRuntime !== "undefined" && typeof satellite !== "undefined") {
+    const satItem = satellitesRuntime.find(it => it.data && it.data.id === spec.satId);
+    if (!satItem || !satItem.satrec) return null;
+    const centerMin = Math.round(activeMinuteOfDay / 10) * 10;
+    const minStart = centerMin - 90;
+    const minEnd = centerMin + 90;
+    const cacheKey = `${spec.id}_${activeLocationKey}_${y}-${m}-${d}_${centerMin}`;
+    const hit = astroAltSeriesCache.get(cacheKey);
+    if (hit) return hit;
+
+    const obsGd = {
+      latitude: observer.latitude * DEG_TO_RAD,
+      longitude: observer.longitude * DEG_TO_RAD,
+      height: Math.max(0, observer.height || 0) / 1000.0
+    };
+    const pts = [];
+    for (let min = minStart; min <= minEnd; min += 1) {
+      const utcD = new Date(localMidnightUtcMs + min * 60000);
+      const pv = satellite.propagate(satItem.satrec, utcD);
+      let alt = -90;
+      if (pv && pv.position && typeof pv.position !== "boolean") {
+        const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, satellite.gstime(utcD)));
+        alt = look.elevation * RAD_TO_DEG;
+      }
+      const tS = Astronomy.MakeTime(utcD);
+      const sEq = Astronomy.Equator("Sun", tS, observer, true, true);
+      const sHor = Astronomy.Horizon(tS, observer, sEq.ra, sEq.dec, horRefrArg);
+      const mEq = Astronomy.Equator("Moon", tS, observer, true, true);
+      const mHor = Astronomy.Horizon(tS, observer, mEq.ra, mEq.dec, horRefrArg);
+      pts.push({ min, alt, sunAlt: sHor.altitude, moonAlt: mHor.altitude });
+    }
+    const res = { mode: "satellite", minStart, minEnd, pts };
+    if (astroAltSeriesCache.size > 100) astroAltSeriesCache.clear();
+    astroAltSeriesCache.set(cacheKey, res);
+    return res;
+  }
+
+  const refDay = getCachedDaySunMoonAltSeries(observer, activeLocationKey, dateObj, activeTz, horRefrArg);
+  if (spec.kind === "earth_sun_moon") {
+    return {
+      mode: "24h",
+      minStart: 0,
+      minEnd: 1440,
+      pts: refDay.map(r => ({ min: r.min, alt: r.sunAlt, sunAlt: r.sunAlt, moonAlt: r.moonAlt }))
+    };
+  }
+
+  const cacheKey = `${spec.id}_${activeLocationKey}_${observer.latitude.toFixed(3)}_${observer.longitude.toFixed(3)}_${y}-${m}-${d}_${activeTz}_${horRefrArg ? 1 : 0}`;
+  const hit = astroAltSeriesCache.get(cacheKey);
+  if (hit) return hit;
+
+  const pts = new Array(refDay.length);
+  const epsJ = 23.4392911 * DEG_TO_RAD;
+  const cEps = Math.cos(epsJ), sEps = Math.sin(epsJ);
+
+  for (let i = 0; i < refDay.length; i++) {
+    const r = refDay[i];
+    const min = r.min;
+    const utcMs = localMidnightUtcMs + min * 60000;
+    let alt = r.sunAlt;
+
+    if (spec.kind === "body") {
+      if (spec.bodyName === "Sun") {
+        alt = r.sunAlt;
+      } else if (spec.bodyName === "Moon") {
+        alt = r.moonAlt;
+      } else {
+        const tS = Astronomy.MakeTime(new Date(utcMs));
+        const eq = Astronomy.Equator(spec.bodyName, tS, observer, true, true);
+        const hor = Astronomy.Horizon(tS, observer, eq.ra, eq.dec, horRefrArg);
+        alt = hor.altitude;
+      }
+    } else if (spec.kind === "minor" && spec.minorData && typeof solveMinorBodyHelioPosVel === "function") {
+      const jdS = (utcMs / 86400000.0) + 2440587.5;
+      const utcDateS = new Date(utcMs);
+      const tS = Astronomy.MakeTime(utcDateS);
+      const sol = solveMinorBodyHelioPosVel(spec.minorData, jdS);
+      const eH = astroEqjToThreeEcliptic(Astronomy.HelioVector("Earth", tS));
+      const geo = sol.pos.clone().sub(eH).normalize();
+      const vx = geo.x, vy = -geo.z, vz = geo.y;
+      const vEqjS = new Astronomy.Vector(vx, vy * cEps - vz * sEps, vy * sEps + vz * cEps, tS);
+      const vEqdS = Astronomy.RotateVector(Astronomy.Rotation_EQJ_EQD(tS), vEqjS);
+      const spD = Astronomy.SphereFromVector(vEqdS);
+      const hor = Astronomy.Horizon(tS, observer, spD.lon / 15.0, spD.lat, horRefrArg);
+      alt = hor.altitude;
+    } else {
+      const tS = Astronomy.MakeTime(new Date(utcMs));
+      const hor = Astronomy.Horizon(tS, observer, spec.raDateH, spec.decDateD, horRefrArg);
+      alt = hor.altitude;
+    }
+    pts[i] = { min, alt, sunAlt: r.sunAlt, moonAlt: r.moonAlt };
+  }
+
+  const res = { mode: "24h", minStart: 0, minEnd: 1440, pts };
+  if (astroAltSeriesCache.size > 100) astroAltSeriesCache.clear();
+  astroAltSeriesCache.set(cacheKey, res);
+  return res;
+}
+
+function sampleAltSeriesAtMin(pts, minVal) {
+  if (!pts || !pts.length) return null;
+  if (minVal <= pts[0].min) return pts[0];
+  const last = pts[pts.length - 1];
+  if (minVal >= last.min) return last;
+
+  let lo = 0, hi = pts.length - 1;
+  while (hi - lo > 1) {
+    const mid = (lo + hi) >> 1;
+    if (pts[mid].min <= minVal) lo = mid;
+    else hi = mid;
+  }
+  const a = pts[lo], b = pts[hi];
+  const f = (minVal - a.min) / Math.max(1e-6, b.min - a.min);
+  return {
+    min: minVal,
+    alt: a.alt + (b.alt - a.alt) * f,
+    sunAlt: a.sunAlt + (b.sunAlt - a.sunAlt) * f,
+    moonAlt: a.moonAlt + (b.moonAlt - a.moonAlt) * f
+  };
+}
+
+function drawAstroAltChart() {
+  const state = astroAltCurrentChartState;
+  const canvas = document.getElementById("astroAltChartCanvas");
+  if (!state || !canvas || astroAltChartCollapsed) return;
+
+  const rect = canvas.getBoundingClientRect();
+  const cssW = Math.max(220, Math.round(rect.width || 340));
+  const cssH = Math.max(100, Math.round(rect.height || 128));
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+
+  if (canvas.width !== Math.round(cssW * dpr) || canvas.height !== Math.round(cssH * dpr)) {
+    canvas.width = Math.round(cssW * dpr);
+    canvas.height = Math.round(cssH * dpr);
+  }
+
+  const ctx = canvas.getContext("2d");
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+  ctx.clearRect(0, 0, cssW, cssH);
+
+  const padL = 28, padR = 8, padT = 10, padB = 18;
+  const plotW = Math.max(40, cssW - padL - padR);
+  const plotH = Math.max(40, cssH - padT - padB);
+  state.pad = { padL, padR, padT, padB, plotW, plotH, cssW, cssH };
+
+  const minY = -24, maxY = 90;
+  const minSpan = Math.max(1, state.minEnd - state.minStart);
+  const xOf = (m) => padL + ((m - state.minStart) / minSpan) * plotW;
+  const yOf = (alt) => padT + ((maxY - Math.max(minY, Math.min(maxY, alt))) / (maxY - minY)) * plotH;
+  const yHor = yOf(0);
+
+  // 1. רקע לילה בסיסי + רצועות הארה ודמדומים לפי גובה השמש
+  ctx.fillStyle = "#040918";
+  ctx.fillRect(padL, padT, plotW, plotH);
+
+  const pts = state.pts;
+  for (let i = 0; i < pts.length - 1; i++) {
+    const x0 = xOf(pts[i].min);
+    const x1 = xOf(pts[i + 1].min);
+    const sAlt = 0.5 * (pts[i].sunAlt + pts[i + 1].sunAlt);
+    let bandColor = null;
+    if (sAlt >= 0) bandColor = "rgba(56, 189, 248, 0.14)";
+    else if (sAlt >= -8.5) bandColor = "rgba(245, 158, 11, 0.14)";
+    else if (sAlt >= -16.1) bandColor = "rgba(99, 102, 241, 0.11)";
+    if (bandColor) {
+      ctx.fillStyle = bandColor;
+      ctx.fillRect(x0, padT, Math.max(1, x1 - x0 + 0.5), yHor - padT);
+    }
+  }
+
+  // אזור מתחת לאופק (מוחשך קלות)
+  ctx.fillStyle = "rgba(2, 6, 23, 0.62)";
+  ctx.fillRect(padL, yHor, plotW, padT + plotH - yHor);
+
+  // 2. קווי רשת אופקיים (0°, 30°, 60°, 90°) ותוויות ציר Y
+  ctx.font = "9px 'Orbitron', monospace";
+  ctx.textAlign = "right";
+  ctx.textBaseline = "middle";
+  [0, 30, 60, 90].forEach(deg => {
+    const y = yOf(deg);
+    ctx.beginPath();
+    ctx.moveTo(padL, y);
+    ctx.lineTo(padL + plotW, y);
+    ctx.strokeStyle = deg === 0 ? "rgba(56, 189, 248, 0.65)" : "rgba(148, 163, 184, 0.16)";
+    ctx.lineWidth = deg === 0 ? 1.1 : 0.7;
+    ctx.stroke();
+
+    ctx.fillStyle = deg === 0 ? "#7dd3fc" : "#64748b";
+    ctx.fillText(`${deg}°`, padL - 4, y);
+  });
+
+  // 3. קווי רשת אנכיים ותוויות שעות בציר X
+  ctx.textAlign = "center";
+  ctx.textBaseline = "top";
+  if (state.mode === "24h") {
+    for (let h = 0; h <= 24; h += 3) {
+      const x = xOf(h * 60);
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + plotH);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.13)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      ctx.fillText(String(h).padStart(2, "0"), x, padT + plotH + 4);
+    }
+  } else {
+    for (let m = state.minStart; m <= state.minEnd; m += 30) {
+      const x = xOf(m);
+      ctx.beginPath();
+      ctx.moveTo(x, padT);
+      ctx.lineTo(x, padT + plotH);
+      ctx.strokeStyle = "rgba(148, 163, 184, 0.14)";
+      ctx.lineWidth = 0.7;
+      ctx.stroke();
+      ctx.fillStyle = "#94a3b8";
+      const normM = ((m % 1440) + 1440) % 1440;
+      ctx.fillText(formatTime(normM, false), x, padT + plotH + 4);
+    }
+  }
+
+  // קליפינג לאזור הגרף
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padL, padT, plotW, plotH);
+  ctx.clip();
+
+  const isTargetSun = state.spec.bodyName === "Sun" || state.spec.kind === "earth_sun_moon";
+  const isTargetMoon = state.spec.bodyName === "Moon";
+
+  // 4. עקומת ייחוס שמש (מקווקוות בזהוב)
+  if (!isTargetSun) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const x = xOf(pts[i].min), y = yOf(pts[i].sunAlt);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.setLineDash([4, 3]);
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.52)";
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 5. עקומת ייחוס ירח (מנוקדת בסגול-כסוף)
+  if (!isTargetMoon) {
+    ctx.beginPath();
+    for (let i = 0; i < pts.length; i++) {
+      const x = xOf(pts[i].min), y = yOf(pts[i].moonAlt);
+      if (i === 0) ctx.moveTo(x, y);
+      else ctx.lineTo(x, y);
+    }
+    ctx.setLineDash([2, 3]);
+    ctx.strokeStyle = "rgba(165, 180, 252, 0.58)";
+    ctx.lineWidth = 1.15;
+    ctx.stroke();
+    ctx.setLineDash([]);
+  }
+
+  // 6. העקומה הראשית של העצם הנבחר (מילוי רך מעל האופק + קו ברור)
+  const mainStroke = isTargetSun ? "#fbbf24" : (isTargetMoon ? "#e2e8f0" : "#38bdf8");
+  const mainFillTop = isTargetSun ? "rgba(251, 191, 36, 0.28)" : (isTargetMoon ? "rgba(226, 232, 240, 0.24)" : "rgba(56, 189, 248, 0.28)");
+  const mainFillBot = isTargetSun ? "rgba(251, 191, 36, 0.02)" : (isTargetMoon ? "rgba(226, 232, 240, 0.02)" : "rgba(56, 189, 248, 0.02)");
+
+  // מילוי מעל קו האופק בלבד
+  ctx.save();
+  ctx.beginPath();
+  ctx.rect(padL, padT, plotW, yHor - padT);
+  ctx.clip();
+  ctx.beginPath();
+  ctx.moveTo(xOf(pts[0].min), yHor);
+  for (let i = 0; i < pts.length; i++) {
+    ctx.lineTo(xOf(pts[i].min), yOf(pts[i].alt));
+  }
+  ctx.lineTo(xOf(pts[pts.length - 1].min), yHor);
+  ctx.closePath();
+  const grad = ctx.createLinearGradient(0, padT, 0, yHor);
+  grad.addColorStop(0, mainFillTop);
+  grad.addColorStop(1, mainFillBot);
+  ctx.fillStyle = grad;
+  ctx.fill();
+  ctx.restore();
+
+  // קו העקומה הראשי
+  ctx.beginPath();
+  for (let i = 0; i < pts.length; i++) {
+    const x = xOf(pts[i].min), y = yOf(pts[i].alt);
+    if (i === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = mainStroke;
+  ctx.lineWidth = 2.0;
+  ctx.stroke();
+
+  // 7. נקודת שיא הגובה (Transit)
+  if (state.peakPt && state.peakPt.alt > 0) {
+    const px = xOf(state.peakPt.min);
+    const py = yOf(state.peakPt.alt);
+    ctx.beginPath();
+    ctx.arc(px, py, 3.0, 0, Math.PI * 2);
+    ctx.fillStyle = "#34d399";
+    ctx.fill();
+  }
+
+  // 8. סמן השעה הנוכחית בסימולציה
+  const curMin = activeMinuteOfDay;
+  if (curMin >= state.minStart && curMin <= state.minEnd) {
+    const cx = xOf(curMin);
+    const curS = sampleAltSeriesAtMin(pts, curMin);
+    ctx.beginPath();
+    ctx.moveTo(cx, padT);
+    ctx.lineTo(cx, padT + plotH);
+    ctx.strokeStyle = "rgba(255, 255, 255, 0.65)";
+    ctx.lineWidth = 1.1;
+    ctx.stroke();
+
+    if (curS) {
+      const cy = yOf(curS.alt);
+      ctx.beginPath();
+      ctx.arc(cx, cy, 4.2, 0, Math.PI * 2);
+      ctx.fillStyle = "#ffffff";
+      ctx.fill();
+      ctx.beginPath();
+      ctx.arc(cx, cy, 2.3, 0, Math.PI * 2);
+      ctx.fillStyle = mainStroke;
+      ctx.fill();
+    }
+  }
+
+  // 9. קו מנחה בריחוף עכבר
+  if (astroAltHoverMin !== null && astroAltHoverMin >= state.minStart && astroAltHoverMin <= state.minEnd) {
+    const hx = xOf(astroAltHoverMin);
+    const hS = sampleAltSeriesAtMin(pts, astroAltHoverMin);
+    ctx.beginPath();
+    ctx.moveTo(hx, padT);
+    ctx.lineTo(hx, padT + plotH);
+    ctx.strokeStyle = "rgba(125, 211, 252, 0.55)";
+    ctx.lineWidth = 1.0;
+    ctx.setLineDash([2, 2]);
+    ctx.stroke();
+    ctx.setLineDash([]);
+    if (hS) {
+      ctx.beginPath();
+      ctx.arc(hx, yOf(hS.alt), 3.4, 0, Math.PI * 2);
+      ctx.fillStyle = "#fbbf24";
+      ctx.fill();
+    }
+  }
+
+  ctx.restore();
+}
+
+function jumpToChartMinute(targetMin) {
+  let m = targetMin;
+  let dayDelta = 0;
+  while (m < 0) { m += 1440; dayDelta -= 1; }
+  while (m >= 1440) { m -= 1440; dayDelta += 1; }
+
+  if (dayDelta !== 0) {
+    activeDate.setDate(activeDate.getDate() + dayDelta);
+    if (typeof updateDateDisplay === "function") updateDateDisplay();
+  }
+  activeMinuteOfDay = m;
+  if (typeof sliderTime !== "undefined" && sliderTime) sliderTime.value = Math.floor(m);
+  if (typeof textClock !== "undefined" && textClock && typeof formatTime === "function") {
+    textClock.textContent = formatTime(m, isRealTimeClock);
+  }
+  if (typeof refreshActiveView === "function") refreshActiveView();
+  if (typeof updateHalachicTable === "function") updateHalachicTable();
+}
+
+function bindAstroAltChartEvents() {
+  if (astroAltChartEventsBound) return;
+  const canvas = document.getElementById("astroAltChartCanvas");
+  const tooltip = document.getElementById("astroAltChartTooltip");
+  const btnToggle = document.getElementById("btnToggleAltChart");
+  if (!canvas) return;
+  astroAltChartEventsBound = true;
+
+  if (btnToggle) {
+    btnToggle.addEventListener("click", () => {
+      astroAltChartCollapsed = !astroAltChartCollapsed;
+      const body = document.getElementById("astroAltChartBody");
+      const ico = document.getElementById("iconToggleAltChart");
+      if (body) body.classList.toggle("hidden", astroAltChartCollapsed);
+      if (ico) ico.textContent = astroAltChartCollapsed ? "▴" : "▾";
+      if (!astroAltChartCollapsed) requestAnimationFrame(drawAstroAltChart);
+    });
+  }
+
+  const clientXToMin = (clientX) => {
+    const st = astroAltCurrentChartState;
+    if (!st || !st.pad) return null;
+    const rect = canvas.getBoundingClientRect();
+    const x = clientX - rect.left;
+    const frac = Math.max(0, Math.min(1, (x - st.pad.padL) / Math.max(1, st.pad.plotW)));
+    return st.minStart + frac * (st.minEnd - st.minStart);
+  };
+
+  const updateHoverUi = (clientX) => {
+    const st = astroAltCurrentChartState;
+    if (!st || !st.pts) return;
+    const minVal = clientXToMin(clientX);
+    if (minVal === null) return;
+    astroAltHoverMin = minVal;
+    const sample = sampleAltSeriesAtMin(st.pts, minVal);
+    if (tooltip && sample) {
+      const normM = ((minVal % 1440) + 1440) % 1440;
+      const altStr = `${sample.alt >= 0 ? "+" : ""}${sample.alt.toFixed(1)}°`;
+      const altClr = sample.alt >= 0 ? "text-sky-300" : "text-slate-400";
+      const sunStr = `${sample.sunAlt >= 0 ? "+" : ""}${sample.sunAlt.toFixed(0)}°`;
+      const moonStr = `${sample.moonAlt >= 0 ? "+" : ""}${sample.moonAlt.toFixed(0)}°`;
+      const refLine = st.spec.bodyName === "Sun" || st.spec.kind === "earth_sun_moon"
+        ? `🌙 ${moonStr}`
+        : (st.spec.bodyName === "Moon" ? `☀️ ${sunStr}` : `☀️ ${sunStr} • 🌙 ${moonStr}`);
+      tooltip.innerHTML = `<span dir="ltr" class="font-sci-fi text-amber-300 font-bold">${formatTime(normM, false)}</span> • <span dir="ltr" class="font-sci-fi ${altClr} font-bold">${altStr}</span> <span class="text-slate-400">(${refLine})</span>`;
+      tooltip.classList.remove("hidden");
+    }
+    drawAstroAltChart();
+  };
+
+  canvas.addEventListener("pointerdown", (e) => {
+    e.stopPropagation();
+    const minVal = clientXToMin(e.clientX);
+    if (minVal === null) return;
+    astroAltIsScrubbing = true;
+    try { canvas.setPointerCapture(e.pointerId); } catch (err) {}
+    updateHoverUi(e.clientX);
+    jumpToChartMinute(minVal);
+  });
+
+  canvas.addEventListener("pointermove", (e) => {
+    e.stopPropagation();
+    updateHoverUi(e.clientX);
+    if (astroAltIsScrubbing) {
+      const minVal = clientXToMin(e.clientX);
+      if (minVal !== null) jumpToChartMinute(minVal);
+    }
+  });
+
+  const endScrub = (e) => {
+    if (astroAltIsScrubbing) {
+      astroAltIsScrubbing = false;
+      try { canvas.releasePointerCapture(e.pointerId); } catch (err) {}
+    }
+  };
+  canvas.addEventListener("pointerup", endScrub);
+  canvas.addEventListener("pointercancel", endScrub);
+
+  canvas.addEventListener("pointerleave", () => {
+    if (!astroAltIsScrubbing) {
+      astroAltHoverMin = null;
+      if (tooltip) tooltip.classList.add("hidden");
+      drawAstroAltChart();
+    }
+  });
+}
+
+function updateAstroAltChart(spec) {
+  const box = document.getElementById("astroAltChartBox");
+  if (!box || !spec || typeof Astronomy === "undefined") return;
+  bindAstroAltChartEvents();
+
+  const series = computeAstroAltSeries(spec, activeDate);
+  if (!series || !series.pts || !series.pts.length) {
+    hideAstroAltChart();
+    return;
+  }
+
+  box.classList.remove("hidden");
+
+  // איתור נקודת השיא (גובה מקסימלי) להצגה בכותרת הגרף
+  let peakPt = series.pts[0];
+  for (let i = 1; i < series.pts.length; i++) {
+    if (series.pts[i].alt > peakPt.alt) peakPt = series.pts[i];
+  }
+
+  const titleEl = document.getElementById("astroAltChartTitle");
+  const peakEl = document.getElementById("astroAltChartPeakBadge");
+  const legSun = document.getElementById("altLegendSun");
+  const legMoon = document.getElementById("altLegendMoon");
+  const legTargetText = document.getElementById("altLegendTargetText");
+  const legTargetSwatch = document.getElementById("altLegendTargetSwatch");
+
+  const isTargetSun = spec.bodyName === "Sun" || spec.kind === "earth_sun_moon";
+  const isTargetMoon = spec.bodyName === "Moon";
+
+  if (titleEl) {
+    titleEl.textContent = series.mode === "satellite"
+      ? "גובה מסלול הלוויין (±90 דק׳)"
+      : (spec.kind === "earth_sun_moon" ? "שמש וירח מעל העיר (24 שעות)" : "גובה מול זמן (24 שעות)");
+  }
+  if (peakEl) {
+    if (peakPt.alt > 0) {
+      const peakNormM = ((peakPt.min % 1440) + 1440) % 1440;
+      peakEl.textContent = `שיא ${peakPt.alt.toFixed(0)}° ב-${formatTime(peakNormM, false)}`;
+      peakEl.className = "text-[10px] text-emerald-300 font-semibold tabular-nums truncate";
+    } else {
+      peakEl.textContent = series.mode === "satellite" ? "אין מעבר מעל האופק בחלון" : "מתחת לאופק היום";
+      peakEl.className = "text-[10px] text-rose-300 font-semibold tabular-nums truncate";
+    }
+  }
+  if (legSun) legSun.classList.toggle("hidden", isTargetSun);
+  if (legMoon) legMoon.classList.toggle("hidden", isTargetMoon);
+  if (legTargetText) legTargetText.textContent = isTargetSun ? "שמש" : (isTargetMoon ? "ירח" : "עצם נבחר");
+  if (legTargetSwatch) {
+    legTargetSwatch.className = `w-2.5 h-0.5 inline-block ${isTargetSun ? "bg-amber-400" : (isTargetMoon ? "bg-slate-200" : "bg-sky-400")}`;
+  }
+
+  astroAltCurrentChartState = {
+    mode: series.mode,
+    minStart: series.minStart,
+    minEnd: series.minEnd,
+    pts: series.pts,
+    peakPt,
+    spec
+  };
+
+  if (!astroAltChartCollapsed) {
+    drawAstroAltChart();
+  }
+}
+
+
 
 
 
