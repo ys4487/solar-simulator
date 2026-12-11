@@ -1457,8 +1457,43 @@ Tropical_year  ≈ 365.242190 ימים</div>
     (function () {
       const searchInput = document.getElementById("guideSearchInput");
       const searchCount = document.getElementById("guideSearchCount");
+      const sidebarEl = document.getElementById("guideSidebar");
       const cards = Array.from(document.querySelectorAll("main article.topic-card, main section.topic-card"));
       const tocLinks = Array.from(document.querySelectorAll("#tocNav a.toc-link"));
+
+      let activeSectionId = "";
+      let isPointerOverSidebar = false;
+      if (sidebarEl) {
+        sidebarEl.addEventListener("mouseenter", () => { isPointerOverSidebar = true; });
+        sidebarEl.addEventListener("mouseleave", () => { isPointerOverSidebar = false; });
+      }
+
+      // סנכרון גלילה חלק של סרגל תוכן העניינים הימני כך שהכותרת הפעילה תמיד במרכז התצוגה
+      function setActiveTocSection(id, forceScrollSidebar = false) {
+        if (!id || id === activeSectionId) {
+          if (!forceScrollSidebar || !id) return;
+        }
+        activeSectionId = id;
+        const targetHref = `#${id}`;
+        let matchedLink = null;
+        tocLinks.forEach(a => {
+          const isMatch = a.getAttribute("href") === targetHref;
+          a.classList.toggle("active-toc", isMatch);
+          if (isMatch && !matchedLink) matchedLink = a;
+        });
+
+        if (matchedLink && sidebarEl && sidebarEl.offsetParent !== null && (forceScrollSidebar || !isPointerOverSidebar)) {
+          const sbRect = sidebarEl.getBoundingClientRect();
+          const lnkRect = matchedLink.getBoundingClientRect();
+          const relTop = (lnkRect.top - sbRect.top) + sidebarEl.scrollTop;
+          const desiredTop = Math.max(0, relTop - (sidebarEl.clientHeight * 0.42) + (lnkRect.height * 0.5));
+          sidebarEl.scrollTo({ top: desiredTop, behavior: "smooth" });
+        }
+
+        if (window.self !== window.top) {
+          window.parent.postMessage({ type: "guideSectionChanged", sectionId: id }, "*");
+        }
+      }
 
       // שכפול תפריט הניווט למגירת המובייל
       const mobileHost = document.getElementById("mobileTocHost");
@@ -1538,7 +1573,10 @@ Tropical_year  ≈ 365.242190 ימים</div>
         }
 
         if (!id) {
-          if (fromPostMessage) window.scrollTo({ top: 0, behavior: "smooth" });
+          if (fromPostMessage) {
+            window.scrollTo({ top: 0, behavior: "smooth" });
+            setActiveTocSection("overview", true);
+          }
           return;
         }
         const el = document.getElementById(id);
@@ -1555,12 +1593,10 @@ Tropical_year  ≈ 365.242190 ימים</div>
         void targetBox.offsetWidth;
         targetBox.classList.add("anchor-spotlight");
 
-        tocLinks.forEach(a => {
-          a.classList.toggle("active-toc", a.getAttribute("href") === `#${id}`);
-        });
-        if (isEmbedded) {
-          window.parent.postMessage({ type: "guideSectionChanged", sectionId: id }, "*");
-        }
+        // אם העוגן פנימי בתוך כרטיס (למשל #altitudeChart), מסנכרנים לפי הכרטיס העוטף אם אין קישור ישיר לעוגן
+        const hasDirectToc = tocLinks.some(a => a.getAttribute("href") === `#${id}`);
+        const tocTargetId = hasDirectToc ? id : (targetBox && targetBox.id ? targetBox.id : id);
+        setActiveTocSection(tocTargetId, true);
       }
 
       window.addEventListener("hashchange", () => jumpAndHighlightSection());
@@ -1605,18 +1641,57 @@ Tropical_year  ≈ 365.242190 ימים</div>
         });
       }
 
-      // מעקב גלילה לעדכון הסעיף הפעיל בתוכן העניינים
-      if ("IntersectionObserver" in window) {
-        const observer = new IntersectionObserver((entries) => {
-          entries.forEach(ent => {
-            if (ent.isIntersecting && ent.target.id) {
-              const href = `#${ent.target.id}`;
-              tocLinks.forEach(a => a.classList.toggle("active-toc", a.getAttribute("href") === href));
-            }
-          });
-        }, { rootMargin: "-18% 0px -70% 0px" });
-        cards.forEach(c => { if (c.id) observer.observe(c); });
+      // מעקב גלילה מדויק (Scrollspy) לעדכון הסעיף הפעיל ולגלילה מסונכרנת של סרגל הצד הימני
+      let spyRafPending = false;
+      function updateScrollSpy() {
+        spyRafPending = false;
+        const visibleCards = cards.filter(c => c.id && !c.classList.contains("hidden"));
+        if (!visibleCards.length) return;
+
+        // בראש העמוד — הסעיף הראשון; בתחתית העמוד — הסעיף האחרון
+        if (window.scrollY <= 30) {
+          setActiveTocSection(visibleCards[0].id, false);
+          return;
+        }
+        const docEl = document.documentElement;
+        if (window.innerHeight + window.scrollY >= docEl.scrollHeight - 24) {
+          setActiveTocSection(visibleCards[visibleCards.length - 1].id, false);
+          return;
+        }
+
+        // קו הייחוס לקריאה: כ-26% מגובה המסך (בדיוק מתחת לסרגל העליון)
+        const triggerY = Math.max(115, window.innerHeight * 0.26);
+        let current = visibleCards[0];
+        for (let i = 0; i < visibleCards.length; i++) {
+          const rect = visibleCards[i].getBoundingClientRect();
+          if (rect.top <= triggerY) {
+            current = visibleCards[i];
+          } else {
+            break;
+          }
+        }
+        if (current && current.id) {
+          setActiveTocSection(current.id, false);
+        }
       }
+
+      window.addEventListener("scroll", () => {
+        if (!spyRafPending) {
+          spyRafPending = true;
+          requestAnimationFrame(updateScrollSpy);
+        }
+      }, { passive: true });
+      window.addEventListener("resize", () => {
+        if (!spyRafPending) {
+          spyRafPending = true;
+          requestAnimationFrame(updateScrollSpy);
+        }
+      }, { passive: true });
+      window.addEventListener("DOMContentLoaded", () => {
+        if (!window.location.hash || window.location.hash.length < 2) {
+          updateScrollSpy();
+        }
+      });
     })();
   </script>
 </body>
