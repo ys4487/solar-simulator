@@ -235,35 +235,80 @@ function buildGroundHorizonRig() {
   threeScene.add(groundHorizonGroup);
 }
 
+const groundActivePointers = new Map();
+let isPinchingGround = false;
+let groundPinchLastDist = 0;
+let groundPinchHadMulti = false;
+let groundPrimaryPointerId = null;
+let lastGroundTouchTapTime = 0;
+let lastGroundTouchTapX = 0;
+let lastGroundTouchTapY = 0;
+
+function getGroundPinchDistance() {
+  if (groundActivePointers.size < 2) return 0;
+  const pts = Array.from(groundActivePointers.values());
+  return Math.hypot(pts[1].x - pts[0].x, pts[1].y - pts[0].y);
+}
+
 function bindGroundControls() {
   if (isGroundEventsBound || !threeRenderer) return;
   const dom = threeRenderer.domElement;
 
   dom.addEventListener("pointerdown", (e) => {
     if (!isGroundMode) return;
-    if (typeof handleAngleRulerPointerDown === "function" && handleAngleRulerPointerDown(e.clientX, e.clientY)) {
+    if (groundActivePointers.size === 0 && typeof handleAngleRulerPointerDown === "function" && handleAngleRulerPointerDown(e.clientX, e.clientY)) {
       return;
     }
-    isDraggingGround = true;
-    lastPointerX = e.clientX;
-    lastPointerY = e.clientY;
-    groundDownX = e.clientX;
-    groundDownY = e.clientY;
+    groundActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || "mouse" });
+
+    if (groundActivePointers.size === 1) {
+      groundPrimaryPointerId = e.pointerId;
+      isDraggingGround = true;
+      isPinchingGround = false;
+      groundPinchHadMulti = false;
+      lastPointerX = e.clientX;
+      lastPointerY = e.clientY;
+      groundDownX = e.clientX;
+      groundDownY = e.clientY;
+    } else if (groundActivePointers.size === 2) {
+      // מעבר חלק לזום צביטה ב-2 אצבעות (ללא קפיצות מצלמה)
+      isPinchingGround = true;
+      isDraggingGround = false;
+      groundPinchHadMulti = true;
+      groundPinchLastDist = getGroundPinchDistance();
+      groundPendingAutoZoomFov = null;
+      isAutoZoomTransition = false;
+    }
   });
 
   window.addEventListener("pointermove", (e) => {
     if (!isGroundMode) return;
-    if (typeof handleAngleRulerPointerMove === "function" && handleAngleRulerPointerMove(e.clientX, e.clientY)) {
+    if (groundActivePointers.size === 0 && typeof handleAngleRulerPointerMove === "function" && handleAngleRulerPointerMove(e.clientX, e.clientY)) {
       return;
     }
-    if (!isDraggingGround) return;
+    if (groundActivePointers.has(e.pointerId)) {
+      groundActivePointers.set(e.pointerId, { x: e.clientX, y: e.clientY, type: e.pointerType || "mouse" });
+    }
+
+    if (isPinchingGround && groundActivePointers.size >= 2) {
+      const curDist = getGroundPinchDistance();
+      if (groundPinchLastDist > 8 && curDist > 8) {
+        const ratio = Math.max(0.7, Math.min(1.45, groundPinchLastDist / curDist));
+        groundTargetFov = Math.max(0.00003, Math.min(85, groundTargetFov * ratio));
+      }
+      groundPinchLastDist = curDist;
+      return;
+    }
+
+    if (!isDraggingGround || e.pointerId !== groundPrimaryPointerId) return;
     const dx = e.clientX - lastPointerX;
     const dy = e.clientY - lastPointerY;
     lastPointerX = e.clientX;
     lastPointerY = e.clientY;
 
-    // אם המשתמש גורר ידנית — שחרר מעקב אוטומטי
-    if (Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) > 4) {
+    // אם המשתמש גורר ידנית — שחרר מעקב אוטומטי (סף סלחני יותר לאצבע במובייל)
+    const dragReleaseTol = e.pointerType === "touch" ? 10 : 4;
+    if (Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) > dragReleaseTol) {
       isGroundLockActive = false;
       groundLockSettled = false;
       groundTargetDir = null;
@@ -276,13 +321,42 @@ function bindGroundControls() {
     groundElevationDeg = Math.max(minGroundEl, Math.min(89, groundElevationDeg + dy * 0.22 * sens));
   });
 
-  window.addEventListener("pointerup", (e) => {
-    if (!isGroundMode) return;
-    if (typeof handleAngleRulerPointerUp === "function" && handleAngleRulerPointerUp()) {
+  const handleGroundPointerEnd = (e) => {
+    if (!isGroundMode) {
+      groundActivePointers.clear();
+      isDraggingGround = false;
+      isPinchingGround = false;
+      groundPinchHadMulti = false;
+      groundPrimaryPointerId = null;
       return;
     }
-    const wasClick = isDraggingGround && Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) <= 5;
+    if (groundActivePointers.size === 0 && typeof handleAngleRulerPointerUp === "function" && handleAngleRulerPointerUp()) {
+      return;
+    }
+    const wasTracked = groundActivePointers.has(e.pointerId);
+    groundActivePointers.delete(e.pointerId);
+
+    if (groundActivePointers.size >= 2) {
+      groundPinchLastDist = getGroundPinchDistance();
+      return;
+    }
+    if (groundActivePointers.size === 1) {
+      // הורמת אצבע אחת אחרי צביטה — מאפסים אחיזה חלקה לאצבע שנותרה ללא קפיצה
+      const [remId, remPt] = groundActivePointers.entries().next().value;
+      groundPrimaryPointerId = remId;
+      isPinchingGround = false;
+      isDraggingGround = true;
+      lastPointerX = remPt.x;
+      lastPointerY = remPt.y;
+      return;
+    }
+
+    const tapTol = e.pointerType === "touch" ? 12 : 5;
+    const wasClick = wasTracked && e.type === "pointerup" && isDraggingGround && !groundPinchHadMulti && Math.hypot(e.clientX - groundDownX, e.clientY - groundDownY) <= tapTol;
     isDraggingGround = false;
+    isPinchingGround = false;
+    groundPinchHadMulti = false;
+    groundPrimaryPointerId = null;
     if (!wasClick || e.button === 2) return;
 
     const rect = dom.getBoundingClientRect();
@@ -361,7 +435,23 @@ function bindGroundControls() {
         isGroundLockActive = false;
       }
     }
-  });
+
+    // הקשה כפולה במובייל על עצם נבחר — זום טלסקופי מהיר פנימה / חזרה לשדה רחב
+    if (e.pointerType === "touch") {
+      const nowTap = performance.now();
+      const isDoubleTap = (nowTap - lastGroundTouchTapTime) < 340 && Math.hypot(e.clientX - lastGroundTouchTapX, e.clientY - lastGroundTouchTapY) < 28;
+      if (isDoubleTap && (groundTrackedTarget || groundSelectedStar)) {
+        lastGroundTouchTapTime = 0;
+        if (typeof toggleGroundAutoZoom === "function") toggleGroundAutoZoom();
+      } else {
+        lastGroundTouchTapTime = nowTap;
+        lastGroundTouchTapX = e.clientX;
+        lastGroundTouchTapY = e.clientY;
+      }
+    }
+  };
+  window.addEventListener("pointerup", handleGroundPointerEnd);
+  window.addEventListener("pointercancel", handleGroundPointerEnd);
 
   // לחיצה כפולה בכל מקום בשמיים — סיבוב חלק לנקודה שנבחרה
   dom.addEventListener("dblclick", (e) => {
@@ -421,6 +511,10 @@ function enterGroundHorizonMode() {
 }
 
 function exitGroundHorizonMode() {
+  groundActivePointers.clear();
+  isPinchingGround = false;
+  groundPinchHadMulti = false;
+  groundPrimaryPointerId = null;
   if (!isGroundMode) return;
   isGroundMode = false;
   isDraggingGround = false;
@@ -1181,12 +1275,13 @@ function updateGroundHorizonCamera() {
     }
   }
 
-  const photoLandscapeActive = (typeof isPhotoLandscapeActiveAndReady === "function") && isPhotoLandscapeActiveAndReady();
-  if (groundDiscMesh) groundDiscMesh.visible = gndOn && !photoLandscapeActive;
+  const arActive = (typeof isArCameraMode !== "undefined" && isArCameraMode);
+  const photoLandscapeActive = !arActive && (typeof isPhotoLandscapeActiveAndReady === "function") && isPhotoLandscapeActiveAndReady();
+  if (groundDiscMesh) groundDiscMesh.visible = gndOn && !photoLandscapeActive && !arActive;
   if (groundHorizonRing) {
-    groundHorizonRing.visible = gndOn && (!photoLandscapeActive || (typeof showAzGrid !== "undefined" && showAzGrid));
+    groundHorizonRing.visible = arActive || (gndOn && (!photoLandscapeActive || (typeof showAzGrid !== "undefined" && showAzGrid)));
   }
-  if (groundSkyDomeMesh) groundSkyDomeMesh.visible = atmoOn;
+  if (groundSkyDomeMesh) groundSkyDomeMesh.visible = atmoOn && !arActive;
 
   if (groundSkyMat) {
     const invRigQuat = groundHorizonGroup.quaternion.clone().invert();
@@ -1263,7 +1358,7 @@ function updateGroundHorizonCamera() {
     if (typeof updateStellariumTools3D === "function") {
       updateStellariumTools3D(sunAltRad, eclipseDark);
     }
-    if (typeof updateHorizonLandscapes3D === "function") {
+    if (!arActive && typeof updateHorizonLandscapes3D === "function") {
       updateHorizonLandscapes3D(sunAltRad, eclipseDark, sunLocalDir, moonSkyGlow);
     }
     if (typeof updateMotionTrail3D === "function" || typeof updateSolarAnalemma3D === "function") {
@@ -1539,6 +1634,8 @@ function findNearestSunMoonInHorizon(rayWorldDir, fovDeg) {
   }
   return bestMesh;
 }
+
+
 
 
 

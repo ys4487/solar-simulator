@@ -11,6 +11,13 @@ let lastBelowHorizonCheckMs = 0;
 // נצמדים תמיד 8px מעל כפתור הקיפול (#btnToggleBottomHud) ומעל שורת הסטטוס, ולא נחתכים תחת הסרגל העליון
 function fitUpwardPopupPanel(panelEl, triggerEl) {
   if (!panelEl || !triggerEl) return;
+  // במובייל הפאנלים מוצגים כ-Bottom Sheet מלא דרך CSS ללא חישוב היסט שולחני
+  if (window.innerWidth <= 640) {
+    panelEl.style.bottom = "";
+    panelEl.style.maxHeight = "";
+    panelEl.style.marginBottom = "";
+    return;
+  }
   const mainEl = document.querySelector("main");
   const mainRect = mainEl ? mainEl.getBoundingClientRect() : { top: 64, bottom: window.innerHeight };
   const triggerRect = triggerEl.getBoundingClientRect();

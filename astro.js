@@ -27,13 +27,148 @@ let autoDayProgression = true;
 let isRealTimeClock = true;
 let simSpeedMultiplier = 1;
 let useElevationForSunriseSunset = false;
-let horizonCalcMode = "sea"; // "sea" (מישורי) | "elev" (גובה אסטרונומי) | "topo" (הנץ ושקיעה נראים מעל הרים)
+let horizonCalcMode = "sea"; // "sea" (מישורי) | "elev" (גובה אסטרונומי) | "topo" (הרים) | "custom" (מותאם אישית)
+let observerHeightAboveGroundM = 0; // גובה נוסף מעל פני הקרקע (קומה / גג, במטרים)
+let useCustomWeatherRefraction = false;
+let weatherTempC = 15.0;
+let weatherPressureHpa = 1013.25;
+let weatherFetchStatus = "idle"; // "idle" | "loading" | "ready" | "error"
+let customHorizonAnglesMap = {}; // { [locKey]: { eastDeg, westDeg } }
 
-// שליפת גובה מעל פני הים (במטרים, כולל מקומות מתחת לפני הים) לכל נ.צ. בעולם דרך Open-Meteo
+try {
+  const savedObsH = parseFloat(localStorage.getItem("solarSimObsHeightM"));
+  if (!isNaN(savedObsH) && savedObsH >= 0 && savedObsH <= 500) observerHeightAboveGroundM = savedObsH;
+  const savedWx = JSON.parse(localStorage.getItem("solarSimWeatherRefr") || "null");
+  if (savedWx && typeof savedWx === "object") {
+    useCustomWeatherRefraction = Boolean(savedWx.enabled);
+    if (typeof savedWx.tempC === "number" && !isNaN(savedWx.tempC)) weatherTempC = savedWx.tempC;
+    if (typeof savedWx.pressureHpa === "number" && !isNaN(savedWx.pressureHpa)) weatherPressureHpa = savedWx.pressureHpa;
+  }
+  const savedCustomH = JSON.parse(localStorage.getItem("solarSimCustomHorizonAngles") || "null");
+  if (savedCustomH && typeof savedCustomH === "object") customHorizonAnglesMap = savedCustomH;
+} catch (e) {}
+
+function getWeatherRefractionFactor() {
+  if (!useCustomWeatherRefraction) return 1.0;
+  const p = Math.max(500, Math.min(1100, Number(weatherPressureHpa) || 1013.25));
+  const t = Math.max(-50, Math.min(60, Number(weatherTempC) || 15.0));
+  return (p / 1013.25) * (288.15 / (273.15 + t));
+}
+
+function getStandardHorizonSunAltDeg() {
+  return -(0.266667 + 0.566667 * getWeatherRefractionFactor());
+}
+
+function setObserverHeightAboveGround(meters) {
+  const clean = Math.max(0, Math.min(500, Math.round(Number(meters) || 0)));
+  observerHeightAboveGroundM = clean;
+  try { localStorage.setItem("solarSimObsHeightM", String(clean)); } catch (e) {}
+  dailySolarZmanimCache.clear();
+  shabbatTimesCache.clear();
+}
+
+function setWeatherRefractionSettings(enabled, tempC, pressureHpa) {
+  useCustomWeatherRefraction = Boolean(enabled);
+  if (typeof tempC === "number" && !isNaN(tempC)) weatherTempC = Math.max(-50, Math.min(60, tempC));
+  if (typeof pressureHpa === "number" && !isNaN(pressureHpa)) weatherPressureHpa = Math.max(500, Math.min(1100, pressureHpa));
+  try {
+    localStorage.setItem("solarSimWeatherRefr", JSON.stringify({
+      enabled: useCustomWeatherRefraction,
+      tempC: weatherTempC,
+      pressureHpa: weatherPressureHpa
+    }));
+  } catch (e) {}
+  dailySolarZmanimCache.clear();
+  shabbatTimesCache.clear();
+}
+
+function fetchLiveWeatherForLocation(locKey) {
+  const loc = LOCATIONS[locKey];
+  if (!loc) return Promise.reject(new Error("Missing location"));
+  weatherFetchStatus = "loading";
+  const url = `https://api.open-meteo.com/v1/forecast?latitude=${loc.lat.toFixed(4)}&longitude=${loc.lon.toFixed(4)}&current=temperature_2m,surface_pressure`;
+  return fetch(url)
+    .then(res => {
+      if (!res.ok) throw new Error("Weather API error");
+      return res.json();
+    })
+    .then(data => {
+      const cur = data && data.current;
+      if (!cur || typeof cur.temperature_2m !== "number" || typeof cur.surface_pressure !== "number") {
+        throw new Error("Invalid weather payload");
+      }
+      weatherFetchStatus = "ready";
+      setWeatherRefractionSettings(true, Number(cur.temperature_2m.toFixed(1)), Math.round(cur.surface_pressure));
+      if (typeof updateHalachicTable === "function") updateHalachicTable();
+      return { tempC: weatherTempC, pressureHpa: weatherPressureHpa };
+    })
+    .catch(err => {
+      weatherFetchStatus = "error";
+      if (typeof updateHalachicTable === "function") updateHalachicTable();
+      throw err;
+    });
+}
+
+function getCustomHorizonForLoc(locKey) {
+  const entry = customHorizonAnglesMap[locKey] || customHorizonAnglesMap._default || { eastDeg: 0, westDeg: 0 };
+  const eastDeg = typeof entry.eastDeg === "number" && !isNaN(entry.eastDeg) ? entry.eastDeg : 0;
+  const westDeg = typeof entry.westDeg === "number" && !isNaN(entry.westDeg) ? entry.westDeg : 0;
+  return { eastDeg, westDeg };
+}
+
+function setCustomHorizonForLoc(locKey, eastDeg, westDeg) {
+  const e = Math.max(-3.0, Math.min(35.0, Number(eastDeg) || 0));
+  const w = Math.max(-3.0, Math.min(35.0, Number(westDeg) || 0));
+  customHorizonAnglesMap[locKey] = { eastDeg: Number(e.toFixed(2)), westDeg: Number(w.toFixed(2)) };
+  customHorizonAnglesMap._default = { eastDeg: Number(e.toFixed(2)), westDeg: Number(w.toFixed(2)) };
+  try {
+    localStorage.setItem("solarSimCustomHorizonAngles", JSON.stringify(customHorizonAnglesMap));
+  } catch (err) {}
+  dailySolarZmanimCache.clear();
+  shabbatTimesCache.clear();
+}
+
+function getCustomTargetGeomAltDeg(appDeg) {
+  const refr = getSunRefractionAtLimbDeg(appDeg);
+  return appDeg - refr - TOPO_SUN_SEMIDIAM_DEG;
+}
+
+// מטמון קבוע (localStorage) לגבהי ערים ופרופילי הרים DEM — לעבודה 100% אופליין
+const ELEV_STORAGE_KEY = "solarSimElevCacheV1";
+const TOPO_STORAGE_KEY = "solarSimTopoCacheV1";
+let persistentElevCache = {};
+try {
+  const rawE = JSON.parse(localStorage.getItem(ELEV_STORAGE_KEY) || "null");
+  if (rawE && typeof rawE === "object") persistentElevCache = rawE;
+} catch (e) {}
+
+function savePersistentElev(lat, lon, elevM) {
+  const k = `${Number(lat).toFixed(3)}_${Number(lon).toFixed(3)}`;
+  persistentElevCache[k] = Math.round(elevM);
+  try {
+    const keys = Object.keys(persistentElevCache);
+    if (keys.length > 160) delete persistentElevCache[keys[0]];
+    localStorage.setItem(ELEV_STORAGE_KEY, JSON.stringify(persistentElevCache));
+  } catch (e) {}
+}
+
+function getPersistentElev(lat, lon) {
+  const k = `${Number(lat).toFixed(3)}_${Number(lon).toFixed(3)}`;
+  return typeof persistentElevCache[k] === "number" ? persistentElevCache[k] : null;
+}
+
+// שליפת גובה מעל פני הים (במטרים, כולל מקומות מתחת לפני הים) — עם מטמון קבוע וגיבוי אופליין
 function fetchElevationForLocation(locKey) {
   const loc = LOCATIONS[locKey];
   if (!loc) return;
   if (typeof loc.elevation === "number" && locKey !== "custom_pin") return;
+
+  const cachedElev = getPersistentElev(loc.lat, loc.lon);
+  if (cachedElev !== null) {
+    loc.elevation = cachedElev;
+    if (typeof updateHalachicTable === "function") updateHalachicTable();
+    return;
+  }
 
   const url = `https://api.open-meteo.com/v1/elevation?latitude=${loc.lat.toFixed(4)}&longitude=${loc.lon.toFixed(4)}`;
   fetch(url)
@@ -41,11 +176,17 @@ function fetchElevationForLocation(locKey) {
     .then(data => {
       if (data && Array.isArray(data.elevation) && typeof data.elevation[0] === "number") {
         loc.elevation = Math.round(data.elevation[0]);
+        savePersistentElev(loc.lat, loc.lon, loc.elevation);
         if (typeof updateHalachicTable === "function") updateHalachicTable();
       }
     })
     .catch(() => {
-      if (typeof loc.elevation !== "number") loc.elevation = 0;
+      if (typeof loc.elevation !== "number") {
+        const nearElev = (typeof findNearestOfflineCityElevation === "function")
+          ? findNearestOfflineCityElevation(loc.lat, loc.lon)
+          : null;
+        loc.elevation = nearElev !== null ? nearElev : 0;
+      }
     });
 }
 
@@ -391,10 +532,11 @@ function findExactSunAltitudeTime(date, lat, lon, tz, targetAltDeg, isMorning, n
    • משקלל עקמומיות כדור הארץ + שבירה יבשתית (k=0.13) + שבירה אסטרונומית לפי גובה הרכס
    • מבצע עידון אזימוט אוטומטי אם הרכס החוסם תלול (> 1.5°) עקב תנועת השמש האלכסונית
    ========================================================================= */
+// 39 דגימות מדורגות (צפיפות גבוהה ב-50 מ׳–5.5 ק״מ הקרובים + רכסים רחוקים עד 165 ק״מ — 79 נ״צ בבקשה אחת)
 const TOPO_SAMPLE_DIST_KM = [
-  0.25, 0.5, 0.8, 1.2, 1.7, 2.3, 3.0, 4.0, 5.2, 6.5, 8.0, 10.0,
-  12.5, 15.5, 19.0, 23.0, 28.0, 34.0, 41.0, 49.0, 58.0, 68.0,
-  79.0, 91.0, 105.0, 120.0, 140.0, 165.0
+  0.05, 0.1, 0.16, 0.25, 0.35, 0.5, 0.7, 0.95, 1.25, 1.6, 2.0, 2.5, 3.1, 3.8, 4.6, 5.5,
+  6.6, 7.9, 9.4, 11.2, 13.3, 15.8, 18.7, 22.0, 26.0, 30.5, 35.5,
+  41.0, 47.0, 54.0, 62.0, 71.0, 81.0, 92.0, 104.0, 117.0, 132.0, 148.0, 165.0
 ];
 const TOPO_EARTH_RADIUS_M = 6371000.0;
 const TOPO_TERR_REFR_K = 0.13;
@@ -402,6 +544,72 @@ const TOPO_SUN_SEMIDIAM_DEG = 0.266667;
 const TOPO_BENNETT_NORM = 0.566667 / (1.0 / Math.tan((7.31 / 4.4) * DEG_TO_RAD) / 60.0);
 
 const topoHorizonCache = new Map();
+
+function hydrateTopoCacheFromStorage() {
+  try {
+    const raw = JSON.parse(localStorage.getItem(TOPO_STORAGE_KEY) || "null");
+    if (!raw || typeof raw !== "object") return;
+    Object.keys(raw).forEach(k => {
+      const it = raw[k];
+      if (!it || typeof it.h0Raw !== "number") return;
+      topoHorizonCache.set(k, {
+        status: "ready",
+        h0Raw: it.h0Raw,
+        obsElevDem: Math.round(it.h0Raw),
+        riseRawElevs: Array.isArray(it.r) ? it.r : null,
+        setRawElevs: Array.isArray(it.s) ? it.s : null,
+        rise: null,
+        set: null,
+        azRise: it.azR,
+        azSet: it.azS
+      });
+    });
+  } catch (e) {}
+}
+
+function saveTopoEntryToStorage(key, entry) {
+  if (!entry || entry.status !== "ready" || typeof entry.h0Raw !== "number") return;
+  try {
+    let store = {};
+    try { store = JSON.parse(localStorage.getItem(TOPO_STORAGE_KEY) || "{}") || {}; } catch (e) {}
+    const roundArr = (arr) => Array.isArray(arr) ? arr.map(v => (typeof v === "number" && !isNaN(v) ? Math.round(v) : 0)) : null;
+    store[key] = {
+      h0Raw: Math.round(entry.h0Raw),
+      r: roundArr(entry.riseRawElevs),
+      s: roundArr(entry.setRawElevs),
+      azR: typeof entry.azRise === "number" ? Number(entry.azRise.toFixed(1)) : null,
+      azS: typeof entry.azSet === "number" ? Number(entry.azSet.toFixed(1)) : null,
+      ts: Date.now()
+    };
+    const keys = Object.keys(store);
+    if (keys.length > 35) {
+      keys.sort((a, b) => (store[a].ts || 0) - (store[b].ts || 0));
+      while (keys.length > 35) { delete store[keys.shift()]; }
+    }
+    localStorage.setItem(TOPO_STORAGE_KEY, JSON.stringify(store));
+  } catch (e) {}
+}
+
+function getOfflineStorageStats() {
+  let topoCount = 0;
+  topoHorizonCache.forEach(v => { if (v && v.status === "ready") topoCount++; });
+  const elevCount = Object.keys(persistentElevCache).length;
+  const builtInCities = (typeof OFFLINE_CITIES_DB !== "undefined" && Array.isArray(OFFLINE_CITIES_DB)) ? OFFLINE_CITIES_DB.length : 9;
+  return { topoCount, elevCount, builtInCities };
+}
+
+function clearPersistentAstroCaches() {
+  topoHorizonCache.clear();
+  persistentElevCache = {};
+  dailySolarZmanimCache.clear();
+  shabbatTimesCache.clear();
+  try {
+    localStorage.removeItem(TOPO_STORAGE_KEY);
+    localStorage.removeItem(ELEV_STORAGE_KEY);
+  } catch (e) {}
+}
+
+hydrateTopoCacheFromStorage();
 
 function destinationLatLon(latDeg, lonDeg, bearingDeg, distKm) {
   const d = distKm / 6371.0;
@@ -417,13 +625,14 @@ function destinationLatLon(latDeg, lonDeg, bearingDeg, distKm) {
   return { lat: lat2 * RAD_TO_DEG, lon: lon2Deg };
 }
 
-// שבירה אטמוספרית תקנית עבור קצה הדיסקה העליון של השמש בגובה נראה hAppDeg
+// שבירה אטמוספרית לקצה העליון של השמש בגובה נראה hAppDeg (כולל תיקון טמפ׳ ולחץ אטמוספרי)
 function getSunRefractionAtLimbDeg(hAppDeg) {
+  const wxFactor = getWeatherRefractionFactor();
   if (hAppDeg >= 0) {
     const rArcmin = 1.0 / Math.tan((hAppDeg + 7.31 / (hAppDeg + 4.4)) * DEG_TO_RAD);
-    return Math.max(0, (rArcmin / 60.0) * TOPO_BENNETT_NORM);
+    return Math.max(0, (rArcmin / 60.0) * TOPO_BENNETT_NORM * wxFactor);
   }
-  return 0.566667 + 0.18 * Math.abs(hAppDeg);
+  return (0.566667 + 0.18 * Math.abs(hAppDeg)) * wxFactor;
 }
 
 // אזימוט השמש המדויק ברגע מקומי נתון (בדקות מחצות)
@@ -443,21 +652,25 @@ function getSunAzimuthAtMinute(lat, lon, date, minuteOfDay, tz) {
   return calculateAltitudeAndAzimuth(lat, lon, s.dec, s.eot, minuteOfDay, tz).azimuth;
 }
 
-// הערכת זווית החסימה המקסימלית לאורך קרן דגימה (מעלות נראות + גובה גיאומטרי נדרש למרכז השמש)
-function evaluateTopoRayProfile(h0, elevArray) {
-  const hObs = h0 + 2.0; // גובה עין מעל פני הקרקע (2 מ׳)
+// הערכת זווית החסימה המקסימלית + סדרת חתך ההרים המלאה לציור תרשים ויזואלי
+function evaluateTopoRayProfile(h0, elevArray, extraObsHeightM = observerHeightAboveGroundM) {
+  const hObs = h0 + 2.0 + Math.max(0, Number(extraObsHeightM) || 0); // גובה עין (2 מ׳) + קומה/גג
+  const kEff = Math.max(0.06, Math.min(0.22, TOPO_TERR_REFR_K * getWeatherRefractionFactor()));
   let maxAppDeg = -90.0;
   let blockingDistKm = 0;
   let blockingElevM = h0;
+  const points = [];
 
   for (let i = 0; i < TOPO_SAMPLE_DIST_KM.length && i < elevArray.length; i++) {
     const hI = typeof elevArray[i] === "number" && !isNaN(elevArray[i]) ? elevArray[i] : 0;
-    const dM = TOPO_SAMPLE_DIST_KM[i] * 1000.0;
-    const slope = (hI - hObs) / dM - (dM * (1.0 - TOPO_TERR_REFR_K)) / (2.0 * TOPO_EARTH_RADIUS_M);
+    const distKm = TOPO_SAMPLE_DIST_KM[i];
+    const dM = distKm * 1000.0;
+    const slope = (hI - hObs) / dM - (dM * (1.0 - kEff)) / (2.0 * TOPO_EARTH_RADIUS_M);
     const appDeg = Math.atan(slope) * RAD_TO_DEG;
+    points.push({ distKm, elevM: Math.round(hI), appDeg });
     if (appDeg > maxAppDeg) {
       maxAppDeg = appDeg;
-      blockingDistKm = TOPO_SAMPLE_DIST_KM[i];
+      blockingDistKm = distKm;
       blockingElevM = Math.round(hI);
     }
   }
@@ -475,7 +688,25 @@ function evaluateTopoRayProfile(h0, elevArray) {
     blockingDistKm,
     blockingElevM,
     targetGeomAltDeg,
-    isOpenSea
+    isOpenSea,
+    hObsM: Math.round(hObs),
+    points
+  };
+}
+
+function getEvaluatedTopoProfile(rawEntry) {
+  if (!rawEntry || rawEntry.status !== "ready") return null;
+  const h0 = typeof rawEntry.h0Raw === "number" ? rawEntry.h0Raw : (rawEntry.obsElevDem || 0);
+  const rise = rawEntry.riseRawElevs ? evaluateTopoRayProfile(h0, rawEntry.riseRawElevs, observerHeightAboveGroundM) : rawEntry.rise;
+  const set = rawEntry.setRawElevs ? evaluateTopoRayProfile(h0, rawEntry.setRawElevs, observerHeightAboveGroundM) : rawEntry.set;
+  return {
+    status: "ready",
+    obsElevDem: Math.round(h0),
+    hObsTotalM: Math.round(h0 + observerHeightAboveGroundM),
+    azRise: rawEntry.azRise,
+    azSet: rawEntry.azSet,
+    rise,
+    set
   };
 }
 
@@ -525,7 +756,10 @@ function fetchTopoElevationsBatch(lat, lon, azRiseDeg, azSetDeg) {
       if (hasRise) offset += n;
       const setElevs = hasSet ? arr.slice(offset, offset + n) : null;
       return {
+        h0Raw: h0,
         obsElevDem: Math.round(h0),
+        riseRawElevs: riseElevs,
+        setRawElevs: setElevs,
         rise: riseElevs ? evaluateTopoRayProfile(h0, riseElevs) : null,
         set: setElevs ? evaluateTopoRayProfile(h0, setElevs) : null
       };
@@ -581,7 +815,10 @@ function fetchTopographicHorizonProfile(locKey, date) {
 
       return fetchTopoElevationsBatch(loc.lat, loc.lon, azRise2, azSet2)
         .then(refined => ({
+          h0Raw: refined.h0Raw,
           obsElevDem: refined.obsElevDem,
+          riseRawElevs: refined.riseRawElevs || firstPass.riseRawElevs,
+          setRawElevs: refined.setRawElevs || firstPass.setRawElevs,
           rise: refined.rise || firstPass.rise,
           set: refined.set || firstPass.set,
           azRise: azRise2,
@@ -590,15 +827,21 @@ function fetchTopographicHorizonProfile(locKey, date) {
         .catch(() => ({ ...firstPass, azRise, azSet }));
     })
     .then(finalProfile => {
-      topoHorizonCache.set(key, {
+      const readyObj = {
         status: "ready",
+        h0Raw: finalProfile.h0Raw,
         obsElevDem: finalProfile.obsElevDem,
+        riseRawElevs: finalProfile.riseRawElevs,
+        setRawElevs: finalProfile.setRawElevs,
         rise: finalProfile.rise,
         set: finalProfile.set,
         azRise: finalProfile.azRise,
         azSet: finalProfile.azSet
-      });
+      };
+      topoHorizonCache.set(key, readyObj);
+      saveTopoEntryToStorage(key, readyObj);
       if (typeof updateHalachicTable === "function") updateHalachicTable();
+      if (typeof updateOfflineStatusUI === "function") updateOfflineStatusUI();
     })
     .catch(() => {
       topoHorizonCache.set(key, { status: "error", azRise, azSet });
@@ -607,30 +850,44 @@ function fetchTopographicHorizonProfile(locKey, date) {
 }
 
 function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
-  const mode = (hMode === "topo" || hMode === "elev") ? hMode : "sea";
-  const elevationMeters = Number(loc.elevation) || 0;
+  const mode = (hMode === "topo" || hMode === "elev" || hMode === "custom") ? hMode : "sea";
+  const baseElevationMeters = Number(loc.elevation) || 0;
+  const extraObsH = Math.max(0, Number(observerHeightAboveGroundM) || 0);
+  const elevationMeters = Math.max(0, baseElevationMeters + extraObsH);
+  const wxFactor = getWeatherRefractionFactor();
   const hasAstro = typeof Astronomy !== "undefined" && typeof Astronomy.SearchAltitude === "function" ? 1 : 0;
 
+  let topoRawEntry = null;
   let topoEntry = null;
   let topoStatus = "off";
   let topoCacheSig = "none";
+  let customAngles = null;
 
   const noonData = findExactSolarNoonData(date, loc.lat, loc.lon, effectiveTz);
-  const SEA_LEVEL_SUN_ALT = -0.833333; // 50 דקות קשת (34' שבירה תקנית + 16' רדיוס שמש)
+  const SEA_LEVEL_SUN_ALT = getStandardHorizonSunAltDeg(); // -0.833333° בתנאים תקניים (ומתוקן כשמזג אוויר פעיל)
 
   let preSunrise = null, preSunset = null;
-  if (mode === "topo") {
+  if (mode === "topo" || mode === "custom") {
     preSunrise = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, true, noonData);
     preSunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, false, noonData);
     const azR = getSunAzimuthAtMinute(loc.lat, loc.lon, date, preSunrise, effectiveTz);
     const azS = getSunAzimuthAtMinute(loc.lat, loc.lon, date, preSunset, effectiveTz);
     const tKey = getTopoHorizonCacheKey(loc, azR, azS);
-    topoEntry = topoHorizonCache.get(tKey) || null;
-    topoStatus = topoEntry ? topoEntry.status : "missing";
-    topoCacheSig = `${tKey}_${topoStatus}`;
+    topoRawEntry = topoHorizonCache.get(tKey) || null;
+    if (topoRawEntry && topoRawEntry.status === "ready") {
+      topoEntry = getEvaluatedTopoProfile(topoRawEntry);
+    }
+    if (mode === "topo") {
+      topoStatus = topoRawEntry ? topoRawEntry.status : "missing";
+      topoCacheSig = `${tKey}_${topoStatus}`;
+    } else {
+      customAngles = getCustomHorizonForLoc(locKey);
+      topoStatus = "custom";
+      topoCacheSig = `cust_${customAngles.eastDeg.toFixed(2)}_${customAngles.westDeg.toFixed(2)}_${topoEntry ? 1 : 0}`;
+    }
   }
 
-  const cacheKey = `${locKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${date.getFullYear()}-${date.getMonth()}-${date.getDate()}_${effectiveTz}_${mode}_${elevationMeters}_${hasAstro}_${topoCacheSig}`;
+  const cacheKey = `${locKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${date.getFullYear()}-${date.getMonth()}-${date.getDate()}_${effectiveTz}_${mode}_${elevationMeters}_${extraObsH}_${wxFactor.toFixed(4)}_${hasAstro}_${topoCacheSig}`;
   const hit = dailySolarZmanimCache.get(cacheKey);
   if (hit) return hit;
 
@@ -640,15 +897,20 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
   const sunrise = preSunrise !== null ? preSunrise : findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, true, noonData);
   const sunset = preSunset !== null ? preSunset : findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT, false, noonData);
 
-  const elevDipDeg = (mode !== "sea" && elevationMeters > 0)
+  const elevDipDeg = (mode !== "sea" && mode !== "custom" && elevationMeters > 0)
     ? 0.0353 * Math.sqrt(elevationMeters)
     : 0;
 
   let displaySunrise = sunrise;
   let displaySunset = sunset;
   let usingTopoNow = false;
+  let usingCustomNow = false;
 
-  if (mode === "topo" && topoEntry && topoEntry.status === "ready") {
+  if (mode === "custom" && customAngles) {
+    usingCustomNow = true;
+    displaySunrise = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, getCustomTargetGeomAltDeg(customAngles.eastDeg), true, noonData);
+    displaySunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, getCustomTargetGeomAltDeg(customAngles.westDeg), false, noonData);
+  } else if (mode === "topo" && topoEntry && topoEntry.status === "ready") {
     usingTopoNow = true;
     displaySunrise = topoEntry.rise
       ? findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, topoEntry.rise.targetGeomAltDeg, true, noonData)
@@ -718,7 +980,7 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
   const plagHaMinchaBht = hasBht ? (baalHatanyaSunrise + (shaaBht * 10.75)) : null;
 
   let elevTimes = null;
-  const hasSecondaryTimes = (usingTopoNow || elevDipDeg > 0) && displaySunrise !== null && displaySunset !== null;
+  const hasSecondaryTimes = (usingCustomNow || usingTopoNow || elevDipDeg > 0) && displaySunrise !== null && displaySunset !== null;
   if (hasSecondaryTimes) {
     const elevShaaGra = (displaySunset - displaySunrise) / 12;
     const elevAlot72 = displaySunrise - 72;
@@ -750,6 +1012,9 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
     horizonMode: mode,
     topoStatus,
     topoProfile: usingTopoNow ? topoEntry : null,
+    topoRefProfile: topoEntry,
+    customHorizonAngles: usingCustomNow ? customAngles : null,
+    weatherRefrFactor: wxFactor,
     alot16, alot16_9, alot72min, alot90min,
     misheyakir11_5, misheyakir11_0, misheyakir10_2,
     baalHatanyaSunrise, baalHatanyaSunset,
@@ -932,35 +1197,41 @@ function getUpcomingShabbatTimes(baseDate) {
   const shabbatDate = new Date(baseDate.getFullYear(), baseDate.getMonth(), baseDate.getDate() + daysUntilShabbat);
   const fridayDate = new Date(shabbatDate.getFullYear(), shabbatDate.getMonth(), shabbatDate.getDate() - 1);
 
-  const elevationMeters = Number(loc.elevation) || 0;
+  const elevationMeters = Math.max(0, (Number(loc.elevation) || 0) + Math.max(0, Number(observerHeightAboveGroundM) || 0));
+  const wxFactor = getWeatherRefractionFactor();
   const hasAstro = typeof Astronomy !== "undefined" && typeof Astronomy.SearchAltitude === "function" ? 1 : 0;
   const friTz = getLocationTimezone(activeLocationKey, fridayDate);
   const shabTz = getLocationTimezone(activeLocationKey, shabbatDate);
 
   const friNoon = findExactSolarNoonData(fridayDate, loc.lat, loc.lon, friTz);
   const shabNoon = findExactSolarNoonData(shabbatDate, loc.lat, loc.lon, shabTz);
-  const SEA_LEVEL_SUN_ALT = -0.833333;
+  const SEA_LEVEL_SUN_ALT = getStandardHorizonSunAltDeg();
 
   let topoSetTarget = null;
   let topoSig = "off";
-  if (horizonCalcMode === "topo") {
+  if (horizonCalcMode === "custom") {
+    const ch = getCustomHorizonForLoc(activeLocationKey);
+    topoSetTarget = getCustomTargetGeomAltDeg(ch.westDeg);
+    topoSig = `cust_${ch.westDeg.toFixed(2)}`;
+  } else if (horizonCalcMode === "topo") {
     const seaFriRise = findExactSunAltitudeTime(fridayDate, loc.lat, loc.lon, friTz, SEA_LEVEL_SUN_ALT, true, friNoon);
     const seaFriSet = findExactSunAltitudeTime(fridayDate, loc.lat, loc.lon, friTz, SEA_LEVEL_SUN_ALT, false, friNoon);
     const azR = getSunAzimuthAtMinute(loc.lat, loc.lon, fridayDate, seaFriRise, friTz);
     const azS = getSunAzimuthAtMinute(loc.lat, loc.lon, fridayDate, seaFriSet, friTz);
-    const tEntry = topoHorizonCache.get(getTopoHorizonCacheKey(loc, azR, azS));
-    if (tEntry && tEntry.status === "ready" && tEntry.set) {
+    const tRaw = topoHorizonCache.get(getTopoHorizonCacheKey(loc, azR, azS));
+    const tEntry = getEvaluatedTopoProfile(tRaw);
+    if (tEntry && tEntry.set) {
       topoSetTarget = tEntry.set.targetGeomAltDeg;
       topoSig = topoSetTarget.toFixed(3);
     }
   }
 
-  const cacheKey = `${activeLocationKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${shabbatDate.getFullYear()}-${shabbatDate.getMonth()}-${shabbatDate.getDate()}_${horizonCalcMode}_${elevationMeters}_${hasAstro}_${topoSig}`;
+  const cacheKey = `${activeLocationKey}_${loc.lat.toFixed(4)}_${loc.lon.toFixed(4)}_${shabbatDate.getFullYear()}-${shabbatDate.getMonth()}-${shabbatDate.getDate()}_${horizonCalcMode}_${elevationMeters}_${wxFactor.toFixed(4)}_${hasAstro}_${topoSig}`;
   const cached = shabbatTimesCache.get(cacheKey);
   if (cached) return cached;
   if (shabbatTimesCache.size > 200) shabbatTimesCache.clear();
 
-  const elevDipDeg = (horizonCalcMode !== "sea" && elevationMeters > 0)
+  const elevDipDeg = (horizonCalcMode !== "sea" && horizonCalcMode !== "custom" && elevationMeters > 0)
     ? 0.0353 * Math.sqrt(elevationMeters)
     : 0;
   const effSetAlt = topoSetTarget !== null ? topoSetTarget : (SEA_LEVEL_SUN_ALT - elevDipDeg);
@@ -1458,3 +1729,5 @@ function getBirkatHaChamaInfo(refDate, hYear, locKey) {
     isToday: daysUntil === 0
   };
 }
+
+

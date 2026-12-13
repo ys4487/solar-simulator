@@ -47,9 +47,20 @@ function zexpGetCandleOffsetMinutes(locKey, loc) {
 }
 
 function zexpGetHorizonModeLabel(mode, elevMeters) {
-  if (mode === "topo") return "הנץ ושקיעה נראים טופוגרפית (פרופיל הרים)";
-  if (mode === "elev") return `גובה אסטרונומי (${Math.round(elevMeters || 0)} מ׳)`;
-  return "אופק מישורי (גובה פני הים)";
+  const extraH = (typeof observerHeightAboveGroundM === "number" && observerHeightAboveGroundM > 0)
+    ? ` (+${Math.round(observerHeightAboveGroundM)} מ׳ מעל קרקע)`
+    : "";
+  const wxTag = (typeof useCustomWeatherRefraction !== "undefined" && useCustomWeatherRefraction)
+    ? ` • שבירה ${Number(weatherTempC).toFixed(0)}°C / ${Math.round(weatherPressureHpa)} hPa`
+    : "";
+  if (mode === "custom" && typeof getCustomHorizonForLoc === "function") {
+    const ch = getCustomHorizonForLoc(activeLocationKey);
+    const fmtA = (v) => `${v >= 0 ? "+" : ""}${v.toFixed(2)}°`;
+    return `אופק מותאם אישית (מזרח ${fmtA(ch.eastDeg)} • מערב ${fmtA(ch.westDeg)})${wxTag}`;
+  }
+  if (mode === "topo") return `הנץ ושקיעה נראים טופוגרפית — פרופיל הרים${extraH}${wxTag}`;
+  if (mode === "elev") return `גובה אסטרונומי (${Math.round((elevMeters || 0) + (typeof observerHeightAboveGroundM === "number" ? observerHeightAboveGroundM : 0))} מ׳)${extraH}${wxTag}`;
+  return `אופק מישורי (גובה פני הים)${wxTag}`;
 }
 
 function zexpGetProfileMeta(profileKey) {
@@ -700,3 +711,4 @@ function initZmanimExportUI() {
     downloadMonthlyZmanimCSV(calType, withSec);
   });
 }
+

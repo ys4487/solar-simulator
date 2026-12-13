@@ -1,0 +1,10 @@
+# קבצי גיבוי ועזר מקומיים שלא מיועדים לאתר הציבורי ב-GitHub
+*.bak
+*.zip
+*.docx
+all_code.txt
+download-offline-assets.ps1
+download-offline-assets.sh
+slice_landscape.py
+.DS_Store
+Thumbs.db

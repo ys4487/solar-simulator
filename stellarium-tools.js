@@ -29,6 +29,22 @@ let angleRulerDragging = false;
 
 let isGyroCompassActive = false;
 let gyroListenerBound = false;
+let gyroHasAbsoluteSource = false;
+let gyroLastRawHeadingDeg = null;
+let gyroFilteredSinAz = 0;
+let gyroFilteredCosAz = 1;
+let gyroFilteredEl = 18;
+let gyroFilterInitialized = false;
+let gyroAzOffsetDeg = 0;
+try {
+  const savedOff = parseFloat(localStorage.getItem("solarSimGyroAzOffset"));
+  if (!isNaN(savedOff) && savedOff >= -60 && savedOff <= 60) gyroAzOffsetDeg = savedOff;
+} catch (e) {}
+
+let isArCameraMode = false;
+let arCameraStream = null;
+let isPushToGuideActive = false;
+let arSavedPrevFov = null;
 let stellariumToolsUiReady = false;
 let stellariumObsTab = "tonight";
 
@@ -108,8 +124,28 @@ function syncCapsuleButtonVisuals() {
     bRed.title = isNightRedMode ? "מצב לילה אדום: פעיל (N)" : "מצב לילה אדום (N — שומר על ראיית לילה)";
   }
   if (bMenu && isGroundMode) {
-    const toolsActive = activeOcularPreset !== "off" || isAngleRulerMode || isGyroCompassActive;
+    const toolsActive = activeOcularPreset !== "off" || isAngleRulerMode || isGyroCompassActive || isArCameraMode || isPushToGuideActive;
     bMenu.classList.toggle("border-amber-400/70", toolsActive);
+  }
+
+  const bAr = document.getElementById("btnCapArCamera");
+  if (bAr) {
+    bAr.classList.toggle("text-sky-200", isArCameraMode);
+    bAr.classList.toggle("bg-sky-600/35", isArCameraMode);
+    bAr.classList.toggle("border-sky-400/75", isArCameraMode);
+    bAr.classList.toggle("text-slate-300", !isArCameraMode);
+    bAr.classList.toggle("border-slate-700/90", !isArCameraMode);
+    bAr.title = isArCameraMode ? "מצב AR מצלמה: פעיל (לחץ לכיבוי)" : "מצב AR — מצלמה חיה ומצפן";
+  }
+
+  const bPt = document.getElementById("btnCapPushTo");
+  if (bPt) {
+    bPt.classList.toggle("text-amber-200", isPushToGuideActive);
+    bPt.classList.toggle("bg-amber-600/35", isPushToGuideActive);
+    bPt.classList.toggle("border-amber-400/75", isPushToGuideActive);
+    bPt.classList.toggle("text-slate-300", !isPushToGuideActive);
+    bPt.classList.toggle("border-slate-700/90", !isPushToGuideActive);
+    bPt.title = isPushToGuideActive ? "חץ הכוונה למטרה (Push-To): פעיל" : "חץ הכוונה למטרה (Push-To)";
   }
 }
 
@@ -460,7 +496,7 @@ function updateStellariumTools3D(sunAltRad, eclipseDark) {
     const mesh = horizonLandscapeMeshes[k];
     const mat = horizonLandscapeMaterials[k];
     if (!mesh || !mat) return;
-    mesh.visible = isGroundMode && showGroundHorizon && activeLandscapeMode === k;
+    mesh.visible = isGroundMode && showGroundHorizon && !isArCameraMode && activeLandscapeMode === k;
     if (mesh.visible) {
       const r = 0.32 + dayT * 0.65 + twiT * 0.25;
       const g = 0.36 + dayT * 0.58 + twiT * 0.08;
@@ -476,7 +512,9 @@ function resetStellariumToolsForSpaceMode() {
   if (azGridGroup3D) azGridGroup3D.visible = false;
   if (meridianLine3D) meridianLine3D.visible = false;
   setAngleRulerMode(false);
+  stopArCameraMode();
   stopGyroCompass();
+  setPushToGuideActive(false);
   const panel = document.getElementById("obsToolsPanel");
   if (panel) panel.classList.add("hidden");
 }
@@ -720,6 +758,17 @@ function renderStellariumToolsOverlay2D(ctx, cssW, cssH, camPos, fovNow) {
       ctx.restore();
     }
   }
+
+  // ג. שכבת מציאות רבודה (AR): כוונת מרכז מדידת גובה + סמן כיוון התפילה לירושלים (הכותל המערבי)
+  if ((isArCameraMode || isGyroCompassActive) && typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid && threeCamera) {
+    renderArCompassOverlay2D(ctx, cssW, cssH, camPos);
+    updateArHudLiveReadout();
+  }
+
+  // ד. מצב חץ הכוונה למטרה (Push-To) — מנחה ישירות אל העצם הנבחר
+  if ((isPushToGuideActive || ((isArCameraMode || isGyroCompassActive) && (groundTrackedTarget || groundSelectedStar))) && threeCamera) {
+    renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos);
+  }
 }
 
 function handleAngleRulerPointerDown(clientX, clientY) {
@@ -850,31 +899,407 @@ function renderWhatsUpTonightList() {
 }
 
 /* =========================================================================
-   6. מצפן חי בנייד (DeviceOrientation / Gyroscope — "כוון לשמיים")
+   6. מצפן חי מוחלק עם כיול אזימוט, מצב AR מצלמה חיה וחץ הכוונה למטרה (Push-To)
    ========================================================================= */
+function syncGyroOffsetUI() {
+  const txt = `${gyroAzOffsetDeg > 0 ? "+" : ""}${gyroAzOffsetDeg.toFixed(1)}°`;
+  const lbl = document.getElementById("labelGyroAzOffset");
+  if (lbl) lbl.textContent = txt;
+  const rng = document.getElementById("rangeGyroAzOffset");
+  if (rng && document.activeElement !== rng) rng.value = String(gyroAzOffsetDeg);
+  const arLbl = document.getElementById("arCalibReadout");
+  if (arLbl) arLbl.textContent = txt;
+}
+
+function setGyroAzOffsetDeg(val) {
+  const clamped = Math.max(-60, Math.min(60, Math.round((Number(val) || 0) * 2) / 2));
+  gyroAzOffsetDeg = clamped;
+  try { localStorage.setItem("solarSimGyroAzOffset", String(clamped)); } catch (e) {}
+  syncGyroOffsetUI();
+}
+
+function syncArHudBarVisibility() {
+  const bar = document.getElementById("arHudBar");
+  if (!bar) return;
+  const show = Boolean(isGroundMode && (isArCameraMode || isGyroCompassActive));
+  bar.classList.toggle("hidden", !show);
+  const badge = document.getElementById("arHudModeBadge");
+  if (badge) {
+    if (isArCameraMode) {
+      badge.textContent = isGyroCompassActive ? "📷 AR + מצפן" : "📷 AR מצלמה";
+      badge.className = "px-2 py-0.5 rounded-full bg-sky-600/85 text-white font-bold text-[10px] whitespace-nowrap";
+    } else {
+      badge.textContent = "🧭 מצפן חי";
+      badge.className = "px-2 py-0.5 rounded-full bg-emerald-600/85 text-white font-bold text-[10px] whitespace-nowrap";
+    }
+  }
+  syncGyroOffsetUI();
+}
+
+function updateArHudLiveReadout() {
+  const el = document.getElementById("arLiveReadout");
+  if (!el) return;
+  const az = ((groundAzimuthDeg % 360) + 360) % 360;
+  const elStr = `${groundElevationDeg >= 0 ? "+" : ""}${groundElevationDeg.toFixed(1)}°`;
+  el.textContent = `AZ ${Math.round(az)}° • EL ${elStr}`;
+}
+
+function getSelectedSkyTargetInfo() {
+  if (!isGroundMode || typeof lastHorizonBasis === "undefined" || !lastHorizonBasis.valid) return null;
+  const obsPos = lastHorizonBasis.observerWorldPos;
+  let dir = null;
+  let name = "";
+  let icon = "🎯";
+
+  if (groundSelectedStar) {
+    name = groundSelectedStar.name || "עצם נבחר";
+    icon = groundSelectedStar.isSatellite ? "🛰️" : (groundSelectedStar.isDSO ? "🌀" : (groundSelectedStar.isMinorBody ? "☄️" : "⭐"));
+    if ((groundSelectedStar.isPlanetMoon || groundSelectedStar.isMinorBody) && groundSelectedStar.mesh) {
+      const mPos = new THREE.Vector3();
+      groundSelectedStar.mesh.getWorldPosition(mPos);
+      dir = mPos.sub(obsPos).normalize();
+    } else if (threeZodiacGroup && groundSelectedStar.dir) {
+      dir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+      if (!groundSelectedStar.isSatellite && typeof refractWorldDir === "function") {
+        refractWorldDir(dir, lastHorizonBasis.worldUp, dir);
+      }
+    }
+  } else if (groundTrackedTarget) {
+    const tPos = new THREE.Vector3();
+    groundTrackedTarget.getWorldPosition(tPos);
+    dir = tPos.sub(obsPos).normalize();
+    name = (groundTrackedTarget.userData && groundTrackedTarget.userData.name) || "גרם שמיים";
+    icon = groundTrackedTarget === threeSunMesh ? "☀️" : (groundTrackedTarget === threeMoonMesh ? "🌙" : "🪐");
+  }
+
+  if (!dir) return null;
+  const { worldUp, worldNorth, worldEast } = lastHorizonBasis;
+  const elDeg = Math.asin(Math.max(-1, Math.min(1, dir.dot(worldUp)))) * RAD_TO_DEG;
+  const azDeg = ((Math.atan2(dir.dot(worldEast), dir.dot(worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
+  return { dir, name, icon, azDeg, elDeg };
+}
+
+function alignGyroToSelectedOrSun() {
+  if (!isGroundMode || typeof lastHorizonBasis === "undefined" || !lastHorizonBasis.valid) return;
+  let refTarget = getSelectedSkyTargetInfo();
+  if (!refTarget && threeSunMesh) {
+    const obsPos = lastHorizonBasis.observerWorldPos;
+    const sPos = new THREE.Vector3();
+    threeSunMesh.getWorldPosition(sPos);
+    const sDir = sPos.sub(obsPos).normalize();
+    const sAz = ((Math.atan2(sDir.dot(lastHorizonBasis.worldEast), sDir.dot(lastHorizonBasis.worldNorth)) * RAD_TO_DEG) % 360 + 360) % 360;
+    refTarget = { name: "השמש", azDeg: sAz };
+  }
+  if (!refTarget) return;
+
+  const baseAz = (gyroLastRawHeadingDeg !== null) ? gyroLastRawHeadingDeg : (((groundAzimuthDeg - gyroAzOffsetDeg) % 360) + 360) % 360;
+  const diff = ((refTarget.azDeg - baseAz + 540) % 360) - 180;
+  setGyroAzOffsetDeg(diff);
+
+  const st = document.getElementById("gyroStatusText");
+  if (st) st.textContent = `כוויל לפי ${refTarget.name}: היסט ${gyroAzOffsetDeg >= 0 ? "+" : ""}${gyroAzOffsetDeg.toFixed(1)}°`;
+}
+
+function saveArAngleToCustomHorizon() {
+  if (typeof setCustomHorizonForLoc !== "function" || typeof getCustomHorizonForLoc !== "function") return;
+  const az = ((groundAzimuthDeg % 360) + 360) % 360;
+  const el = Number(Math.max(-3, Math.min(35, groundElevationDeg)).toFixed(2));
+  const cur = getCustomHorizonForLoc(activeLocationKey);
+  const isEast = (az < 180);
+  if (isEast) {
+    setCustomHorizonForLoc(activeLocationKey, el, cur.westDeg);
+  } else {
+    setCustomHorizonForLoc(activeLocationKey, cur.eastDeg, el);
+  }
+  horizonCalcMode = "custom";
+  useElevationForSunriseSunset = true;
+  const sel = document.getElementById("selectHorizonCalcMode");
+  if (sel) sel.value = "custom";
+  if (typeof updateHalachicTable === "function") updateHalachicTable();
+
+  const btn = document.getElementById("btnArSaveHorizonAngle");
+  if (btn) {
+    const dirHeb = isEast ? "מזרח (הנץ)" : "מערב (שקיעה)";
+    btn.textContent = `✅ נשמר ל${dirHeb}: ${el >= 0 ? "+" : ""}${el.toFixed(2)}°`;
+    setTimeout(() => { btn.textContent = "📐 שמור זווית אופק"; }, 2600);
+  }
+}
+
+function renderArCompassOverlay2D(ctx, cssW, cssH, camPos) {
+  const cx = cssW * 0.5;
+  const cy = cssH * 0.5;
+
+  // 1. כוונת מרכז עדינה למדידת זווית בניינים/הרים ויישור מצפן במצב AR
+  if (isArCameraMode) {
+    ctx.save();
+    ctx.strokeStyle = "rgba(56, 189, 248, 0.55)";
+    ctx.lineWidth = 1.2;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 14, 0, Math.PI * 2);
+    ctx.moveTo(cx - 22, cy); ctx.lineTo(cx - 8, cy);
+    ctx.moveTo(cx + 8, cy);  ctx.lineTo(cx + 22, cy);
+    ctx.moveTo(cx, cy - 22); ctx.lineTo(cx, cy - 8);
+    ctx.moveTo(cx, cy + 8);  ctx.lineTo(cx, cy + 22);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // 2. סמן כיוון התפילה לירושלים (הכותל המערבי) ישירות על קו האופק!
+  if (typeof calculateJerusalemDirection === "function" && typeof LOCATIONS !== "undefined") {
+    const loc = LOCATIONS[activeLocationKey];
+    if (loc) {
+      const jDir = calculateJerusalemDirection(loc.lat, loc.lon);
+      if (jDir && !jDir.isInJerusalem && typeof jDir.bearing === "number") {
+        const azR = jDir.bearing * DEG_TO_RAD;
+        const { worldNorth, worldEast, worldUp } = lastHorizonBasis;
+        const kotelWorldDir = worldNorth.clone().multiplyScalar(Math.cos(azR))
+          .addScaledVector(worldEast, Math.sin(azR))
+          .addScaledVector(worldUp, 0.015).normalize();
+
+        const proj = camPos.clone().addScaledVector(kotelWorldDir, 100).project(threeCamera);
+        if (proj.z >= -1.0 && proj.z <= 1.0) {
+          const sx = (proj.x * 0.5 + 0.5) * cssW;
+          const sy = (-proj.y * 0.5 + 0.5) * cssH;
+          if (sx >= -60 && sx <= cssW + 60 && sy >= -40 && sy <= cssH + 40) {
+            ctx.save();
+            // קו אנכי זוהר אל האופק + תגית הכותל
+            ctx.strokeStyle = "rgba(16, 185, 129, 0.85)";
+            ctx.lineWidth = 2.0;
+            ctx.setLineDash([4, 3]);
+            ctx.beginPath();
+            ctx.moveTo(sx, sy);
+            ctx.lineTo(sx, sy - 38);
+            ctx.stroke();
+            ctx.setLineDash([]);
+
+            ctx.fillStyle = "#34d399";
+            ctx.beginPath();
+            ctx.arc(sx, sy, 4.5, 0, Math.PI * 2);
+            ctx.fill();
+
+            const distTxt = jDir.distanceKm >= 1000
+              ? `${Math.round(jDir.distanceKm).toLocaleString()} ק״מ`
+              : `${Math.round(jDir.distanceKm)} ק״מ`;
+            const label = `🕍 הכותל • ${Math.round(jDir.bearing)}° (${distTxt})`;
+            ctx.font = "700 11.5px 'Assistant', sans-serif";
+            ctx.textAlign = "center";
+            ctx.textBaseline = "middle";
+            const tw = ctx.measureText(label).width + 16;
+            const ly = Math.max(24, sy - 50);
+            ctx.fillStyle = "rgba(2, 24, 18, 0.88)";
+            ctx.beginPath();
+            ctx.roundRect(sx - tw * 0.5, ly - 12, tw, 24, 9);
+            ctx.fill();
+            ctx.strokeStyle = "rgba(52, 211, 153, 0.85)";
+            ctx.lineWidth = 1.3;
+            ctx.stroke();
+            ctx.fillStyle = "#6ee7b7";
+            ctx.fillText(label, sx, ly);
+            ctx.restore();
+          }
+        }
+      }
+    }
+  }
+}
+
+function renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos) {
+  const target = getSelectedSkyTargetInfo();
+  const cx = cssW * 0.5;
+  const cy = cssH * 0.5;
+
+  if (!target) {
+    if (!isPushToGuideActive) return;
+    ctx.save();
+    const msg = "🎯 חץ הכוונה (Push-To) פעיל — בחר כוכב או חפש עצם (🔍) כדי לקבל הכוונה";
+    ctx.font = "700 11.5px 'Assistant', sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    const tw = ctx.measureText(msg).width + 20;
+    const py = Math.min(cssH - 96, cy + 72);
+    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+    ctx.beginPath();
+    ctx.roundRect(cx - tw * 0.5, py - 13, tw, 26, 9);
+    ctx.fill();
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+    ctx.lineWidth = 1.2;
+    ctx.stroke();
+    ctx.fillStyle = "#fde68a";
+    ctx.fillText(msg, cx, py);
+    ctx.restore();
+    return;
+  }
+
+  threeCamera.updateMatrixWorld();
+  const camFwd = new THREE.Vector3();
+  threeCamera.getWorldDirection(camFwd);
+  const totalSepDeg = Math.acos(Math.max(-1, Math.min(1, camFwd.dot(target.dir)))) * RAD_TO_DEG;
+
+  const dAz = ((target.azDeg - groundAzimuthDeg + 540) % 360) - 180;
+  const dEl = target.elDeg - groundElevationDeg;
+  const isCentered = totalSepDeg <= 2.2;
+  const isBelowHor = target.elDeg < -0.5;
+
+  // חישוב כיוון המטרה במרחב המצלמה (עובד בצורה מדויקת 360° גם כשהמטרה מאחורי המשתמש!)
+  const camInv = threeCamera.matrixWorldInverse;
+  const tCam = target.dir.clone().transformDirection(camInv);
+  const screenAngle = Math.atan2(-tCam.y, tCam.x);
+
+  const ringR = Math.min(cssW, cssH) * 0.14;
+  const clampedR = Math.max(46, Math.min(82, ringR));
+
+  ctx.save();
+  // טבעת מרכז הכוונה
+  ctx.beginPath();
+  ctx.arc(cx, cy, clampedR, 0, Math.PI * 2);
+  ctx.strokeStyle = isCentered ? "rgba(52, 211, 153, 0.92)" : "rgba(251, 191, 36, 0.42)";
+  ctx.lineWidth = isCentered ? 2.6 : 1.4;
+  ctx.setLineDash(isCentered ? [] : [5, 5]);
+  ctx.stroke();
+  ctx.setLineDash([]);
+
+  if (!isCentered) {
+    // חץ הכוונה דינמי המסתובב סביב טבעת המרכז אל כיוון המטרה
+    const arrowDist = clampedR + 14;
+    const ax = cx + Math.cos(screenAngle) * arrowDist;
+    const ay = cy + Math.sin(screenAngle) * arrowDist;
+
+    ctx.save();
+    ctx.translate(ax, ay);
+    ctx.rotate(screenAngle);
+    ctx.fillStyle = isBelowHor ? "#fb7185" : "#fbbf24";
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.9)";
+    ctx.lineWidth = 1.6;
+    ctx.beginPath();
+    ctx.moveTo(14, 0);
+    ctx.lineTo(-9, -9);
+    ctx.lineTo(-4, 0);
+    ctx.lineTo(-9, 9);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // תווית הנחיה מילולית ברורה בעברית
+  let instrText;
+  if (isCentered) {
+    instrText = `🎯 ${target.icon} ${target.name} במרכז הכוונת!`;
+  } else {
+    const parts = [];
+    if (Math.abs(dAz) >= 1.5) parts.push(`${dAz > 0 ? "➡️ ימינה" : "⬅️ שמאלה"} ${Math.round(Math.abs(dAz))}°`);
+    if (Math.abs(dEl) >= 1.5) parts.push(`${dEl > 0 ? "⬆️ למעלה" : "⬇️ למטה"} ${Math.round(Math.abs(dEl))}°`);
+    if (!parts.length) parts.push(`מרחק ${totalSepDeg.toFixed(1)}°`);
+    const belowTag = isBelowHor ? ` • ▼ מתחת לאופק (${target.elDeg.toFixed(0)}°)` : "";
+    instrText = `${target.icon} ${target.name}: ${parts.join(" • ")}${belowTag}`;
+  }
+
+  ctx.font = "700 12px 'Assistant', sans-serif";
+  ctx.textAlign = "center";
+  ctx.textBaseline = "middle";
+  const tw = Math.min(cssW - 20, ctx.measureText(instrText).width + 22);
+  const pillY = Math.min(cssH - 88, cy + clampedR + 34);
+
+  ctx.fillStyle = isCentered ? "rgba(6, 46, 36, 0.90)" : "rgba(2, 6, 23, 0.88)";
+  ctx.beginPath();
+  ctx.roundRect(cx - tw * 0.5, pillY - 14, tw, 28, 10);
+  ctx.fill();
+  ctx.strokeStyle = isCentered ? "rgba(52, 211, 153, 0.88)" : (isBelowHor ? "rgba(251, 113, 133, 0.78)" : "rgba(251, 191, 36, 0.78)");
+  ctx.lineWidth = 1.4;
+  ctx.stroke();
+  ctx.fillStyle = isCentered ? "#6ee7b7" : (isBelowHor ? "#fda4af" : "#fde68a");
+  ctx.fillText(instrText, cx, pillY);
+  ctx.restore();
+}
+
+function setPushToGuideActive(active) {
+  isPushToGuideActive = Boolean(active);
+  // אם המצלמה נעולה אוטומטית על העצם והמשתמש הפעיל Push-To — משחררים נעילה כדי שיוכל לכוון בעצמו בעזרת החץ
+  if (isPushToGuideActive && isGroundLockActive) {
+    isGroundLockActive = false;
+    groundLockSettled = false;
+    groundTargetDir = null;
+  }
+  const btn = document.getElementById("btnTogglePushTo");
+  if (btn) {
+    btn.classList.toggle("bg-amber-600/80", isPushToGuideActive);
+    btn.classList.toggle("text-white", isPushToGuideActive);
+    btn.classList.toggle("border-amber-400", isPushToGuideActive);
+    btn.textContent = isPushToGuideActive
+      ? "🎯 חץ הכוונה (Push-To) פעיל — לחץ לכיבוי"
+      : "🎯 הפעל חץ הכוונה למטרה (Push-To)";
+  }
+  syncCapsuleButtonVisuals();
+}
+
+function getScreenOrientationAngleDeg() {
+  if (window.screen && window.screen.orientation && typeof window.screen.orientation.angle === "number") {
+    return window.screen.orientation.angle;
+  }
+  return typeof window.orientation === "number" ? window.orientation : 0;
+}
+
 function onGyroOrientationEvent(e) {
   if (!isGyroCompassActive || !isGroundMode) return;
-  let compassHeading = null;
-  if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
-    compassHeading = e.webkitCompassHeading;
-  } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
-    compassHeading = (360 - e.alpha) % 360;
-  }
-  if (compassHeading === null || typeof e.beta !== "number" || isNaN(e.beta)) return;
+  const isAbsEvent = (e.type === "deviceorientationabsolute") || (e.absolute === true) || (typeof e.webkitCompassHeading === "number");
+  if (isAbsEvent) gyroHasAbsoluteSource = true;
+  else if (gyroHasAbsoluteSource) return; // מונע קפיצות כפולות באנדרואיד כששני האירועים יורים יחד
 
-  // בהחזקת טלפון אנכית (beta ~ 90° = אופק 0°, beta ~ 180° = זניט 90°)
-  const targetEl = Math.max(showGroundHorizon ? -5 : -89, Math.min(89, e.beta - 90));
-  const targetAz = ((compassHeading % 360) + 360) % 360;
+  let rawHeading = null;
+  if (typeof e.webkitCompassHeading === "number" && !isNaN(e.webkitCompassHeading)) {
+    rawHeading = e.webkitCompassHeading;
+  } else if (typeof e.alpha === "number" && !isNaN(e.alpha)) {
+    rawHeading = (360 - e.alpha) % 360;
+  }
+  if (rawHeading === null || typeof e.beta !== "number" || isNaN(e.beta)) return;
+
+  // פיצוי סיבוב מסך (Portrait / Landscape)
+  const scrAngle = getScreenOrientationAngleDeg();
+  let adjustedHeading = rawHeading;
+  let pitchDeg = e.beta - 90;
+  if (scrAngle === 90 && typeof e.gamma === "number" && !isNaN(e.gamma)) {
+    adjustedHeading = (rawHeading + 90) % 360;
+    pitchDeg = (-e.gamma) - 90;
+  } else if ((scrAngle === -90 || scrAngle === 270) && typeof e.gamma === "number" && !isNaN(e.gamma)) {
+    adjustedHeading = (rawHeading + 270) % 360;
+    pitchDeg = e.gamma - 90;
+  }
+  gyroLastRawHeadingDeg = ((adjustedHeading % 360) + 360) % 360;
+
+  const targetAz = ((gyroLastRawHeadingDeg + gyroAzOffsetDeg) % 360 + 360) % 360;
+  const minEl = (isArCameraMode || !showGroundHorizon) ? -85 : -5;
+  const targetEl = Math.max(minEl, Math.min(89, pitchDeg));
+
+  // מסנן החלקה מעגלי אדפטיבי (מונע רעידות ביד ושומר על תגובה מהירה בסיבוב)
+  const rad = targetAz * DEG_TO_RAD;
+  const sAz = Math.sin(rad);
+  const cAz = Math.cos(rad);
+  if (!gyroFilterInitialized) {
+    gyroFilteredSinAz = sAz;
+    gyroFilteredCosAz = cAz;
+    gyroFilteredEl = targetEl;
+    gyroFilterInitialized = true;
+  } else {
+    const prevAz = ((Math.atan2(gyroFilteredSinAz, gyroFilteredCosAz) * RAD_TO_DEG) % 360 + 360) % 360;
+    const deltaMove = Math.hypot(((targetAz - prevAz + 540) % 360) - 180, targetEl - gyroFilteredEl);
+    if (deltaMove < 0.18) return; // deadband זעיר לביטול רעש חיישן במנוחה
+    const alpha = Math.max(0.14, Math.min(0.36, 0.14 + (deltaMove / 25.0) * 0.22));
+    gyroFilteredSinAz = gyroFilteredSinAz * (1 - alpha) + sAz * alpha;
+    gyroFilteredCosAz = gyroFilteredCosAz * (1 - alpha) + cAz * alpha;
+    gyroFilteredEl = gyroFilteredEl * (1 - alpha) + targetEl * alpha;
+  }
 
   isGroundLockActive = false;
+  groundLockSettled = false;
   groundTargetDir = null;
-  const dAz = ((targetAz - groundAzimuthDeg + 540) % 360) - 180;
-  groundAzimuthDeg = ((groundAzimuthDeg + dAz * 0.22) % 360 + 360) % 360;
-  groundElevationDeg = groundElevationDeg + (targetEl - groundElevationDeg) * 0.22;
+  groundAzimuthDeg = ((Math.atan2(gyroFilteredSinAz, gyroFilteredCosAz) * RAD_TO_DEG) % 360 + 360) % 360;
+  groundElevationDeg = Math.max(minEl, Math.min(89, gyroFilteredEl));
 }
 
 function stopGyroCompass() {
   isGyroCompassActive = false;
+  gyroHasAbsoluteSource = false;
+  gyroFilterInitialized = false;
   if (gyroListenerBound) {
     window.removeEventListener("deviceorientationabsolute", onGyroOrientationEvent, true);
     window.removeEventListener("deviceorientation", onGyroOrientationEvent, true);
@@ -886,15 +1311,17 @@ function stopGyroCompass() {
     btn.classList.remove("bg-emerald-600/80", "text-white", "border-emerald-400");
     btn.textContent = "🧭 הפעל מצפן חי (כוון טלפון לשמיים)";
   }
-  if (st) st.textContent = "כבוי — זמין במכשירים ניידים עם חיישן מצפן וג׳ירוסקופ.";
+  if (st && !isArCameraMode) st.textContent = "כבוי — זמין במכשירים ניידים עם חיישן מצפן וג׳ירוסקופ.";
+  syncArHudBarVisibility();
   syncCapsuleButtonVisuals();
 }
 
-function toggleGyroCompass() {
-  if (isGyroCompassActive) {
+function toggleGyroCompass(forceStart = false) {
+  if (isGyroCompassActive && !forceStart) {
     stopGyroCompass();
     return;
   }
+  if (isGyroCompassActive && forceStart) return;
   const st = document.getElementById("gyroStatusText");
   if (typeof DeviceOrientationEvent === "undefined") {
     if (st) st.textContent = "חיישן כיוון לא נתמך בדפדפן או במכשיר זה.";
@@ -903,6 +1330,8 @@ function toggleGyroCompass() {
 
   const startListening = () => {
     isGyroCompassActive = true;
+    gyroHasAbsoluteSource = false;
+    gyroFilterInitialized = false;
     if (!gyroListenerBound) {
       window.addEventListener("deviceorientationabsolute", onGyroOrientationEvent, true);
       window.addEventListener("deviceorientation", onGyroOrientationEvent, true);
@@ -913,7 +1342,8 @@ function toggleGyroCompass() {
       btn.classList.add("bg-emerald-600/80", "text-white", "border-emerald-400");
       btn.textContent = "🧭 מצפן חי פעיל — לחץ לכיבוי";
     }
-    if (st) st.textContent = "פעיל! כוון את הטלפון אל השמיים כדי להזיז את המצלמה בזמן אמת.";
+    if (st) st.textContent = "פעיל עם החלקה! כוון את הטלפון לשמיים (ניתן לכייל אזימוט למטה).";
+    syncArHudBarVisibility();
     syncCapsuleButtonVisuals();
   };
 
@@ -929,6 +1359,89 @@ function toggleGyroCompass() {
   } else {
     startListening();
   }
+}
+
+function stopArCameraMode() {
+  isArCameraMode = false;
+  if (arCameraStream) {
+    try { arCameraStream.getTracks().forEach(t => t.stop()); } catch (e) {}
+    arCameraStream = null;
+  }
+  const vid = document.getElementById("arCameraVideo");
+  if (vid) {
+    vid.srcObject = null;
+    vid.classList.add("hidden");
+  }
+  document.body.classList.remove("ar-camera-active");
+
+  if (arSavedPrevFov !== null && isGroundMode) {
+    groundTargetFov = arSavedPrevFov;
+    arSavedPrevFov = null;
+  }
+
+  const btn = document.getElementById("btnToggleArCamera");
+  if (btn) {
+    btn.classList.remove("bg-sky-600/85", "text-white", "border-sky-400");
+    btn.textContent = "📷 הפעל מצב AR (מצלמה חיה + שמיים)";
+  }
+  syncArHudBarVisibility();
+  syncCapsuleButtonVisuals();
+}
+
+function toggleArCameraMode() {
+  if (isArCameraMode) {
+    stopArCameraMode();
+    return;
+  }
+  const st = document.getElementById("gyroStatusText");
+  const vid = document.getElementById("arCameraVideo");
+  if (!vid || !navigator.mediaDevices || typeof navigator.mediaDevices.getUserMedia !== "function") {
+    if (st) st.textContent = "גישה למצלמה אינה נתמכת בדפדפן זה (נדרש חיבור HTTPS).";
+    return;
+  }
+
+  if (st) st.textContent = "מבקש גישה למצלמה האחורית...";
+  navigator.mediaDevices.getUserMedia({
+    video: { facingMode: { ideal: "environment" } },
+    audio: false
+  }).then(stream => {
+    if (!isGroundMode) {
+      stream.getTracks().forEach(t => t.stop());
+      return;
+    }
+    arCameraStream = stream;
+    vid.srcObject = stream;
+    vid.classList.remove("hidden");
+    vid.play().catch(() => {});
+
+    isArCameraMode = true;
+    document.body.classList.add("ar-camera-active");
+    if (typeof resetHorizonLandscapesForSpaceMode === "function") {
+      resetHorizonLandscapesForSpaceMode();
+    }
+    if (typeof threeCamera !== "undefined" && threeCamera) {
+      arSavedPrevFov = groundTargetFov;
+      groundTargetFov = 54; // שדה ראייה תואם לעדשת סמארטפון אחורית
+    }
+    if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
+
+    // הפעלה אוטומטית של המצפן החי יחד עם ה-AR אם נתמך במכשיר
+    if (!isGyroCompassActive && typeof DeviceOrientationEvent !== "undefined") {
+      toggleGyroCompass(true);
+    }
+
+    const btn = document.getElementById("btnToggleArCamera");
+    if (btn) {
+      btn.classList.add("bg-sky-600/85", "text-white", "border-sky-400");
+      btn.textContent = "📷 מצב AR פעיל — לחץ לכיבוי";
+    }
+    if (st) st.textContent = "מצב AR פעיל! כוון את המצלמה לשמיים או להרים (אפשר לכייל אזימוט ולשמור זווית אופק).";
+    syncArHudBarVisibility();
+    syncCapsuleButtonVisuals();
+  }).catch(() => {
+    if (st) st.textContent = "לא ניתנה הרשאה למצלמה (או שאין מצלמה זמינה במכשיר זה).";
+    stopArCameraMode();
+  });
 }
 
 /* =========================================================================
@@ -1006,7 +1519,37 @@ function initStellariumToolsUI() {
       if (panel) panel.classList.add("hidden");
     }
   });
-  document.getElementById("btnToggleGyro")?.addEventListener("click", toggleGyroCompass);
+  document.getElementById("btnToggleGyro")?.addEventListener("click", () => toggleGyroCompass(false));
+  document.getElementById("btnToggleArCamera")?.addEventListener("click", toggleArCameraMode);
+  document.getElementById("btnCapArCamera")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    toggleArCameraMode();
+  });
+  document.getElementById("btnTogglePushTo")?.addEventListener("click", () => {
+    setPushToGuideActive(!isPushToGuideActive);
+    if (isPushToGuideActive && typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
+  });
+  document.getElementById("btnCapPushTo")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    setPushToGuideActive(!isPushToGuideActive);
+  });
+
+  // כיול אזימוט מצפן (מתפריט הפעולות ומפס ה-AR הצף)
+  document.getElementById("rangeGyroAzOffset")?.addEventListener("input", (e) => setGyroAzOffsetDeg(e.target.value));
+  document.getElementById("btnGyroOffsetMinus")?.addEventListener("click", () => setGyroAzOffsetDeg(gyroAzOffsetDeg - 1));
+  document.getElementById("btnGyroOffsetPlus")?.addEventListener("click", () => setGyroAzOffsetDeg(gyroAzOffsetDeg + 1));
+  document.getElementById("btnGyroResetOffset")?.addEventListener("click", () => setGyroAzOffsetDeg(0));
+  document.getElementById("btnGyroAlignToTarget")?.addEventListener("click", alignGyroToSelectedOrSun);
+
+  document.getElementById("btnArCalibMinus")?.addEventListener("click", () => setGyroAzOffsetDeg(gyroAzOffsetDeg - 1));
+  document.getElementById("btnArCalibPlus")?.addEventListener("click", () => setGyroAzOffsetDeg(gyroAzOffsetDeg + 1));
+  document.getElementById("btnArAlignSun")?.addEventListener("click", alignGyroToSelectedOrSun);
+  document.getElementById("btnArSaveHorizonAngle")?.addEventListener("click", saveArAngleToCustomHorizon);
+  document.getElementById("btnArHudClose")?.addEventListener("click", () => {
+    if (isArCameraMode) stopArCameraMode();
+    if (isGyroCompassActive) stopGyroCompass();
+  });
+  syncGyroOffsetUI();
 
   // חיבור פקדים בתפריט מסלולים וקווים
   document.getElementById("chkStarLabels")?.addEventListener("change", (e) => setStarLabelsVisible(e.target.checked));
@@ -1042,6 +1585,7 @@ function initStellariumToolsUI() {
     else if (e.key === ";") { e.preventDefault(); setMeridianLineVisible(!showMeridianLine); }
     else if (e.key === ".") { e.preventDefault(); setCelEquatorVisible(!showCelEquatorLine); }
     else if (e.key === "Escape" && isAngleRulerMode) { setAngleRulerMode(false); }
+    else if (e.key === "Escape" && isArCameraMode) { stopArCameraMode(); }
   });
 
   window.addEventListener("resize", () => {

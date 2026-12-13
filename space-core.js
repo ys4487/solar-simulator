@@ -11,6 +11,15 @@ let threeAscendingNode, threeDescendingNode;
 let threeSunCorona, threeSunLabel;
 let threeSunGlowSprite = null;
 let threeSunEclipseCoronaSprite = null;
+let threeEarthCloudsMesh = null;
+let threeEarthAtmoMesh = null;
+let showEarthClouds = true;
+try {
+  const savedClouds = localStorage.getItem("solarSimEarthClouds");
+  if (savedClouds === "0") showEarthClouds = false;
+} catch (e) {}
+const threeSunTimeUniform = { value: 0.0 };
+let threeSunLensFlareSprites = [];
 let realStarsMat = null;
 let currentStarMagLimit = 4.6;
 let currentStarLocalUp = new THREE.Vector3(0, 1, 0);
@@ -493,6 +502,236 @@ function createPlanetGlowSprite(hexColor) {
   return sprite;
 }
 
+
+function createDummyColorTexture(r = 0, g = 0, b = 0, a = 255) {
+  const data = new Uint8Array([r, g, b, a]);
+  const tex = new THREE.DataTexture(data, 1, 1, THREE.RGBAFormat);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function loadTextureWithFallback(loader, urlList, onLoad) {
+  const list = Array.isArray(urlList) ? urlList.filter(Boolean) : [urlList].filter(Boolean);
+  let idx = 0;
+  function tryNext() {
+    if (idx >= list.length) return;
+    const url = list[idx++];
+    loader.load(
+      url,
+      (tex) => {
+        if (threeRenderer && threeRenderer.capabilities && typeof threeRenderer.capabilities.getMaxAnisotropy === "function") {
+          tex.anisotropy = Math.min(8, threeRenderer.capabilities.getMaxAnisotropy());
+        }
+        if (typeof onLoad === "function") onLoad(tex, url);
+      },
+      undefined,
+      () => tryNext()
+    );
+  }
+  tryNext();
+}
+
+function createPlanetAtmosphereHalo(planetRadius, scaleRatio, hexColor, intensity = 0.85, power = 2.2, twilightTint = 0.0) {
+  const haloR = planetRadius * scaleRatio;
+  const muLimb = Math.sqrt(Math.max(0.01, 1.0 - Math.pow(1.0 / scaleRatio, 2)));
+  const geo = new THREE.SphereGeometry(haloR, 48, 36);
+  const mat = new THREE.ShaderMaterial({
+    uniforms: {
+      uSunDir: { value: new THREE.Vector3(1, 0, 0) },
+      uAtmoColor: { value: new THREE.Color(hexColor) },
+      uIntensity: { value: intensity },
+      uMuLimb: { value: muLimb },
+      uPower: { value: power },
+      uTwilightTint: { value: twilightTint }
+    },
+    vertexShader: `
+      #include <common>
+      #include <logdepthbuf_pars_vertex>
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        vec4 wp = modelMatrix * vec4(position, 1.0);
+        vWorldPos = wp.xyz;
+        vWorldNormal = normalize(mat3(modelMatrix) * normal);
+        gl_Position = projectionMatrix * viewMatrix * wp;
+        #include <logdepthbuf_vertex>
+      }
+    `,
+    fragmentShader: `
+      #include <common>
+      #include <logdepthbuf_pars_fragment>
+      uniform vec3 uSunDir;
+      uniform vec3 uAtmoColor;
+      uniform float uIntensity;
+      uniform float uMuLimb;
+      uniform float uPower;
+      uniform float uTwilightTint;
+      varying vec3 vWorldNormal;
+      varying vec3 vWorldPos;
+      void main() {
+        #include <logdepthbuf_fragment>
+        vec3 N = normalize(vWorldNormal);
+        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 L = normalize(uSunDir);
+        float mu = max(0.0, -dot(N, V));
+        float rim = pow(clamp(mu / max(0.05, uMuLimb), 0.0, 1.0), uPower);
+        float sunDot = dot(N, L);
+        float sunSide = smoothstep(-0.26, 0.28, sunDot);
+        float twi = smoothstep(-0.22, -0.02, sunDot) * (1.0 - smoothstep(0.02, 0.30, sunDot));
+        vec3 col = mix(uAtmoColor, vec3(0.98, 0.48, 0.18), twi * uTwilightTint);
+        float alpha = rim * sunSide * uIntensity;
+        if (alpha < 0.002) discard;
+        gl_FragColor = vec4(col * alpha, alpha);
+      }
+    `,
+    side: THREE.BackSide,
+    transparent: true,
+    blending: THREE.AdditiveBlending,
+    depthWrite: false
+  });
+  const mesh = new THREE.Mesh(geo, mat);
+  mesh.renderOrder = 2;
+  return mesh;
+}
+
+function createLensFlareDiscTexture(kind) {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  if (kind === "ring") {
+    const g = ctx.createRadialGradient(64, 64, 34, 64, 64, 62);
+    g.addColorStop(0.0, "rgba(255, 220, 150, 0.0)");
+    g.addColorStop(0.55, "rgba(120, 200, 255, 0.22)");
+    g.addColorStop(0.76, "rgba(255, 195, 110, 0.34)");
+    g.addColorStop(1.0, "rgba(255, 180, 90, 0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  } else if (kind === "bokeh") {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 60);
+    g.addColorStop(0.0, "rgba(180, 230, 255, 0.26)");
+    g.addColorStop(0.65, "rgba(110, 190, 255, 0.14)");
+    g.addColorStop(0.88, "rgba(255, 215, 140, 0.20)");
+    g.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  } else {
+    const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 60);
+    g.addColorStop(0.0, "rgba(255, 240, 200, 0.55)");
+    g.addColorStop(0.4, "rgba(255, 185, 95, 0.22)");
+    g.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
+    ctx.fillStyle = g;
+    ctx.fillRect(0, 0, 128, 128);
+  }
+  return new THREE.CanvasTexture(c);
+}
+
+function initSunLensFlareSprites() {
+  if (!threeScene || threeSunLensFlareSprites.length) return;
+  const specs = [
+    { kind: "glint", t: 0.55, px: 34, opacity: 0.42 },
+    { kind: "bokeh", t: 1.35, px: 58, opacity: 0.32 },
+    { kind: "ring",  t: 1.85, px: 96, opacity: 0.28 }
+  ];
+  specs.forEach(sp => {
+    const mat = new THREE.SpriteMaterial({
+      map: createLensFlareDiscTexture(sp.kind),
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      depthTest: false,
+      blending: THREE.AdditiveBlending
+    });
+    const sprite = new THREE.Sprite(mat);
+    sprite.visible = false;
+    sprite.renderOrder = 25;
+    sprite.userData = { flareT: sp.t, flarePx: sp.px, baseOpacity: sp.opacity };
+    threeScene.add(sprite);
+    threeSunLensFlareSprites.push(sprite);
+  });
+}
+
+function updateSunLensFlare3D() {
+  if (!threeSunLensFlareSprites.length || !threeCamera || !threeRenderer) return;
+  if (isGroundMode || activeView !== "solar") {
+    for (let i = 0; i < threeSunLensFlareSprites.length; i++) threeSunLensFlareSprites[i].visible = false;
+    return;
+  }
+
+  const sunWorld = new THREE.Vector3(0, 0, 0);
+  const camPos = threeCamera.position;
+  const toSun = sunWorld.clone().sub(camPos);
+  const camDist = toSun.length();
+  if (camDist < 18) {
+    for (let i = 0; i < threeSunLensFlareSprites.length; i++) threeSunLensFlareSprites[i].visible = false;
+    return;
+  }
+  const toSunDir = toSun.clone().divideScalar(camDist);
+
+  // בדיקה שהשמש אכן מול המצלמה ובתוך המסך
+  const camFwd = new THREE.Vector3();
+  threeCamera.getWorldDirection(camFwd);
+  if (camFwd.dot(toSunDir) < 0.25) {
+    for (let i = 0; i < threeSunLensFlareSprites.length; i++) threeSunLensFlareSprites[i].visible = false;
+    return;
+  }
+
+  // בדיקת הסתרה פשוטה מאחורי כדור הארץ (או גוף ממוקד)
+  let occluded = false;
+  if (threeEarthMesh) {
+    const ePos = new THREE.Vector3();
+    threeEarthMesh.getWorldPosition(ePos);
+    const toE = ePos.sub(camPos);
+    const tProj = toE.dot(toSunDir);
+    if (tProj > 0 && tProj < camDist) {
+      const perpD = toE.clone().addScaledVector(toSunDir, -tProj).length();
+      const eR = 3.2 * (threeEarthAxialGroup ? threeEarthAxialGroup.scale.x : 1.0);
+      if (perpD < eR * 1.02) occluded = true;
+    }
+  }
+  if (occluded) {
+    for (let i = 0; i < threeSunLensFlareSprites.length; i++) threeSunLensFlareSprites[i].visible = false;
+    return;
+  }
+
+  const ndcSun = sunWorld.clone().project(threeCamera);
+  const edgeDist = Math.max(Math.abs(ndcSun.x), Math.abs(ndcSun.y));
+  if (ndcSun.z > 1.0 || edgeDist > 1.08) {
+    for (let i = 0; i < threeSunLensFlareSprites.length; i++) threeSunLensFlareSprites[i].visible = false;
+    return;
+  }
+
+  const edgeFade = Math.max(0.0, Math.min(1.0, 1.0 - Math.max(0.0, edgeDist - 0.65) / 0.43));
+  const distFade = Math.max(0.18, Math.min(1.0, 420.0 / Math.max(90.0, camDist)));
+  const fade = edgeFade * distFade;
+
+  const viewportH = Math.max(1, threeRenderer.domElement.clientHeight || window.innerHeight);
+  const tanHalfFov = Math.tan((threeCamera.fov * 0.5) * DEG_TO_RAD);
+  const placeDist = Math.min(camDist * 0.6, Math.max(4.0, threeCamera.near * 150.0));
+
+  for (let i = 0; i < threeSunLensFlareSprites.length; i++) {
+    const sp = threeSunLensFlareSprites[i];
+    const t = sp.userData.flareT;
+    const gx = ndcSun.x * (1.0 - t);
+    const gy = ndcSun.y * (1.0 - t);
+    const gPos = new THREE.Vector3(gx, gy, 0.5).unproject(threeCamera);
+    const gDir = gPos.sub(camPos).normalize();
+    sp.position.copy(camPos).addScaledVector(gDir, placeDist);
+    const worldSize = 2.0 * placeDist * tanHalfFov * (sp.userData.flarePx / viewportH);
+    sp.scale.set(worldSize, worldSize, 1);
+    sp.material.opacity = sp.userData.baseOpacity * fade;
+    sp.visible = sp.material.opacity > 0.01;
+  }
+}
+
+function setEarthCloudsVisible(visible) {
+  showEarthClouds = Boolean(visible);
+  try { localStorage.setItem("solarSimEarthClouds", showEarthClouds ? "1" : "0"); } catch (e) {}
+  if (threeEarthCloudsMesh) {
+    threeEarthCloudsMesh.visible = showEarthClouds && !(typeof showGlobalCrescentMap !== "undefined" && showGlobalCrescentMap);
+  }
+}
+
 function createSunCoronaRig() {
   const group = new THREE.Group();
 
@@ -648,24 +887,30 @@ function initSolarSystem3D() {
   const texLoader = new THREE.TextureLoader();
   texLoader.setCrossOrigin("anonymous");
 
-  // 6. Central Sun
-  const sunGeo = new THREE.SphereGeometry(14, 48, 48);
+  // 6. Central Sun — פלזמה חיה + החשכת שוליים פיזיקלית (Limb Darkening) + פחיסה אטמוספרית באופק
+  const sunGeo = new THREE.SphereGeometry(14, 64, 48);
+  const sunInitTex = createCelestialTexture("sun");
+  sunInitTex.wrapS = THREE.RepeatWrapping;
+  sunInitTex.wrapT = THREE.ClampToEdgeWrapping;
   const sunMat = new THREE.MeshBasicMaterial({
-    map: createCelestialTexture("sun"),
+    map: sunInitTex,
     color: 0xffffff
   });
-  sunMat.customProgramCacheKey = () => "sun_horizon_flatten_v1";
+  sunMat.customProgramCacheKey = () => "sun_living_plasma_v2";
   sunMat.onBeforeCompile = (shader) => {
     shader.uniforms.uSkyRefractActive = SKY_REFRACTION_UNIFORMS.uSkyRefractActive;
     shader.uniforms.uSkyWorldUp = SKY_REFRACTION_UNIFORMS.uSkyWorldUp;
     shader.uniforms.uBodyVertScale = threeSunVertScaleUniform;
+    shader.uniforms.uSunTime = threeSunTimeUniform;
     shader.vertexShader = shader.vertexShader
       .replace(
         "#include <common>",
         `#include <common>
          uniform float uSkyRefractActive;
          uniform vec3 uSkyWorldUp;
-         uniform float uBodyVertScale;`
+         uniform float uBodyVertScale;
+         varying vec3 vSunWorldNormal;
+         varying vec3 vSunWorldPos;`
       )
       .replace(
         "#include <project_vertex>",
@@ -673,8 +918,9 @@ function initSolarSystem3D() {
          #ifdef USE_INSTANCING
            mvPosition = instanceMatrix * mvPosition;
          #endif
+         vec4 wPosF = modelMatrix * mvPosition;
+         vSunWorldNormal = normalize(mat3(modelMatrix) * normal);
          if (uSkyRefractActive > 0.5 && uBodyVertScale < 0.9999) {
-           vec4 wPosF = modelMatrix * mvPosition;
            vec3 cPosF = (modelMatrix * vec4(0.0, 0.0, 0.0, 1.0)).xyz;
            vec3 offF = wPosF.xyz - cPosF;
            wPosF.xyz -= uSkyWorldUp * (dot(offF, uSkyWorldUp) * (1.0 - uBodyVertScale));
@@ -682,13 +928,41 @@ function initSolarSystem3D() {
          } else {
            mvPosition = modelViewMatrix * mvPosition;
          }
+         vSunWorldPos = wPosF.xyz;
          gl_Position = projectionMatrix * mvPosition;`
+      );
+    shader.fragmentShader = shader.fragmentShader
+      .replace(
+        "#include <common>",
+        `#include <common>
+         uniform float uSunTime;
+         varying vec3 vSunWorldNormal;
+         varying vec3 vSunWorldPos;`
+      )
+      .replace(
+        "#include <map_fragment>",
+        `#ifdef USE_MAP
+           vec2 sUvA = vec2(fract(vUv.x + uSunTime * 0.0045), vUv.y);
+           vec2 sUvB = vec2(fract(vUv.x - uSunTime * 0.0028 + sin(vUv.y * 14.0 + uSunTime * 0.65) * 0.0035), clamp(vUv.y + cos(vUv.x * 16.0 - uSunTime * 0.55) * 0.0025, 0.01, 0.99));
+           vec4 texA = texture2D( map, sUvA );
+           vec4 texB = texture2D( map, sUvB );
+           vec3 plasmaCol = mix(texA.rgb, texB.rgb, 0.36);
+           float ndvSun = clamp(dot(normalize(vSunWorldNormal), normalize(cameraPosition - vSunWorldPos)), 0.0, 1.0);
+           float limb = pow(ndvSun, 0.44);
+           vec3 limbTint = mix(vec3(1.05, 0.52, 0.14), vec3(1.16, 1.08, 0.96), limb);
+           diffuseColor *= vec4(plasmaCol * limbTint, 1.0);
+         #endif`
       );
   };
   threeSunMesh = new THREE.Mesh(sunGeo, sunMat);
   threeSunMesh.userData = { id: "sun", name: "שמש", radius: 14 };
   threeScene.add(threeSunMesh);
-  texLoader.load("https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/sunmap.jpg", (tex) => {
+  loadTextureWithFallback(texLoader, [
+    "./textures/sunmap.jpg",
+    "https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/sunmap.jpg"
+  ], (tex) => {
+    tex.wrapS = THREE.RepeatWrapping;
+    tex.wrapT = THREE.ClampToEdgeWrapping;
     sunMat.map = tex;
     sunMat.needsUpdate = true;
   });
@@ -700,6 +974,7 @@ function initSolarSystem3D() {
 
   threeSunCorona = createSunCoronaRig();
   threeScene.add(threeSunCorona);
+  initSunLensFlareSprites();
 
   // 7. Planets, Orbits & NASA Textures
   threePlanets = [];
@@ -756,10 +1031,15 @@ function initSolarSystem3D() {
     let pMat;
 
     if (p.isEarth) {
-      // Shader אסטרונומי: כיסוי שמש אמיתי (+0.833°) + רצועת דמדומים הלכתית (-8.5° / -16.1°)
+      // Shader אסטרונומי דור הבא: יום 4K/2K + תבליט יבשות + נצנוץ אוקיינוסים + אורות ערים בלילה ובליקוי + דמדומים הלכתיים (-8.5° / -16.1°)
       pMat = new THREE.ShaderMaterial({
         uniforms: {
           uMap: { value: createCelestialTexture(p.id) },
+          uNightMap: { value: createDummyColorTexture(0, 0, 0, 255) },
+          uSpecMap: { value: createDummyColorTexture(0, 0, 0, 255) },
+          uNormalMap: { value: createDummyColorTexture(128, 128, 255, 255) },
+          uHasNightMap: { value: 0.0 },
+          uHasNormalMap: { value: 0.0 },
           uSunDir: { value: new THREE.Vector3(1, 0, 0) },
           uShadowPerp: { value: new THREE.Vector3(10, 0, 0) },
           uShadowActive: { value: 0.0 },
@@ -770,10 +1050,21 @@ function initSolarSystem3D() {
           #include <logdepthbuf_pars_vertex>
           varying vec2 vUv;
           varying vec3 vWorldNormal;
+          varying vec3 vWorldTangent;
+          varying vec3 vWorldBitangent;
+          varying vec3 vWorldPos;
           void main() {
             vUv = uv;
-            vWorldNormal = normalize(mat3(modelMatrix) * normal);
-            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            vec4 wp = modelMatrix * vec4(position, 1.0);
+            vWorldPos = wp.xyz;
+            vec3 nLoc = normalize(normal);
+            vec3 tLoc = length(nLoc.xz) > 0.001 ? normalize(vec3(nLoc.z, 0.0, -nLoc.x)) : vec3(1.0, 0.0, 0.0);
+            vec3 bLoc = normalize(cross(nLoc, tLoc));
+            mat3 m3 = mat3(modelMatrix);
+            vWorldNormal = normalize(m3 * nLoc);
+            vWorldTangent = normalize(m3 * tLoc);
+            vWorldBitangent = normalize(m3 * bLoc);
+            gl_Position = projectionMatrix * viewMatrix * wp;
             #include <logdepthbuf_vertex>
           }
         `,
@@ -781,27 +1072,53 @@ function initSolarSystem3D() {
           #include <common>
           #include <logdepthbuf_pars_fragment>
           uniform sampler2D uMap;
+          uniform sampler2D uNightMap;
+          uniform sampler2D uSpecMap;
+          uniform sampler2D uNormalMap;
+          uniform float uHasNightMap;
+          uniform float uHasNormalMap;
           uniform vec3 uSunDir;
           uniform vec3 uShadowPerp;
           uniform float uShadowActive;
           uniform float uShadowUmbraStrength;
           varying vec2 vUv;
           varying vec3 vWorldNormal;
+          varying vec3 vWorldTangent;
+          varying vec3 vWorldBitangent;
+          varying vec3 vWorldPos;
 
           void main() {
             #include <logdepthbuf_fragment>
             vec3 texColor = texture2D(uMap, vUv).rgb;
             vec3 N = normalize(vWorldNormal);
             vec3 L = normalize(uSunDir);
+            vec3 V = normalize(cameraPosition - vWorldPos);
 
-            // sin(גובה השמש מעל האופק) בכל נקודה על הגלובוס
+            // תבליט עדין של רכסי הרים ויבשות ממפת Normal
+            vec3 nBump = N;
+            if (uHasNormalMap > 0.5) {
+              vec3 nMap = texture2D(uNormalMap, vUv).rgb * 2.0 - 1.0;
+              nBump = normalize(N + vWorldTangent * (nMap.x * 0.36) + vWorldBitangent * (nMap.y * 0.36));
+            }
+
+            // sin(גובה השמש מעל האופק) לפי נורמל גיאומטרי מדויק לזמני ההלכה
             float sinAlt = dot(N, L);
 
             float dayFactor = smoothstep(-0.0145, 0.06, sinAlt);
-            float diffuse = max(0.0, (sinAlt + 0.0145) / 1.0145);
+            float diffuse = max(0.0, (dot(nBump, L) + 0.0145) / 1.0145);
 
-            vec3 dayColor = texColor * (0.28 + 0.95 * pow(diffuse, 0.72));
-            vec3 nightColor = texColor * 0.075;
+            vec3 dayColor = texColor * (0.26 + 0.96 * pow(diffuse, 0.72));
+            vec3 nightColor = texColor * 0.065;
+
+            // נצנוץ שמש מציאותי על האוקיינוסים והימים (Specular Map)
+            float specMask = texture2D(uSpecMap, vUv).r;
+            vec3 H = normalize(L + V);
+            float oceanGlint = pow(max(dot(nBump, H), 0.0), 42.0) * specMask * smoothstep(0.0, 0.14, sinAlt);
+            vec3 specCol = vec3(1.0, 0.96, 0.88) * oceanGlint * 0.62;
+
+            // ברק אטמוספירה כחול עדין בקצה הכדור המואר (Fresnel)
+            float rimFresnel = pow(1.0 - max(dot(N, V), 0.0), 3.4) * smoothstep(-0.08, 0.25, sinAlt);
+            vec3 rimGlow = vec3(0.26, 0.62, 1.0) * rimFresnel * 0.48;
 
             // רצועת בין השמשות (0° עד -8.5°)
             float sunsetBand = smoothstep(-0.1478, -0.0145, sinAlt) * (1.0 - smoothstep(-0.0145, 0.05, sinAlt));
@@ -811,17 +1128,29 @@ function initSolarSystem3D() {
             float dawnBand = smoothstep(-0.2773, -0.1478, sinAlt) * (1.0 - smoothstep(-0.1478, -0.0145, sinAlt));
             vec3 dawnGlow = vec3(0.10, 0.22, 0.55) * dawnBand * 0.32;
 
-            vec3 finalColor = mix(nightColor, dayColor, dayFactor) + sunsetGlow + dawnGlow;
+            vec3 finalColor = mix(nightColor, dayColor, dayFactor) + specCol + rimGlow + sunsetGlow + dawnGlow;
 
             // צל ליקוי חמה פיזיקלי (הטלה אמיתית של חרוט הצל על קימור כדור הארץ)
+            float shadowAmt = 0.0;
             if (uShadowActive > 0.5 && sinAlt > -0.02) {
               vec3 pPerp = N - L * sinAlt;
               float distER = length(pPerp - uShadowPerp);
               float penumbra = 1.0 - smoothstep(0.04, 0.55, distER);
               float umbra = 1.0 - smoothstep(0.015, 0.065, distER);
-              float shadowAmt = clamp(penumbra * 0.65 + umbra * 0.35 * uShadowUmbraStrength, 0.0, 0.96);
+              shadowAmt = clamp(penumbra * 0.65 + umbra * 0.35 * uShadowUmbraStrength, 0.0, 0.96);
               shadowAmt *= smoothstep(-0.02, 0.05, sinAlt);
               finalColor *= (1.0 - shadowAmt);
+            }
+
+            // אורות ערים אמיתיים בצד הלילה — ונדלקים גם בתוך ליקוי חמה מלא!
+            if (uHasNightMap > 0.5) {
+              float nightMask = 1.0 - smoothstep(-0.13, 0.02, sinAlt);
+              float eclipseLights = smoothstep(0.60, 0.92, shadowAmt) * 0.85;
+              float lightsAlpha = max(nightMask, eclipseLights);
+              if (lightsAlpha > 0.01) {
+                vec3 nLight = texture2D(uNightMap, vUv).rgb;
+                finalColor += nLight * vec3(1.18, 0.90, 0.56) * lightsAlpha * 1.15;
+              }
             }
 
             gl_FragColor = vec4(finalColor, 1.0);
@@ -909,6 +1238,66 @@ function initSolarSystem3D() {
             );
         };
       }
+
+      // שיידר הטלת צל פיזיקלי בזמן אמת של רצועות טבעות שבתאי (כולל מרווח קאסיני) על כדור שבתאי
+      if (p.id === "saturn") {
+        const satRingShadowUniforms = {
+          uSatSunDirMesh: { value: new THREE.Vector3(1, 0, 0) },
+          uSatRadius: { value: p.radius }
+        };
+        pMat.satRingShadowUniforms = satRingShadowUniforms;
+        pMat.customProgramCacheKey = () => "saturn_ring_shadow_on_planet_v1";
+        pMat.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, satRingShadowUniforms);
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+               varying vec3 vSatLocalPos;`
+            )
+            .replace(
+              "#include <begin_vertex>",
+              `#include <begin_vertex>
+               vSatLocalPos = position;`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+               uniform vec3 uSatSunDirMesh;
+               uniform float uSatRadius;
+               varying vec3 vSatLocalPos;`
+            )
+            .replace(
+              "#include <tonemapping_fragment>",
+              `{
+                 vec3 pN = vSatLocalPos / max(0.001, uSatRadius);
+                 vec3 L = normalize(uSatSunDirMesh);
+                 float ndl = dot(normalize(pN), L);
+                 if (ndl > 0.01 && abs(L.y) > 0.002) {
+                   float tHit = -pN.y / L.y;
+                   if (tHit > 0.0) {
+                     vec2 hitXZ = pN.xz + L.xz * tHit;
+                     float rR = length(hitXZ);
+                     if (rR > 1.22 && rR < 2.34) {
+                       float opt = 0.0;
+                       // טבעת C (דקה)
+                       opt += 0.16 * smoothstep(1.23, 1.27, rR) * (1.0 - smoothstep(1.50, 1.53, rR));
+                       // טבעת B (צפופה ובהירה — מטילה צל עמוק)
+                       opt += 0.68 * smoothstep(1.52, 1.56, rR) * (1.0 - smoothstep(1.93, 1.96, rR));
+                       // מרווח קאסיני (1.95..2.02) נשאר פתוח לאור שמש!
+                       // טבעת A (בינונית)
+                       opt += 0.44 * smoothstep(2.01, 2.04, rR) * (1.0 - smoothstep(2.26, 2.29, rR));
+                       float ringFade = smoothstep(0.01, 0.12, ndl);
+                       gl_FragColor.rgb *= (1.0 - clamp(opt, 0.0, 0.72) * ringFade);
+                     }
+                   }
+                 }
+               }
+               #include <tonemapping_fragment>`
+            );
+        };
+      }
     }
 
     const pMesh = new THREE.Mesh(pGeo, pMat);
@@ -916,19 +1305,45 @@ function initSolarSystem3D() {
     pGroup.add(pMesh);
 
     const PLANET_TEX_BASE = "https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/";
+    const THREE_PLANET_BASE = "https://cdn.jsdelivr.net/gh/mrdoob/three.js@dev/examples/textures/planets/";
+    const STELL_PLANET_BASE = "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@master/textures/";
+    const isSmallScreenTex = window.innerWidth <= 640;
+
+    const LOCAL_TEX_BASE = "./textures/";
     const REMOTE_PLANET_TEXTURES = {
-      mercury: { map: PLANET_TEX_BASE + "mercurymap.jpg", bump: PLANET_TEX_BASE + "mercurybump.jpg", bumpScale: 0.003 },
-      earth:   { map: "https://cdn.jsdelivr.net/gh/mrdoob/three.js@dev/examples/textures/planets/earth_atmos_2048.jpg" },
-      mars:    { map: PLANET_TEX_BASE + "marsmap1k.jpg",  bump: PLANET_TEX_BASE + "marsbump1k.jpg",  bumpScale: 0.004 },
-      jupiter: { map: PLANET_TEX_BASE + "jupitermap.jpg" },
-      saturn:  { map: PLANET_TEX_BASE + "saturnmap.jpg" },
-      uranus:  { map: PLANET_TEX_BASE + "uranusmap.jpg" },
-      neptune: { map: PLANET_TEX_BASE + "neptunemap.jpg" }
+      mercury: {
+        map: [LOCAL_TEX_BASE + "mercury.png", STELL_PLANET_BASE + "mercury.png", PLANET_TEX_BASE + "mercurymap.jpg"],
+        bump: [LOCAL_TEX_BASE + "mercurybump.jpg", PLANET_TEX_BASE + "mercurybump.jpg"],
+        bumpScale: 0.003
+      },
+      venus: {
+        map: [LOCAL_TEX_BASE + "venus.png", STELL_PLANET_BASE + "venus.png", PLANET_TEX_BASE + "venusmap.jpg"],
+        bump: [LOCAL_TEX_BASE + "venusbump.jpg", PLANET_TEX_BASE + "venusbump.jpg"],
+        bumpScale: 0.0015
+      },
+      earth: {
+        map: isSmallScreenTex
+          ? [LOCAL_TEX_BASE + "earth_atmos_2048.jpg", THREE_PLANET_BASE + "earth_atmos_2048.jpg"]
+          : [LOCAL_TEX_BASE + "earth_atmos_4096.jpg", LOCAL_TEX_BASE + "earth_atmos_2048.jpg", THREE_PLANET_BASE + "earth_atmos_4096.jpg", THREE_PLANET_BASE + "earth_atmos_2048.jpg"],
+        night: [LOCAL_TEX_BASE + "earth_lights_2048.png", THREE_PLANET_BASE + "earth_lights_2048.png", THREE_PLANET_BASE + "earth_night_4096.jpg"],
+        spec: [LOCAL_TEX_BASE + "earth_specular_2048.jpg", THREE_PLANET_BASE + "earth_specular_2048.jpg"],
+        normal: [LOCAL_TEX_BASE + "earth_normal_2048.jpg", THREE_PLANET_BASE + "earth_normal_2048.jpg"],
+        clouds: [LOCAL_TEX_BASE + "earth_clouds_1024.png", THREE_PLANET_BASE + "earth_clouds_1024.png"]
+      },
+      mars: {
+        map: [LOCAL_TEX_BASE + "mars.png", STELL_PLANET_BASE + "mars.png", PLANET_TEX_BASE + "marsmap1k.jpg"],
+        bump: [LOCAL_TEX_BASE + "marsbump1k.jpg", PLANET_TEX_BASE + "marsbump1k.jpg"],
+        bumpScale: 0.004
+      },
+      jupiter: { map: [LOCAL_TEX_BASE + "jupitermap.jpg", PLANET_TEX_BASE + "jupitermap.jpg"] },
+      saturn:  { map: [LOCAL_TEX_BASE + "saturnmap.jpg", PLANET_TEX_BASE + "saturnmap.jpg"] },
+      uranus:  { map: [LOCAL_TEX_BASE + "uranusmap.jpg", PLANET_TEX_BASE + "uranusmap.jpg"] },
+      neptune: { map: [LOCAL_TEX_BASE + "neptunemap.jpg", PLANET_TEX_BASE + "neptunemap.jpg"] }
     };
 
     const remoteCfg = REMOTE_PLANET_TEXTURES[p.id];
     if (remoteCfg) {
-      texLoader.load(remoteCfg.map, (tex) => {
+      loadTextureWithFallback(texLoader, remoteCfg.map, (tex) => {
         if (p.isEarth && pMat.uniforms) {
           pMat.uniforms.uMap.value = tex;
         } else {
@@ -936,8 +1351,26 @@ function initSolarSystem3D() {
         }
         pMat.needsUpdate = true;
       });
-      if (!p.isEarth && remoteCfg.bump) {
-        texLoader.load(remoteCfg.bump, (bTex) => {
+      if (p.isEarth && pMat.uniforms) {
+        if (remoteCfg.night) {
+          loadTextureWithFallback(texLoader, remoteCfg.night, (nTex) => {
+            pMat.uniforms.uNightMap.value = nTex;
+            pMat.uniforms.uHasNightMap.value = 1.0;
+          });
+        }
+        if (remoteCfg.spec) {
+          loadTextureWithFallback(texLoader, remoteCfg.spec, (sTex) => {
+            pMat.uniforms.uSpecMap.value = sTex;
+          });
+        }
+        if (remoteCfg.normal) {
+          loadTextureWithFallback(texLoader, remoteCfg.normal, (nmTex) => {
+            pMat.uniforms.uNormalMap.value = nmTex;
+            pMat.uniforms.uHasNormalMap.value = 1.0;
+          });
+        }
+      } else if (!p.isEarth && remoteCfg.bump) {
+        loadTextureWithFallback(texLoader, remoteCfg.bump, (bTex) => {
           pMat.bumpMap = bTex;
           pMat.bumpScale = remoteCfg.bumpScale || 0.025;
           pMat.needsUpdate = true;
@@ -1117,15 +1550,89 @@ function initSolarSystem3D() {
       threeEarthShadowMesh.renderOrder = 2;
       pGroup.add(threeEarthShadowMesh);
 
-      // הילת אטמוספירה
-      const atmoGeo = new THREE.SphereGeometry(p.radius * 1.05, 32, 32);
-      const atmoMat = new THREE.MeshBasicMaterial({
-        color: 0x38bdf8,
+      // שכבת עננים תלת-ממדית מרחפת מעל כדור הארץ (חשוכה בלילה ובליקוי + מתעמעמת בזום קרוב לערים)
+      const cloudGeo = new THREE.SphereGeometry(p.radius * 1.0032, 64, 48);
+      const cloudMat = new THREE.ShaderMaterial({
+        uniforms: {
+          uCloudMap: { value: createDummyColorTexture(0, 0, 0, 0) },
+          uHasCloudMap: { value: 0.0 },
+          uSunDir: { value: new THREE.Vector3(1, 0, 0) },
+          uShadowPerp: { value: new THREE.Vector3(10, 0, 0) },
+          uShadowActive: { value: 0.0 },
+          uShadowUmbraStrength: { value: 1.0 },
+          uOpacity: { value: 0.72 }
+        },
+        vertexShader: `
+          #include <common>
+          #include <logdepthbuf_pars_vertex>
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          void main() {
+            vUv = uv;
+            vWorldNormal = normalize(mat3(modelMatrix) * normal);
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+            #include <logdepthbuf_vertex>
+          }
+        `,
+        fragmentShader: `
+          #include <common>
+          #include <logdepthbuf_pars_fragment>
+          uniform sampler2D uCloudMap;
+          uniform float uHasCloudMap;
+          uniform vec3 uSunDir;
+          uniform vec3 uShadowPerp;
+          uniform float uShadowActive;
+          uniform float uShadowUmbraStrength;
+          uniform float uOpacity;
+          varying vec2 vUv;
+          varying vec3 vWorldNormal;
+          void main() {
+            #include <logdepthbuf_fragment>
+            if (uHasCloudMap < 0.5) discard;
+            vec4 cTex = texture2D(uCloudMap, vUv);
+            float cAlpha = max(cTex.a, dot(cTex.rgb, vec3(0.333))) * cTex.a;
+            if (cAlpha < 0.02) discard;
+
+            vec3 N = normalize(vWorldNormal);
+            vec3 L = normalize(uSunDir);
+            float sinAlt = dot(N, L);
+            float dayLit = smoothstep(-0.08, 0.22, sinAlt);
+            float sunset = smoothstep(-0.14, -0.01, sinAlt) * (1.0 - smoothstep(-0.01, 0.14, sinAlt));
+
+            vec3 col = mix(vec3(0.06, 0.09, 0.16), vec3(0.98, 0.99, 1.0), dayLit);
+            col += vec3(0.85, 0.38, 0.12) * sunset * 0.48;
+
+            if (uShadowActive > 0.5 && sinAlt > -0.02) {
+              vec3 pPerp = N - L * sinAlt;
+              float distER = length(pPerp - uShadowPerp);
+              float pen = 1.0 - smoothstep(0.04, 0.55, distER);
+              float umb = 1.0 - smoothstep(0.015, 0.065, distER);
+              float sAmt = clamp(pen * 0.65 + umb * 0.35 * uShadowUmbraStrength, 0.0, 0.95) * smoothstep(-0.02, 0.05, sinAlt);
+              col *= (1.0 - sAmt);
+            }
+
+            float finalA = cAlpha * uOpacity * mix(0.22, 1.0, dayLit);
+            gl_FragColor = vec4(col, finalA);
+          }
+        `,
         transparent: true,
-        opacity: 0.22,
-        side: THREE.BackSide
+        depthWrite: false
       });
-      earthAxialGroup.add(new THREE.Mesh(atmoGeo, atmoMat));
+      threeEarthCloudsMesh = new THREE.Mesh(cloudGeo, cloudMat);
+      threeEarthCloudsMesh.renderOrder = 0;
+      threeEarthCloudsMesh.visible = showEarthClouds;
+      pMesh.add(threeEarthCloudsMesh);
+      if (remoteCfg && remoteCfg.clouds) {
+        loadTextureWithFallback(texLoader, remoteCfg.clouds, (cTex) => {
+          cTex.wrapS = THREE.RepeatWrapping;
+          cloudMat.uniforms.uCloudMap.value = cTex;
+          cloudMat.uniforms.uHasCloudMap.value = 1.0;
+        });
+      }
+
+      // הילת אטמוספירה Fresnel אמיתית (זוהרת בצד המואר, דמדומים כתומים ונעלמת בלילה)
+      threeEarthAtmoMesh = createPlanetAtmosphereHalo(p.radius, 1.06, 0x38bdf8, 0.88, 2.2, 0.45);
+      earthAxialGroup.add(threeEarthAtmoMesh);
     }
 
     // יישור מלא לתקן IAU J2000: Y = קוטב צפוני, X = קשר העלייה על משווה J2000, Z = -W (מערכת ימנית)
@@ -1156,22 +1663,87 @@ function initSolarSystem3D() {
     if (p.rings) {
       const innerR = p.id === "saturn" ? p.radius * 1.24 : p.radius * 1.55;
       const outerR = p.id === "saturn" ? p.radius * 2.32 : p.radius * 2.05;
-      const ringGeo = new THREE.RingGeometry(innerR, outerR, 96);
+      const ringGeo = new THREE.RingGeometry(innerR, outerR, 128);
       const ringTex = createRadialRingTexture(p.id);
       const ringMat = new THREE.MeshStandardMaterial({
         map: ringTex,
         emissiveMap: ringTex,
         emissive: new THREE.Color(0xffffff),
-        emissiveIntensity: 0.48,
+        emissiveIntensity: 0.52,
         side: THREE.DoubleSide,
         transparent: true,
         roughness: 0.85,
         metalness: 0.0,
         depthWrite: false
       });
+
+      if (p.id === "saturn") {
+        const satShadowOnRingsUniforms = {
+          uSatSunDirAxial: { value: new THREE.Vector3(1, 0, 0) },
+          uSatRadius: { value: p.radius }
+        };
+        ringMat.satShadowOnRingsUniforms = satShadowOnRingsUniforms;
+        ringMat.customProgramCacheKey = () => "saturn_planet_shadow_on_rings_v1";
+        ringMat.onBeforeCompile = (shader) => {
+          Object.assign(shader.uniforms, satShadowOnRingsUniforms);
+          shader.vertexShader = shader.vertexShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+               varying vec3 vRingPosRaw;`
+            )
+            .replace(
+              "#include <begin_vertex>",
+              `#include <begin_vertex>
+               vRingPosRaw = position;`
+            );
+          shader.fragmentShader = shader.fragmentShader
+            .replace(
+              "#include <common>",
+              `#include <common>
+               uniform vec3 uSatSunDirAxial;
+               uniform float uSatRadius;
+               varying vec3 vRingPosRaw;`
+            )
+            .replace(
+              "#include <tonemapping_fragment>",
+              `{
+                 // ringMesh.rotation.x = +PI/2 ממפה (x, y, 0) -> (x, 0, y) במערכת הצירים של axialGroup
+                 vec3 pN = vec3(vRingPosRaw.x, 0.0, vRingPosRaw.y) / max(0.001, uSatRadius);
+                 vec3 L = normalize(uSatSunDirAxial);
+                 // פחיסות שבתאי האמיתית (~0.902)
+                 vec3 lS = normalize(vec3(L.x, L.y * 1.1086, L.z));
+                 float bProj = dot(pN, lS);
+                 if (bProj < 0.0) {
+                   float dPerp = length(pN - lS * bProj);
+                   float sRing = smoothstep(0.985, 1.028, dPerp);
+                   gl_FragColor.rgb *= mix(0.045, 1.0, sRing);
+                 }
+               }
+               #include <tonemapping_fragment>`
+            );
+        };
+      }
+
       ringMesh = new THREE.Mesh(ringGeo, ringMat);
       ringMesh.rotation.x = Math.PI / 2;
       (axialGroup || pGroup).add(ringMesh);
+    }
+
+    // הילות אטמוספירה Fresnel עדינות לכוכבי הלכת (ילד של pMesh -> מתכוונן אוטומטית בכל זום ובמצב AU!)
+    const PLANET_ATMO_CFG = {
+      venus:   { color: 0xfde68a, intensity: 0.62, power: 2.3, twi: 0.25 },
+      mars:    { color: 0xfb923c, intensity: 0.42, power: 2.6, twi: 0.20 },
+      jupiter: { color: 0xfef3c7, intensity: 0.34, power: 2.6, twi: 0.12 },
+      saturn:  { color: 0xfde047, intensity: 0.30, power: 2.7, twi: 0.12 },
+      uranus:  { color: 0x67e8f9, intensity: 0.46, power: 2.4, twi: 0.05 },
+      neptune: { color: 0x3b82f6, intensity: 0.54, power: 2.3, twi: 0.05 }
+    };
+    let atmoHaloMesh = null;
+    if (!p.isEarth && PLANET_ATMO_CFG[p.id]) {
+      const ac = PLANET_ATMO_CFG[p.id];
+      atmoHaloMesh = createPlanetAtmosphereHalo(p.radius, 1.048, ac.color, ac.intensity, ac.power, ac.twi);
+      pMesh.add(atmoHaloMesh);
     }
 
     // ירחי צדק (16 ירחים כולל ירחי גלילאו) מנוהלים כעת במנוע המאוחד ב-planet-moons.js
@@ -1341,11 +1913,14 @@ function initSolarSystem3D() {
       };
 
       const MOON_TEX_BASE = "https://cdn.jsdelivr.net/gh/jeromeetienne/threex.planets@master/images/";
-      texLoader.load(MOON_TEX_BASE + "moonmap1k.jpg", (tex) => {
+      const moonUrls = isSmallScreenTex
+        ? [LOCAL_TEX_BASE + "moon_1024.jpg", THREE_PLANET_BASE + "moon_1024.jpg", MOON_TEX_BASE + "moonmap1k.jpg"]
+        : [LOCAL_TEX_BASE + "moon_4k.jpg", LOCAL_TEX_BASE + "moon_1024.jpg", STELL_PLANET_BASE + "moon_4k.jpg", THREE_PLANET_BASE + "moon_1024.jpg", MOON_TEX_BASE + "moonmap1k.jpg"];
+      loadTextureWithFallback(texLoader, moonUrls, (tex) => {
         mMat.map = tex;
         mMat.needsUpdate = true;
       });
-      texLoader.load(MOON_TEX_BASE + "moonbump1k.jpg", (bTex) => {
+      loadTextureWithFallback(texLoader, [LOCAL_TEX_BASE + "moonbump1k.jpg", MOON_TEX_BASE + "moonbump1k.jpg"], (bTex) => {
         mMat.bumpMap = bTex;
         mMat.bumpScale = 0.85 * 0.0015;
         mMat.needsUpdate = true;
@@ -1367,9 +1942,11 @@ function initSolarSystem3D() {
     threePlanets.push({
       data: p,
       group: pGroup,
+      axialGroup,
       orbitGroup,
       mesh: pMesh,
       ringMesh,
+      atmoHaloMesh,
       jupiterMoonsGroup,
       jupiterMoons,
       skyGlow,
@@ -1624,6 +2201,8 @@ function animate3D() {
       if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel();
     }
 
+    threeSunTimeUniform.value = performance.now() * 0.001;
+    updateSunLensFlare3D();
     updateUnifiedLabelSizes();
     threeRenderer.render(threeScene, threeCamera);
   }
@@ -1779,9 +2358,29 @@ function updatePlanetaryPositions3D() {
       // מכיוון שגם המסלול וגם ה-GMST נמדדים מנקודת שוויון האביב (+X),
       // ירושלים (+35.23°E) ניצבת אוטומטית מול השמש בצהריים ובחושך בלילה!
       pObj.mesh.rotation.y = gmstRad;
-      // עדכון כיוון קרני השמש האמיתי עבור ה-Shader של כדור הארץ
+      // עדכון כיוון קרני השמש האמיתי עבור כדור הארץ, העננים והילת האטמוספירה
+      const earthSunVec = new THREE.Vector3(-px, -py, -pz).normalize();
       if (pObj.mesh.material.uniforms && pObj.mesh.material.uniforms.uSunDir) {
-        pObj.mesh.material.uniforms.uSunDir.value.set(-px, 0, -pz).normalize();
+        pObj.mesh.material.uniforms.uSunDir.value.copy(earthSunVec);
+      }
+      if (threeEarthAtmoMesh && threeEarthAtmoMesh.material.uniforms && threeEarthAtmoMesh.material.uniforms.uSunDir) {
+        threeEarthAtmoMesh.material.uniforms.uSunDir.value.copy(earthSunVec);
+      }
+      if (threeEarthCloudsMesh && threeEarthCloudsMesh.material.uniforms) {
+        threeEarthCloudsMesh.material.uniforms.uSunDir.value.copy(earthSunVec);
+        // סחיפה איטית וטבעית של שכבת העננים ממערב למזרח
+        threeEarthCloudsMesh.rotation.y = (performance.now() * 0.0000045) % (Math.PI * 2);
+        const cmapOn = (typeof showGlobalCrescentMap !== "undefined" && showGlobalCrescentMap);
+        threeEarthCloudsMesh.visible = showEarthClouds && !cmapOn && !isGroundMode;
+        if (threeEarthCloudsMesh.visible && threeCamera) {
+          const ePosC = new THREE.Vector3();
+          pObj.mesh.getWorldPosition(ePosC);
+          const eRadC = p.radius * (threeEarthAxialGroup ? threeEarthAxialGroup.scale.x : 1.0);
+          const camRatio = threeCamera.position.distanceTo(ePosC) / Math.max(0.0001, eRadC);
+          // בהתקרבות עמוקה מאוד לעיר/גבולות העננים מתבהרים בעדינות כדי לשמור על קריאות המפה
+          const zoomFade = Math.max(0.18, Math.min(1.0, (camRatio - 1.55) / 1.45));
+          threeEarthCloudsMesh.material.uniforms.uOpacity.value = 0.72 * zoomFade;
+        }
       }
     } else {
       if (typeof p.Wdot === "number") {
@@ -1796,6 +2395,29 @@ function updatePlanetaryPositions3D() {
         } else {
           const spinDeg = ((p.W0 || 0) + p.Wdot * daysFromJ2000) % 360;
           pObj.mesh.rotation.y = spinDeg * DEG_TO_RAD;
+        }
+      }
+
+      // עדכון הילת Fresnel וכיווני צל הדדי בשבתאי (כוכב <-> טבעות)
+      const pSunDirW = new THREE.Vector3(-px, -py, -pz).normalize();
+      if (pObj.atmoHaloMesh && pObj.atmoHaloMesh.material && pObj.atmoHaloMesh.material.uniforms) {
+        pObj.atmoHaloMesh.material.uniforms.uSunDir.value.copy(pSunDirW);
+        pObj.atmoHaloMesh.visible = !(pObj.skyGlow && pObj.skyGlow.visible);
+      }
+      if (p.id === "saturn") {
+        if (pObj.axialGroup && pObj.ringMesh && pObj.ringMesh.material && pObj.ringMesh.material.satShadowOnRingsUniforms) {
+          pObj.axialGroup.updateWorldMatrix(true, false);
+          const axQ = new THREE.Quaternion();
+          pObj.axialGroup.getWorldQuaternion(axQ);
+          pObj.ringMesh.material.satShadowOnRingsUniforms.uSatSunDirAxial.value
+            .copy(pSunDirW).applyQuaternion(axQ.invert()).normalize();
+        }
+        if (pObj.mesh && pObj.mesh.material && pObj.mesh.material.satRingShadowUniforms) {
+          pObj.mesh.updateWorldMatrix(true, false);
+          const mQ = new THREE.Quaternion();
+          pObj.mesh.getWorldQuaternion(mQ);
+          pObj.mesh.material.satRingShadowUniforms.uSatSunDirMesh.value
+            .copy(pSunDirW).applyQuaternion(mQ.invert()).normalize();
         }
       }
       if (pObj.jupiterMoons && pObj.jupiterMoons.length) {
@@ -1921,9 +2543,18 @@ function updatePlanetaryPositions3D() {
           pObj.mesh.material.uniforms.uShadowPerp.value.copy(perpVecER);
           pObj.mesh.material.uniforms.uShadowActive.value = 1.0;
           const isAnnular = realMoonDistER > 60.5;
-          pObj.mesh.material.uniforms.uShadowUmbraStrength.value = isAnnular ? 0.55 : 1.0;
+          const umbStr = isAnnular ? 0.55 : 1.0;
+          pObj.mesh.material.uniforms.uShadowUmbraStrength.value = umbStr;
+          if (threeEarthCloudsMesh && threeEarthCloudsMesh.material.uniforms) {
+            threeEarthCloudsMesh.material.uniforms.uShadowPerp.value.copy(perpVecER);
+            threeEarthCloudsMesh.material.uniforms.uShadowActive.value = 1.0;
+            threeEarthCloudsMesh.material.uniforms.uShadowUmbraStrength.value = umbStr;
+          }
         } else {
           pObj.mesh.material.uniforms.uShadowActive.value = 0.0;
+          if (threeEarthCloudsMesh && threeEarthCloudsMesh.material.uniforms) {
+            threeEarthCloudsMesh.material.uniforms.uShadowActive.value = 0.0;
+          }
         }
       }
 
@@ -2188,6 +2819,8 @@ function toggleHorizonCleanSky() {
     btn.textContent = isHorizonCleanSky ? "✨ שמיים נקיים: פעיל" : "🪐 הצג את כל כוכבי הלכת";
   }
 }
+
+
 
 
 

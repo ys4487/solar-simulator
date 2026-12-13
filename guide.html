@@ -5,10 +5,10 @@
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
   <title>המדריך המלא למערכת השמש, כיפת השמיים וזמני היום בהלכה</title>
   <link rel="icon" type="image/png" href="icon.png?v=2">
-  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="./libs/tailwindcss.js"></script>
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-  <link href="https://fonts.googleapis.com/css2?family=Assistant:wght@300;400;600;700;800&family=Orbitron:wght@500;700;800&display=swap" rel="stylesheet">
+  <link href="./fonts/fonts.css" rel="stylesheet">
   <style>
     :root {
       color-scheme: dark;
@@ -253,7 +253,8 @@
         <a href="#phenomenaFinder" class="toc-link toc-sub">✨ מאתר תופעות שמיים („מה קורה החודש?”)</a>
         <a href="#dailyMetrics" class="toc-link toc-sub">🔬 פרמטרים אסטרונומיים יומיים</a>
 
-        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 8 — סיכום טכני, נוסחאות ודיוק</div>
+        <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 8 — עצמאות אופליין, נוסחאות ודיוק</div>
+        <a href="#offlineMode" class="toc-link">📶 עצמאות מלאה, אופליין ו-PWA</a>
         <a href="#formulaGlossary" class="toc-link">📚 טבלת המנועים, הקבועים והדיוק</a>
       </nav>
     </aside>
@@ -364,7 +365,7 @@ GMST° = (280.46061837 + 360.98564736629 · d) mod 360°</div>
             <span class="badge-chip">לוח בקרה + סרגל זמן + גלובוס</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>איך משנים מיקום:</strong> ניתן לבחור מיקום בארבע דרכים — (1) מהרשימה המהירה בלוח הבקרה, (2) דרך תיבת <strong>🔍 חפש כל עיר בעולם</strong> (בעברית או באנגלית — נשלף בזמן אמת מ-Open-Meteo Geocoding כולל קואורדינטות וגובה), (3) לחיצה על <strong>📍 המיקום שלי</strong> בסרגל הזמן (איתור GPS), או (4) לחיצה ישירה על כל נקודה או עיר על גלובוס כדור הארץ ב-3D.
+            <strong>איך משנים מיקום:</strong> ניתן לבחור מיקום בארבע דרכים — (1) מהרשימה המהירה בלוח הבקרה, (2) דרך תיבת <strong>🔍 חפש כל עיר בעולם</strong> (חיפוש היברידי: תוצאות מיידיות ממאגר מובנה של <strong>151 ערים וקהילות בארץ ובעולם</strong> הפועל 100% אופליין + השלמה חיה מ-Open-Meteo לכל יישוב קטן בעולם), (3) לחיצה על <strong>📍 המיקום שלי</strong> בסרגל הזמן (איתור GPS), או (4) לחיצה ישירה על כל נקודה או עיר על גלובוס כדור הארץ ב-3D.
           </p>
           <p class="text-xs text-slate-300 leading-relaxed">
             <strong>שמירת הרגע העולמי ואזורי זמן אוטומטיים:</strong> כשעוברים למשל מירושלים לניו יורק, המערכת מחשבת אוטומטית את אזור הזמן הרשמי לפי גבולות המדינה (<code>tz-lookup</code> + <code>Intl.DateTimeFormat</code>) כולל <strong>שעון קיץ וחורף מדויק</strong> לאותו תאריך, ומזיזה את השעון המקומי כך שתישאר בדיוק באותו רגע פיזיקלי בעולם. בנוסף נשלף אוטומטית גובה פני הקרקע במטרים מעל פני הים לצורך חישובי הנץ ושקיעה.
@@ -564,7 +565,7 @@ M = E - e · sin(E)   (משוואת קפלר לפתרון אנומליה אקס�
             <span class="badge-chip">מצב תצוגה: כדור הארץ והירח</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה רואים עליו:</strong> כדור הארץ סובב סביב צירו בזווית הנטייה האמיתית (<code class="text-amber-300">23.44°</code>) ומסונכרן לזמן הכוכבים (GMST). שיידר תאורה מותאם מציג ביום את היבשות והאוקיינוסים, ברצועת הדמדומים מעבר אדמדם-כתום רך, ובצד הלילה את <strong>אורות הערים של כדור הארץ</strong>. בזמן ליקוי חמה מוקרן על פני הכדור <strong>צל הירח האמיתי (אומברה ופנאומברה)</strong> הנע בזמן אמת על המדינות.
+            <strong>מה רואים עליו:</strong> כדור הארץ סובב סביב צירו בזווית הנטייה האמיתית (<code class="text-amber-300">23.44°</code>) ומסונכרן לזמן הכוכבים (GMST). שיידר תאורה מותאם מציג ביום את היבשות והאוקיינוסים, ברצועת הדמדומים מעבר אדמדם-כתום רך, תבליט יבשות והרים (Normal Map), <strong>נצנוץ שמש מציאותי על האוקיינוסים</strong> (Specular Map), <strong>שכבת עננים תלת-ממדית מרחפת</strong> (עם מתג כיבוי/הדלקה <code>☁️ שכבת עננים</code>), <strong>הילת אטמוספירה Fresnel</strong> סביב הצד המואר, ו<strong>אורות ערים אמיתיים בצד הלילה</strong> — שנדלקים גם בתוך <strong>צל ליקוי חמה מלא</strong>! בנוסף: צל הדדי פיזיקלי בשבתאי (צל כוכב הלכת על הטבעות + צל הטבעות ומרווח קאסיני על שבתאי), הילות אטמוספירה לשאר כוכבי הלכת ושמש בעלת פלזמה חיה ו-Lens Flare עדין.
           </p>
           <p class="text-xs text-slate-300 leading-relaxed">
             <strong>זום ובחירת נקודה:</strong> ככל שמתקרבים לגלובוס מופיעים בהדרגה קווי הגבולות של כל מדינות העולם, שמות המדינות בעברית ו-29 ערים מרכזיות. לחיצה על עיר — או על כל נקודה אקראית על הכדור — מעבירה אליה מיד את המיקום הפעיל, מעדכנת שעון מקומי וגובה קרקע, ומאפשרת לצלול משם למבט האופק.
@@ -948,14 +949,17 @@ h_apparent = h_true + R / 60°</div>
         </article>
 
         <!-- מצפן חי בנייד -->
-        <article id="gyroCompass" class="topic-card space-y-2.5">
+        <article id="gyroCompass" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-lg font-bold text-emerald-300">🧭 מצפן חי בנייד (Gyroscope)</h3>
-            <span class="badge-chip">תפריט פעולות (אופק) ← כלי תצפית</span>
+            <h3 class="text-lg font-bold text-emerald-300">📷🎯🧭 מצב AR מצלמה חיה, חץ הכוונה (Push-To) ומצפן מכויל</h3>
+            <span class="badge-chip">סרגל אופק (📷 / 🎯) + תפריט פעולות</span>
           </div>
-          <p class="text-sm text-slate-300 leading-relaxed">
-            קורא בזמן אמת את חיישני המצפן והג׳ירוסקופ של הטלפון הנייד (<code>DeviceOrientationEvent</code>) ומסובב את שמי הסימולטור בדיוק אל הכיוון שאליו אתה מכוון את המכשיר — כך שאפשר פשוט להרים את הטלפון אל השמיים בלילה ולזהות מיד כל כוכב, כוכב לכת או קבוצה שמולך. (באייפון הדפדפן יבקש אישור גישה לחיישנים ודורש חיבור HTTPS).
-          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>📷 מצב AR מצלמה חיה:</strong> מפעיל את המצלמה האחורית של הסמארטפון מתחת לשכבת השמיים השקופה, משאיר את קו האופק <code>0°</code> ואת גרמי השמיים ומקרין ישירות על המצלמה את <strong>סמן כיוון התפילה לירושלים (🕍 הכותל המערבי)</strong> מעל הבניינים או ההרים שמולך.</li>
+            <li><strong>📐 שמירת זווית אופק מהמצלמה:</strong> בפס ה-AR העליון כפתור <code>📐 שמור זווית אופק</code> מודד את זווית הגובה של הכוונת המרכזית (גג בניין / רכס הר) ושומר אותה ישירות ל<strong>אופק מותאם אישית</strong> בטבלת זמני היום!</li>
+            <li><strong>🎯 חץ הכוונה למטרה (Push-To):</strong> בחר כל כוכב, כוכב לכת או ערפילית ולחץ על <code>🎯</code> — טבעת מרכזית עם חץ מסתובב 360° והנחיה בעברית (<code>➡️ ימינה / ⬆️ למעלה</code>) תכוון אותך במדויק עד שהמטרה ננעלת בירוק במרכז הכוונת.</li>
+            <li><strong>🧭 מצפן חי מוחלק עם כיול אזימוט:</strong> משתמש במסנן החלקה מעגלי אדפטיבי (לביטול רעידות ביד) וכולל סליידר כיול ידני (<code>-60°</code> עד <code>+60°</code>) וכפתור <strong><code>☀️ יישר</code></strong> לפיצוי מיידי על סטיית מצפן ליד מבנים ומתכת. (באייפון נדרש חיבור HTTPS ואישור חיישנים/מצלמה).</li>
+          </ul>
         </article>
 
         <!-- פאנל פרטי עצם + גרף גובה מול זמן -->
@@ -1126,7 +1130,9 @@ T_event     = T_solarNoon ∓ (acos(cos H) / 15) · 60   (דקות מחצות מ
           <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
             <li><strong>1. אופק מישורי (גובה הים):</strong> חישוב תקני בגובה 0 מ׳ (<span dir="ltr">-0.8333°</span>) — בסיס לוחות הזמנים המקובלים.</li>
             <li><strong>2. גובה אסטרונומי (לפי גובה העיר במטרים):</strong> מחשב את שקיעת האופק הגיאומטרית מול אופק פתוח לחלוטין (מקדים הנץ ומאחר שקיעה). בשורות הזמנים הנגזרים מופיע בסוגריים בתכלת גם הזמן המותאם לגובה.</li>
-            <li><strong>3. ⛰️ נראה טופוגרפית (הרים אמיתיים):</strong> מודד בזמן אמת דרך מאגר גבהים עולמי (Open-Meteo DEM) את <strong>פרופיל ההרים האמיתי</strong> לאורך אזימוט הזריחה במזרח ואזימוט השקיעה במערב! בשורה הירוקה שמעל הטבלה מוצג בדיוק איזה רכס חוסם את האופק, באיזה מרחק (בק״מ), מה גובהו במטרים, ומה זווית ההגבהה הנראית (או האם האופק פתוח אל הים).</li>
+            <li><strong>3. ⛰️ נראה טופוגרפית (הרים אמיתיים — 39 נקודות/כיוון):</strong> מודד דרך מאגר Open-Meteo DEM את <strong>פרופיל ההרים הצפוף</strong> מ-<code>50 מ׳</code> ועד <code>165 ק״מ</code> לכל כיוון (נשמר במטמון קבוע לעבודה אופליין!), ומציג מתחת לשורת הסטטוס <strong>תרשים חתך הרים ויזואלי</strong> של מזרח ומערב עם קו האופק 0°, קו הראייה לרכס והשמש העולה/שוקעת מעליו.</li>
+            <li><strong>4. 📐 אופק מותאם אישית (לבית / בית כנסת):</strong> מאפשר להזין זוויות הגבהה מדודות ל<strong>מזרח (הנץ)</strong> ול<strong>מערב (שקיעה)</strong> (נשמרות לכל עיר, כולל כפתור <code>📋 העתק מהרים</code> ושמירה ישירה ממצלמת ה-AR), ומשולב אוטומטית גם ב<strong>ייצוא הלוח החודשי ל-PDF ול-CSV</strong>.</li>
+            <li><strong>⚙️ כיול גובה צופה ותיקון שבירה לפי מזג אוויר:</strong> בלחיצה על כפתור <code>⚙️ כיול</code> ליד בורר האופק ניתן להוסיף <strong>גובה קומה/גג מעל הקרקע</strong> (0–500 מ׳) וכן להפעיל <strong>תיקון שבירה אטמוספרית לפי טמפרטורה (°C) ולחץ (hPa)</strong> — כולל כפתור <code>🌡️ משוך חי</code> למשיכת מזג האוויר העדכני לעיר.</li>
           </ul>
           <details class="deep-math formula-box">
             <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
@@ -1137,7 +1143,7 @@ T_event     = T_solarNoon ∓ (acos(cos H) / 15) · 60   (דקות מחצות מ
               <p><strong>א. גובה אסטרונומי (אופק פתוח):</strong></p>
               <div class="formula-eq">Dip° = 0.0353 · √(elevation_m)
 h_target = -0.833333° - Dip°</div>
-              <p><strong>ב. פרופיל הרים טופוגרפי (28 דגימות מ-0.25 ק״מ עד 165 ק״מ לכל כיוון):</strong> לכל נקודת שטח בגובה <span dir="ltr">h_i</span> ובמרחק <span dir="ltr">d_i</span> מהצופה (<span dir="ltr">h_obs = h₀ + 2m</span>), מחושבת זווית הגובה הנראית בשקלול עקמומיות כדור הארץ (<span dir="ltr">R = 6,371 ק״מ</span>) ומקדם השבירה היבשתית (<span dir="ltr">k = 0.13</span>):</p>
+              <p><strong>ב. פרופיל הרים טופוגרפי (39 דגימות מדורגות מ-50 מ׳ עד 165 ק״מ לכל כיוון + תיקון מזג אוויר):</strong> לכל נקודת שטח בגובה <span dir="ltr">h_i</span> ובמרחק <span dir="ltr">d_i</span> מהצופה (<span dir="ltr">h_obs = h₀ + 2m</span>), מחושבת זווית הגובה הנראית בשקלול עקמומיות כדור הארץ (<span dir="ltr">R = 6,371 ק״מ</span>) ומקדם השבירה היבשתית (<span dir="ltr">k = 0.13</span>):</p>
               <div class="formula-eq">α_i = atan( (h_i - h_obs)/d_i - d_i·(1 - k)/(2·R) )
 α_max = max(α_i)
 R_limb(α_max) = (1 / tan(α_max + 7.31/(α_max + 4.4))) / 60°   (שבירת Bennett מנורמלת)
@@ -1406,6 +1412,22 @@ Tropical_year  ≈ 365.242190 ימים</div>
           <h2 class="text-xl sm:text-2xl font-extrabold text-amber-300">פרק 8: סיכום המנועים, הקבועים, הדיוק והערה הלכתית</h2>
         </div>
 
+        <article id="offlineMode" class="topic-card space-y-3">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-emerald-300">📶 עצמאות מלאה, עבודה אופליין, מטמון קבוע והתקנת PWA</h3>
+            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v5</span>
+          </div>
+          <p class="text-sm text-slate-300 leading-relaxed">
+            הסימולטור בנוי לפעול כאפליקציה עצמאית (<strong>PWA</strong>) שניתן להתקין על מסך הבית בטלפון או במחשב, ולהריץ אותה במלואה גם ללא חיבור אינטרנט — בשטח, בתצפית מדברית או בחו״ל.
+          </p>
+          <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
+            <li><strong>⚡ 151 ערים וקהילות מובנות (אופליין):</strong> תיבת חיפוש הערים בלוח הבקרה מחפשת תחילה במאגר מובנה של 151 ערים וקהילות בארץ ובעולם (כולל קואורדינטות וגבהים אמיתיים, אפילו גובה שלילי בים המלח ובטבריה) ב-0ms ללא רשת, ומשלימה ברשת רק כשיש חיבור.</li>
+            <li><strong>⛰️ מטמון קבוע לפרופילי הרים (DEM) ול-TLE:</strong> כל פרופיל הרים טופוגרפי וגובה עיר שנטענו פעם אחת נשמרים אוטומטית ב-<code>localStorage</code>; נתוני הלוויינים (ISS / CelesTrak) והספריות נשמרים אוטומטית במטמון ה-Service Worker (<code>sw.js</code>).</li>
+            <li><strong>💾 כפתור „שמור לאופליין”:</strong> בתחתית כרטיס בחירת המיקום בלוח הבקרה נמצא מד חיבור חי וכפתור <code>💾 שמור לאופליין</code> המוריד ושומר בלחיצה אחת את כל הספריות והטקסטורות במטמון הדפדפן.</li>
+            <li><strong>📁 הפעלה מקומית 100% ללא CDN:</strong> קבצי הסקריפט <code>download-offline-assets.ps1</code> (לווינדוס) ו-<code>download-offline-assets.sh</code> (למק/לינוקס) מורידים את כל הספריות, טקסטורות ה-2K–4K והגופנים לתיקיות <code>libs/</code>, <code>textures/</code> ו-<code>fonts/</code>. מנוע ה-3D מזהה אוטומטית את <code>./textures/</code> לפני כל פנייה לרשת!</li>
+          </ul>
+        </article>
+
         <article id="formulaGlossary" class="topic-card space-y-4">
           <h3 class="text-lg font-bold text-sky-300">📚 טבלת ייחוס מרוכזת של כל מנועי החישוב במערכת</h3>
           <div class="overflow-x-auto">
@@ -1419,15 +1441,17 @@ Tropical_year  ≈ 365.242190 ימים</div>
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/70 text-slate-300">
-                <tr><td class="p-2 font-bold">שמש, ירח ו-8 כוכבי לכת</td><td class="p-2">VSOP87 + ELP2000 (J2000.0)</td><td class="p-2">~1 שניית קשת / שניות בודדות</td><td class="p-2 text-emerald-300">כן (עם גיבוי אנליטי)</td></tr>
-                <tr><td class="p-2 font-bold">זמני היום (מישורי וגובה)</td><td class="p-2">פתרון חציית גובה מדויקת לשנייה</td><td class="p-2">±1–2 שניות</td><td class="p-2 text-emerald-300">כן</td></tr>
-                <tr><td class="p-2 font-bold">הנץ/שקיעה טופוגרפיים</td><td class="p-2">פרופיל DEM של 28 נק׳ (עד 165 ק״מ) + שבירת Bennett</td><td class="p-2">תלוי רזולוציית DEM (~30–90 מ׳)</td><td class="p-2 text-amber-300">דורש רשת (עם גיבוי גובה)</td></tr>
+                <tr><td class="p-2 font-bold">שמש, ירח ו-8 כוכבי לכת</td><td class="p-2">VSOP87 + ELP2000 (J2000.0) + טקסטורות מקומיות</td><td class="p-2">~1 שניית קשת / שניות בודדות</td><td class="p-2 text-emerald-300">כן — 100% מקומי</td></tr>
+                <tr><td class="p-2 font-bold">זמני היום (3 פוסקים וייצוא)</td><td class="p-2">פתרון חציית גובה לשנייה + תיקון טמפ׳ ולחץ</td><td class="p-2">±1–2 שניות</td><td class="p-2 text-emerald-300">כן (משיכת מזג אוויר חי ברשת)</td></tr>
+                <tr><td class="p-2 font-bold">הנץ/שקיעה טופוגרפיים ומותאמים</td><td class="p-2">פרופיל DEM צפוף (39 נק׳, 50 מ׳–165 ק״מ) + גובה צופה + אופק אישי</td><td class="p-2">תלוי רזולוציית DEM (~30–90 מ׳)</td><td class="p-2 text-emerald-300">כן — אופק אישי ו-35 פרופילי הרים במטמון (חדש ברשת)</td></tr>
+                <tr><td class="p-2 font-bold">חיפוש ערים ומיקום</td><td class="p-2">מאגר 151 ערים מובנות + Open-Meteo Geocoding + אזורי זמן מקומיים</td><td class="p-2">מדויקת (כולל גובה ושעון קיץ)</td><td class="p-2 text-emerald-300">כן — 151 ערים מובנות אופליין (יישובים נוספים ברשת)</td></tr>
+                <tr><td class="p-2 font-bold">מצב AR, מצפן חי ו-Push-To</td><td class="p-2">מצלמה אחורית + מצפן מוחלק ומכויל + סמן כיוון הכותל</td><td class="p-2">תלוי חיישני המכשיר (+ כיול ידני)</td><td class="p-2 text-emerald-300">כן — 100% אופליין על המכשיר</td></tr>
                 <tr><td class="p-2 font-bold">אסטרואידים ושביטים</td><td class="p-2">אינטגרציית N-Body + פותר קפלר</td><td class="p-2">גבוהה (כולל אפופיס 2029)</td><td class="p-2 text-emerald-300">כן</td></tr>
-                <tr><td class="p-2 font-bold">תחנת החלל (ISS) ולוויינים</td><td class="p-2">SGP4 עם TLE עדכני + חרוט צל</td><td class="p-2">~קילומטרים בודדים</td><td class="p-2 text-amber-300">TLE חי ברשת / גיבוי מובנה</td></tr>
-                <tr><td class="p-2 font-bold">כוכבי שבת ו-DSO</td><td class="p-2">קטלוג Hipparcos + Gaia DR3 בזום + תמונות DSO</td><td class="p-2">עד בהירות 16 בזום</td><td class="p-2 text-amber-300">Hipparcos כן; Gaia/תמונות ברשת</td></tr>
-                <tr><td class="p-2 font-bold">ראיית הלבנה החדשה</td><td class="p-2">Odeh (2004), Yallop (1997) והרמב״ם (פי״ב–י״ז)</td><td class="p-2">קואורדינטות טופוצנטריות + גאוצנטריות</td><td class="p-2 text-emerald-300">כן</td></tr>
+                <tr><td class="p-2 font-bold">תחנת החלל (ISS) ולוויינים</td><td class="p-2">SGP4 עם TLE עדכני + חרוט צל כדור הארץ</td><td class="p-2">~קילומטרים בודדים</td><td class="p-2 text-emerald-300">כן — TLE שמור במטמון sw.js + גיבוי מובנה</td></tr>
+                <tr><td class="p-2 font-bold">כוכבי שבת, DSO ונופים</td><td class="p-2">Hipparcos + 5 נופי WebP מקומיים + Gaia DR3 ותמונות DSO</td><td class="p-2">עד בהירות 16 בזום</td><td class="p-2 text-amber-300">נופים ו-Hipparcos במטמון; Gaia ותמונות DSO ברשת</td></tr>
+                <tr><td class="p-2 font-bold">ראיית הלבנה החדשה</td><td class="p-2">Odeh (2004), Yallop (1997) והרמב״ם (פי״ב–י״ז) + מפת 3D</td><td class="p-2">קואורדינטות טופוצנטריות + גאוצנטריות</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">ליקויים ותופעות</td><td class="p-2">סריקה דינמית (1600–2400) + חתך הזהב</td><td class="p-2">~דקה (מגעים C1–C4 / P1–P4)</td><td class="p-2 text-emerald-300">כן</td></tr>
-                <tr><td class="p-2 font-bold">לוח עברי, פרשות ותקופות</td><td class="p-2">Hebcal + נוסחאות שמואל, רב אדא ואסטרונומי</td><td class="p-2">מדויקת</td><td class="p-2 text-amber-300">תקופות כן; Hebcal מ-CDN</td></tr>
+                <tr><td class="p-2 font-bold">לוח עברי, פרשות ותקופות</td><td class="p-2">Hebcal מקומי (libs/) + נוסחאות שמואל, רב אדא ואסטרונומי</td><td class="p-2">מדויקת</td><td class="p-2 text-emerald-300">כן — 100% מקומי אופליין</td></tr>
               </tbody>
             </table>
           </div>
@@ -1696,3 +1720,5 @@ Tropical_year  ≈ 365.242190 ימים</div>
   </script>
 </body>
 </html>
+
+
