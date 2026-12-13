@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
-  <title>מערכת השמש, כדור הארץ וזמני היום בהלכה | עיתים לבינה & D3</title>
+  <title>מערכת השמש, כדור הארץ וזמני היום בהלכה | אסטרונומיה & D3</title>
   <link rel="icon" type="image/png" href="icon.png?v=2">
   <link rel="apple-touch-icon" href="icon.png?v=2">
   <link rel="preload" as="image" href="splash.jpg">
@@ -48,7 +48,7 @@
         מערכת השמש, כדור הארץ וזמני היום בהלכה
       </h2>
       <p class="text-xs sm:text-sm text-sky-200/90 font-medium drop-shadow-[0_1px_8px_rgba(0,0,0,0.9)]">
-        אסטרונומיה מדויקת, כיפת השמיים ועקרונות לוח „עיתים לבינה”
+        אסטרונומיה מדויקת, כיפת השמיים וזמני היום בהלכה
       </p>
       <div class="w-56 sm:w-64 h-1.5 rounded-full bg-slate-900/85 border border-sky-400/25 overflow-hidden mt-1 shadow-inner">
         <div id="splashProgressBar" class="splash-progress-fill h-full rounded-full bg-gradient-to-r from-sky-400 via-amber-300 to-sky-400"></div>
@@ -72,7 +72,7 @@
         <h1 class="text-sm md:text-base font-bold tracking-wide text-transparent bg-clip-text bg-gradient-to-l from-amber-300 via-sky-200 to-indigo-100">
           מערכת השמש, כדור הארץ וזמני היום בהלכה
         </h1>
-        <p class="text-[10px] text-slate-400 hidden sm:block">אסטרונומיה מדויקת, כיפת השמיים ועקרונות לוח „עיתים לבינה”</p>
+        <p class="text-[10px] text-slate-400 hidden sm:block">אסטרונומיה מדויקת, כיפת השמיים וזמני היום בהלכה</p>
       </div>
     </div>
 
@@ -772,7 +772,7 @@
           <span class="text-amber-400 font-bold text-base">📐</span>
           <div>
             <h3 class="text-sm font-bold text-slate-100">לוח בקרה, זמני היום ופרמטרים הלכתיים</h3>
-            <p class="text-[10px] text-slate-400">ע"פ שיטות לוח „עיתים לבינה” וההלכה</p>
+            <p class="text-[10px] text-slate-400">ע"פ שיטות הפוסקים ואסטרונומיה מדויקת</p>
           </div>
         </div>
         <button id="btnCloseDrawer" class="w-7 h-7 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold transition">
@@ -947,8 +947,8 @@
                 <!-- פרופיל שיטות פוסקים -->
                 <div class="px-2.5 py-1.5 bg-slate-950/85 border-b border-slate-800 flex items-center gap-1 text-[10px]">
                   <span class="text-slate-400 px-1 shrink-0 inline-flex items-center gap-1"><span>שיטת פסיקה:</span><button type="button" class="help-info-btn" data-help="poskimProfiles" title="הסבר על שיטות הפוסקים">?</button></span>
-                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-amber-600 text-white transition cursor-pointer" data-profile="itim">עיתים לבינה (גר״א)</button>
-                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="mga">מגן אברהם (מג״א)</button>
+                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-amber-600 text-white transition cursor-pointer" data-profile="gra">הגר״א</button>
+                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="mga">מג״א</button>
                   <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="baalHatanya">בעל התניא (שו״ע הרב)</button>
                 </div>
 
@@ -1160,19 +1160,22 @@
             </div>
           </details>
 
-          <!-- מפתח מעלות עיתים לבינה -->
+          <!-- מפתח מעלות השמש בהלכה -->
           <details class="group border-t border-slate-800/80 pt-2">
             <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-bold transition">
               <span class="flex items-center gap-1.5">
                 <span>📖</span>
-                <span>מפתח מעלות עיתים לבינה</span>
+                <span>מפתח מעלות השמש בהלכה</span>
               </span>
               <span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span>
             </summary>
             <div class="space-y-1.5 text-[11px] text-slate-300 leading-relaxed pt-2">
-              <p><strong class="text-amber-400">16.1° מתחת לאופק:</strong> עלות השחר המדויקת ביותר. מותאם למרחק שהשמש צריכה לרדת כדי שקרניה יאירו את האטמוספרה העליונה.</p>
-              <p><strong class="text-cyan-400">11.5° מתחת לאופק:</strong> משיכיר (זמן ציצית ותפילין בברכה) לפי שיטת הגרי"ש אלישיב זצ"ל ולוח עיתים לבינה.</p>
-              <p><strong class="text-purple-400">8.5° מתחת לאופק:</strong> צאת הכוכבים לדעת הגאונים (ראיית שלושה כוכבים בינוניים ברקיע).</p>
+              <p><strong class="text-amber-300">19.8° מתחת לאופק:</strong> עלות השחר לחומרא (90 דקות במעלות) — משמש גם לבסיס ק״ש לחומרא בשיטת מג״א.</p>
+              <p><strong class="text-amber-400">16.9° מתחת לאופק:</strong> עלות השחר לשיטת בעל התניא (שולחן ערוך הרב).</p>
+              <p><strong class="text-amber-400">16.1° מתחת לאופק:</strong> עלות השחר המדויקת (72 דקות במעלות בימי השוויון).</p>
+              <p><strong class="text-cyan-400">11.5° / 11.0° / 10.2° מתחת לאופק:</strong> זמן משיכיר (ציצית ותפילין בברכה) — 11.5° (גר״א / הגרי״ש אלישיב זצ״ל), 11.0° (מג״א / משנ״ב) ו-10.2° (בעל התניא).</p>
+              <p><strong class="text-purple-400">9.28° מתחת לאופק:</strong> צאת הכוכבים לשיטת החזון איש (~40 דקות לאחר השקיעה בימי השוויון).</p>
+              <p><strong class="text-purple-300">8.5° / 6.0° מתחת לאופק:</strong> צאת הכוכבים (3 כוכבים בינוניים) — 8.5° (דעת הגאונים ולחומרא) ו-6.0° (בעל התניא).</p>
             </div>
           </details>
         </div>
@@ -1423,7 +1426,7 @@
             <span>🕯️</span> <span>לוח עברי, זמני היום וההלכה</span>
           </h3>
           <ul class="space-y-1 text-slate-300 list-disc list-inside">
-            <li><strong class="text-white">לוח זמני היום:</strong> 3 שיטות פסיקה (עיתים לבינה / מג״א / בעל התניא), <strong class="text-white">פרופיל הרים טופוגרפי</strong>, פסח/עומר וייצוא ל-PDF ו-CSV.</li>
+            <li><strong class="text-white">לוח זמני היום:</strong> 3 שיטות פסיקה (הגר״א / מג״א / בעל התניא), <strong class="text-white">פרופיל הרים טופוגרפי</strong>, פסח/עומר וייצוא ל-PDF ו-CSV.</li>
             <li><strong class="text-white">קידוש החודש:</strong> מולד הלכתי ואסטרונומי, קידוש לבנה, ראיית הלבנה (עודה ויאלופ) ו<strong class="text-white">הלכות קידוש החודש לרמב״ם (פי״ז)</strong>.</li>
             <li><strong class="text-white">ארבע התקופות:</strong> אסטרונומית, שמואל ורב אדא + מחזור ברכת החמה.</li>
           </ul>
@@ -1550,11 +1553,3 @@
 
 </body>
 </html>
-
-
-
-
-
-
-
-

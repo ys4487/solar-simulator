@@ -1,5 +1,5 @@
 /* =========================================================================
-   astro.js — מצב גלובלי, נוסחאות NASA J2000/GMST ומנוע ההלכה (עיתים לבינה)
+   astro.js — מצב גלובלי, נוסחאות NASA J2000/GMST ומנוע זמני היום בהלכה
    ========================================================================= */
 
 const DEG_TO_RAD = Math.PI / 180;
@@ -317,7 +317,7 @@ function getNASA_SunOrbit(T) {
 }
 
 /* =========================================================================
-   חישובי שמש וזמני היום בהלכה (שיטת עיתים לבינה)
+   חישובי שמש וזמני היום בהלכה (שיטות הפוסקים ומעלות עומק השמש)
    ========================================================================= */
 
 function calculateAltitudeAndAzimuth(lat, lon, declination, eot, minuteOfDay, tz) {
@@ -923,6 +923,7 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
     displaySunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, SEA_LEVEL_SUN_ALT - elevDipDeg, false, noonData);
   }
 
+  const alot19_8 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -19.8, true, noonData);
   const alot16 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -16.1, true, noonData);
   const alot16_9 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -16.9, true, noonData);
   const misheyakir11_5 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -11.5, true, noonData);
@@ -932,13 +933,15 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
   const baalHatanyaSunset = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -1.583, false, noonData);
   const tzait6_0 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -6.0, false, noonData);
   const tzait8_5 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -8.5, false, noonData);
+  const tzait9_28 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -9.28, false, noonData);
   const tzait16_1 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -16.1, false, noonData);
+  const tzait19_8 = findExactSunAltitudeTime(date, loc.lat, loc.lon, effectiveTz, -19.8, false, noonData);
 
   const alot72min = sunrise !== null ? sunrise - 72 : null;
   const alot90min = sunrise !== null ? sunrise - 90 : null;
   const tzaitRT = sunset !== null ? sunset + 72 : null;
 
-  // 1. שיטת הגר״א / עיתים לבינה (מהנץ החמה עד שקיעת החמה)
+  // 1. שיטת הגר״א (מהנץ החמה עד שקיעת החמה)
   const hasDay = sunrise !== null && sunset !== null;
   const dayGra = hasDay ? (sunset - sunrise) : null;
   const shaaGra = hasDay ? (dayGra / 12) : null;
@@ -966,6 +969,10 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
   const shemaMga16 = hasMga16 ? (alot16 + shaaMga16 * 3) : null;
   const tefillahMga16 = hasMga16 ? (alot16 + shaaMga16 * 4) : null;
   const biurChametzMga16 = hasMga16 ? (alot16 + shaaMga16 * 5) : null;
+
+  const hasMga19_8 = alot19_8 !== null && tzait19_8 !== null;
+  const shaaMga19_8 = hasMga19_8 ? ((tzait19_8 - alot19_8) / 12) : null;
+  const shemaMga19_8 = hasMga19_8 ? (alot19_8 + shaaMga19_8 * 3) : null;
 
   // 3. שיטת בעל התניא (שולחן ערוך הרב — מהנץ האמיתי 1.583°- עד שקיעה אמיתית 1.583°-)
   const hasBht = baalHatanyaSunrise !== null && baalHatanyaSunset !== null;
@@ -1015,15 +1022,16 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
     topoRefProfile: topoEntry,
     customHorizonAngles: usingCustomNow ? customAngles : null,
     weatherRefrFactor: wxFactor,
-    alot16, alot16_9, alot72min, alot90min,
+    alot19_8, alot16, alot16_9, alot72min, alot90min,
     misheyakir11_5, misheyakir11_0, misheyakir10_2,
     baalHatanyaSunrise, baalHatanyaSunset,
-    tzait6_0, tzait8_5, tzait16_1, tzaitRT,
+    tzait6_0, tzait8_5, tzait9_28, tzait16_1, tzait19_8, tzaitRT,
     dayGra, shaaGra, shemaGra, tefillahGra, achilatChametzGra, biurChametzGra,
     minchaGedola, minchaKetana, plagHaMincha,
     dayMga, shaaMga, shemaMga, tefillahMga, achilatChametzMga, biurChametzMga,
     minchaGedolaMga, minchaKetanaMga, plagHaMinchaMga,
     shaaMga16, shemaMga16, tefillahMga16, biurChametzMga16,
+    shaaMga19_8, shemaMga19_8,
     dayBht, shaaBht, shemaBht, tefillahBht, achilatChametzBht, biurChametzBht,
     minchaGedolaBht, minchaKetanaBht, plagHaMinchaBht,
     maxAlt
@@ -1729,5 +1737,3 @@ function getBirkatHaChamaInfo(refDate, hYear, locKey) {
     isToday: daysUntil === 0
   };
 }
-
-

@@ -1,12 +1,12 @@
 /* =========================================================================
-   sw.js — Service Worker v6 (עצמאות מלאה ומצב אופליין 100% מקומי)
+   sw.js — Service Worker v7 (עצמאות מלאה ומצב אופליין 100% מקומי)
    • שומר מראש את כל קבצי המערכת המקומיים + תיקיית libs/ וגופנים (Pre-Cache)
    • Cache-First לטקסטורות מקומיות, נופים ונתוני קטלוגים
    • Network-First עם נפילה למטמון לנתוני TLE (לוויינים), DEM (הרים) ומזג אוויר
    ========================================================================= */
 
-const CORE_CACHE = "solar-sim-core-v6";
-const RUNTIME_CACHE = "solar-sim-runtime-v6";
+const CORE_CACHE = "solar-sim-core-v7";
+const RUNTIME_CACHE = "solar-sim-runtime-v7";
 
 const CORE_ASSETS = [
   "./",

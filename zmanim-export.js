@@ -1,7 +1,7 @@
 /* =========================================================================
    zmanim-export.js — ייצוא לוח זמנים חודשי מעוצב להדפסה / PDF ו-CSV (אקסל)
    • תמיכה מלאה בחודש עברי (כ״ט/ל׳ יום) ובחודש לועזי לכל עיר בעולם
-   • מסונכרן לפרופיל הפוסק הפעיל (עיתים לבינה / מג״א / בעל התניא) ולשיטת האופק
+   • מסונכרן לפרופיל הפוסק הפעיל (הגר״א / מג״א / בעל התניא) ולשיטת האופק
    • כולל פרשת שבוע, הדלקת נרות, חגים ומועדים, מולד, קידוש לבנה, חמץ וספירת העומר
    ========================================================================= */
 
@@ -67,9 +67,9 @@ function zexpGetProfileMeta(profileKey) {
   if (profileKey === "mga") {
     return {
       key: "mga",
-      title: "שיטת מגן אברהם (מג״א)",
+      title: "שיטת מג״א",
       short: "מג״א",
-      desc: "שעות זמניות מעלות השחר (72 דק׳) עד צאת הכוכבים (72 דק׳) • משיכיר 11.0° • צאת 8.5° / ר״ת 72 דק׳"
+      desc: "שעות זמניות מעלות השחר (72 דק׳ / 16.1° / 19.8°) עד צאת הכוכבים • משיכיר 11.0° • צאת 8.5° / חזו״א 9.28° / ר״ת 72 דק׳"
     };
   }
   if (profileKey === "baalHatanya") {
@@ -81,10 +81,10 @@ function zexpGetProfileMeta(profileKey) {
     };
   }
   return {
-    key: "itim",
-    title: "שיטת עיתים לבינה (גר״א)",
-    short: "עיתים לבינה",
-    desc: "שעות זמניות מהנץ עד שקיעה • עלות 16.1°- • משיכיר 11.5°- • צאת הכוכבים 8.5°- / ר״ת 72 דק׳"
+    key: "gra",
+    title: "שיטת הגר״א",
+    short: "הגר״א",
+    desc: "שעות זמניות מהנץ עד שקיעה • עלות 16.1°- • משיכיר 11.5°- • צאת 8.5°- / חזו״א 9.28°- / ר״ת 72 דק׳"
   };
 }
 
@@ -140,7 +140,7 @@ function zexpComputeMonthMoladSummary(hYear, hMonth, locKey) {
 function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false) {
   const locKey = activeLocationKey;
   const loc = LOCATIONS[locKey] || LOCATIONS.jerusalem;
-  const profileKey = (typeof activeZmanimProfile === "string") ? activeZmanimProfile : "itim";
+  const profileKey = (typeof activeZmanimProfile === "string") ? activeZmanimProfile : "gra";
   const profile = zexpGetProfileMeta(profileKey);
   const hMode = (typeof horizonCalcMode === "string") ? horizonCalcMode : "sea";
   const isIsrael = zexpIsLocationInIsrael(locKey, loc);
@@ -241,6 +241,7 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
       { key: "candles",   label: `נרות (${candleOffset}')` },
       { key: "sunset",    label: "שקיעה" },
       { key: "tzait",     label: "צאת (8.5°)" },
+      { key: "tzaitCI",   label: "חזו״א (9.28°)" },
       { key: "tzaitRT",   label: "ר״ת (72)" }
     ];
   } else if (profileKey === "baalHatanya") {
@@ -272,6 +273,7 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
       { key: "candles",   label: `נרות (${candleOffset}')` },
       { key: "sunset",    label: "שקיעה" },
       { key: "tzait",     label: "צאת (8.5°)" },
+      { key: "tzaitCI",   label: "חזו״א (9.28°)" },
       { key: "tzaitRT",   label: "ר״ת (72)" }
     ];
   }
@@ -365,6 +367,7 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
         candles:    candleMin,
         sunset:     z.displaySunset,
         tzait:      z.tzait8_5,
+        tzaitCI:    z.tzait9_28,
         tzaitRT:    eT ? eT.tzaitRT : z.tzaitRT
       };
     } else if (profileKey === "baalHatanya") {
@@ -396,6 +399,7 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
         candles:    candleMin,
         sunset:     z.displaySunset,
         tzait:      z.tzait8_5,
+        tzaitCI:    z.tzait9_28,
         tzaitRT:    eT ? eT.tzaitRT : z.tzaitRT
       };
     }
@@ -577,7 +581,7 @@ function buildMonthlyZmanimPrintHTML(ds) {
     }
     table {
       width: 100%; border-collapse: collapse; table-layout: auto;
-      font-size: ${ds.withSeconds ? "9.3px" : "10.3px"};
+      font-size: ${ds.withSeconds ? "8.8px" : "9.8px"};
     }
     thead th {
       background: #0f172a; color: #f8fafc; font-weight: 700;
@@ -711,4 +715,3 @@ function initZmanimExportUI() {
     downloadMonthlyZmanimCSV(calType, withSec);
   });
 }
-
