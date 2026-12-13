@@ -162,7 +162,7 @@ function updateHalachicTable() {
           return `${dirLabel} (${Math.round(azDeg)}°): <span dir="ltr" class="font-sci-fi text-amber-300">${angStr}</span> • ${desc}`;
         };
         const obsHNote = observerHeightAboveGroundM > 0 ? ` + ${observerHeightAboveGroundM} מ׳ גובה צופה` : "";
-        topoBarEl.innerHTML = `⛰️ <strong class="text-emerald-300">פרופיל הרים אמיתי (39 נק׳/כיוון)</strong> (קרקע ${tp.obsElevDem} מ׳${obsHNote}) — ${fmtSide(tp.rise, "מזרח", tp.azRise)} &nbsp;|&nbsp; ${fmtSide(tp.set, "מערב", tp.azSet)}`;
+        topoBarEl.innerHTML = `⛰️ <strong class="text-emerald-300">פרופיל הרים אמיתי (39 נק׳/כיוון)</strong> (קרקע ${tp.obsElevDem} מ׳${obsHNote}) — ${fmtSide(tp.rise, "מזרח", tp.azRise)} &nbsp;|&nbsp; ${fmtSide(tp.set, "מערב", tp.azSet)} <span class="text-slate-400 text-[9px]">(<a href="https://open-meteo.com/" target="_blank" rel="noopener" class="underline hover:text-sky-300">Open-Meteo</a>)</span>`;
         if (topoChartWrap) {
           topoChartWrap.classList.remove("hidden");
           requestAnimationFrame(() => drawTopoProfileChart(tp, null));
@@ -1194,6 +1194,13 @@ if (btnStartExplore) btnStartExplore.addEventListener("click", closeGuideModal);
 document.getElementById("btnWelcomeOpenFullGuide")?.addEventListener("click", () => {
   closeGuideModal();
   openFullGuide("");
+});
+document.getElementById("btnWelcomeOpenCredits")?.addEventListener("click", () => {
+  closeGuideModal();
+  openFullGuide("credits");
+});
+document.getElementById("btnDrawerOpenCredits")?.addEventListener("click", () => {
+  openFullGuide("credits");
 });
 
 // סגירה בלחיצה על הרקע הכהה או על Esc
