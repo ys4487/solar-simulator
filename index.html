@@ -946,10 +946,19 @@
 
                 <!-- פרופיל שיטות פוסקים -->
                 <div class="px-2.5 py-1.5 bg-slate-950/85 border-b border-slate-800 flex items-center gap-1 text-[10px]">
-                  <span class="text-slate-400 px-1 shrink-0 inline-flex items-center gap-1"><span>שיטת פסיקה:</span><button type="button" class="help-info-btn" data-help="poskimProfiles" title="הסבר על שיטות הפוסקים">?</button></span>
-                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-bold bg-amber-600 text-white transition cursor-pointer" data-profile="gra">הגר״א</button>
-                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="mga">מג״א</button>
-                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1.5 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-profile="baalHatanya">בעל התניא (שו״ע הרב)</button>
+                  <span class="text-slate-400 px-0.5 shrink-0 inline-flex items-center gap-1"><span>שיטה:</span><button type="button" class="help-info-btn" data-help="poskimProfiles" title="הסבר על שיטות הפוסקים">?</button></span>
+                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-profile="combined">לוח משולב</button>
+                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1 rounded-md font-bold bg-amber-600 text-white transition cursor-pointer whitespace-nowrap" data-profile="gra">הגר״א</button>
+                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-profile="mga">מג״א</button>
+                  <button type="button" class="zmanim-profile-btn flex-1 py-1 px-1 rounded-md font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-profile="baalHatanya">בעל התניא</button>
+                </div>
+
+                <!-- תת-בורר לשיטת מג״א: מעלות / דקות שוות / שניהם -->
+                <div id="mgaCalcModeBar" class="hidden px-2.5 py-1 bg-slate-950/70 border-b border-slate-800/90 flex items-center gap-1 text-[10px]">
+                  <span class="text-slate-400 px-1 shrink-0">חישוב מג״א:</span>
+                  <button type="button" class="mga-mode-btn flex-1 py-0.5 px-1.5 rounded font-bold bg-sky-600 text-white transition cursor-pointer whitespace-nowrap" data-mga-mode="deg">מעלות (16.1° / 19.8°)</button>
+                  <button type="button" class="mga-mode-btn flex-1 py-0.5 px-1.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-mga-mode="min">דקות שוות (72 / 90)</button>
+                  <button type="button" class="mga-mode-btn flex-1 py-0.5 px-1.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-mga-mode="both">שניהם</button>
                 </div>
 
                 <div id="topoHorizonStatusBar" class="hidden px-3 py-1.5 bg-emerald-950/35 border-b border-emerald-500/25 text-[10px] text-emerald-200 leading-relaxed"></div>
@@ -1140,17 +1149,24 @@
               </button>
             </div>
           </details>
-          <!-- שורה 6: מודול הלכות קידוש החודש לרמב״ם (פרק י״ז) והשוואה לעודה/יאלופ -->
+          <!-- שורה 6: מודול הלכות קידוש החודש לרמב״ם המלא (ראייה ועדים, התכסות ודחיות) -->
           <details id="rambamKhAccordion" class="group border-t border-slate-800/80 pt-2">
             <summary class="list-none cursor-pointer flex items-center justify-between py-1 text-amber-300 hover:text-white font-semibold transition">
               <span class="flex items-center gap-2">
-                <span>📜 קידוש החודש לרמב״ם (פרק י״ז)</span>
+                <span>📜 הלכות קידוש החודש לרמב״ם</span>
                 <span id="rambamKhBadge" class="px-1.5 py-0.5 rounded text-[10px] font-semibold bg-slate-800 text-slate-300">טוען...</span>
               </span>
               <span class="flex items-center gap-1.5 shrink-0"><button type="button" class="help-info-btn" data-help="rambamKh" title="הסבר מפורט במדריך">?</button><span class="text-slate-400 text-[10px] transition-transform duration-200 group-open:rotate-180">▾</span></span>
             </summary>
             <div class="pt-2 space-y-2 text-[11px] text-slate-300">
-              <div class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800 text-[10px]">
+              <!-- 3 לשוניות פנימיות של הרמב״ם -->
+              <div class="grid grid-cols-3 gap-1 bg-slate-950/90 p-1 rounded-lg border border-slate-800 text-[10px]">
+                <button type="button" class="rambam-tab-btn py-1 px-1 rounded font-bold bg-amber-600 text-white transition cursor-pointer whitespace-nowrap" data-rtab="sighting">🔭 ראייה ועדים</button>
+                <button type="button" class="rambam-tab-btn py-1 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-rtab="concealment">🌑 התכסות (24ש׳)</button>
+                <button type="button" class="rambam-tab-btn py-1 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer whitespace-nowrap" data-rtab="calendar">📅 דחיות וקביעות</button>
+              </div>
+              <!-- בורר ערבים ללשונית הראייה והעדים -->
+              <div id="rambamSightingModeBar" class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800 text-[10px]">
                 <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-bold bg-amber-600 text-white transition cursor-pointer" data-mode="ev1">ערב א׳</button>
                 <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="ev2">ערב ב׳</button>
                 <button type="button" class="rambam-mode-btn flex-1 py-0.5 px-1 rounded font-semibold text-slate-300 hover:text-white hover:bg-slate-800/80 transition cursor-pointer" data-mode="active">פעיל</button>
@@ -1426,8 +1442,8 @@
             <span>🕯️</span> <span>לוח עברי, זמני היום וההלכה</span>
           </h3>
           <ul class="space-y-1 text-slate-300 list-disc list-inside">
-            <li><strong class="text-white">לוח זמני היום:</strong> 3 שיטות פסיקה (הגר״א / מג״א / בעל התניא), <strong class="text-white">פרופיל הרים טופוגרפי</strong>, פסח/עומר וייצוא ל-PDF ו-CSV.</li>
-            <li><strong class="text-white">קידוש החודש:</strong> מולד הלכתי ואסטרונומי, קידוש לבנה, ראיית הלבנה (עודה ויאלופ) ו<strong class="text-white">הלכות קידוש החודש לרמב״ם (פי״ז)</strong>.</li>
+            <li><strong class="text-white">לוח זמני היום:</strong> 4 תצוגות פסיקה (לוח משולב / הגר״א / מג״א / בעל התניא), <strong class="text-white">פרופיל הרים טופוגרפי</strong>, פסח/עומר וייצוא ל-PDF ו-CSV.</li>
+            <li><strong class="text-white">קידוש החודש:</strong> מולד הלכתי ואסטרונומי, קידוש לבנה, ראיית הלבנה (עודה ויאלופ) ו<strong class="text-white">הלכות קידוש החודש לרמב״ם</strong> (ראייה, עדים, התכסות ודחיות).</li>
             <li><strong class="text-white">ארבע התקופות:</strong> אסטרונומית, שמואל ורב אדא + מחזור ברכת החמה.</li>
           </ul>
         </div>

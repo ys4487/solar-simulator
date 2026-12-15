@@ -145,6 +145,7 @@ function buildGroundHorizonRig() {
       uMoonGlow: { value: 0.0 },
       uBortleGlow: { value: 0.35 },
       uSunZoomFilter: { value: 0.0 },
+      uMoonZoomFilter: { value: 0.0 },
       uSkyBelowHorizon: { value: 0.0 }
     },
     vertexShader: `
@@ -162,6 +163,7 @@ function buildGroundHorizonRig() {
       uniform float uMoonGlow;
       uniform float uBortleGlow;
       uniform float uSunZoomFilter;
+      uniform float uMoonZoomFilter;
       uniform float uSkyBelowHorizon;
       varying vec3 vLocalDir;
 
@@ -197,18 +199,19 @@ function buildGroundHorizonRig() {
         vec3 twiHorizon = mix(twiHorizonOpp, twiHorizonSun, pow(eastWestGrad, 1.4));
         vec3 twiCol = mix(twiZenith, twiHorizon, pow(1.0 - h, 2.8));
 
-        // פיזור Mie רך סביב השמש (נחלש אוטומטית בזום עמוק לתוך כדור השמש)
+        // פיזור Mie רך סביב השמש (נחלש אוטומטית בזום עמוק לשמש או לירח כדי לא לשטוף סהר דק בשקיעה)
+        float mieFade = (1.0 - uSunZoomFilter) * (1.0 - uMoonZoomFilter * 0.90);
         vec3 mieGlow = (vec3(1.0, 0.82, 0.52) * (pow(sunGlow, 9.0) * 0.24 + pow(sunGlow, 64.0) * 0.42) * dayAmt
-                     + vec3(1.0, 0.50, 0.16) * pow(sunGlow, 5.0) * 0.65 * twilightAmt) * (1.0 - uSunZoomFilter);
+                     + vec3(1.0, 0.50, 0.16) * pow(sunGlow, 5.0) * 0.65 * twilightAmt) * mieFade;
 
         vec3 skyColor = dayCol * dayAmt + twiCol * twilightAmt + mieGlow;
         float alpha = clamp(dayAmt * (0.78 + 0.12 * horizonHaze) + twilightAmt * (0.42 + 0.42 * horizonHaze), 0.0, 0.92);
 
-        // פיזור אור ירח באטמוספירת הלילה (כחול-כסוף עדין סביב הירח + כיפת לילה מוארת בירח מלא)
+        // פיזור אור ירח באטמוספירת הלילה (נחלש בהדרגה בזום טלסקופי על הירח לחדות טבעית)
         float moonDot = max(0.0, dot(dir, normalize(uMoonLocalDir)));
         vec3 moonScatter = (vec3(0.045, 0.075, 0.15) * (0.45 + 0.55 * horizonHaze)
                           + vec3(0.16, 0.22, 0.34) * (pow(moonDot, 6.0) * 0.38 + pow(moonDot, 42.0) * 0.55))
-                          * uMoonGlow * nightMask;
+                          * uMoonGlow * nightMask * (1.0 - uMoonZoomFilter * 0.88);
 
         // זוהר זיהום אור (סולם Bortle) על האופק הלילי
         vec3 bortleCol = mix(vec3(0.018, 0.025, 0.055), vec3(0.19, 0.12, 0.065), pow(1.0 - h, 2.2))
@@ -219,7 +222,8 @@ function buildGroundHorizonRig() {
         skyColor = mix(skyColor, eclipseSky, uEclipseDarkness * 0.82);
         alpha *= (1.0 - uEclipseDarkness * 0.12);
 
-        vec3 outCol = (skyColor * alpha + moonScatter + bortleCol) * (1.0 - uSunZoomFilter * 0.90);
+        float zoomSkyDim = (1.0 - uSunZoomFilter * 0.90) * (1.0 - uMoonZoomFilter * 0.78);
+        vec3 outCol = (skyColor * alpha + moonScatter + bortleCol) * zoomSkyDim;
         gl_FragColor = vec4(outCol, 1.0);
       }
     `
@@ -554,6 +558,9 @@ function exitGroundHorizonMode() {
   }
   if (groundSkyMat && groundSkyMat.uniforms.uSunZoomFilter) {
     groundSkyMat.uniforms.uSunZoomFilter.value = 0.0;
+  }
+  if (groundSkyMat && groundSkyMat.uniforms.uMoonZoomFilter) {
+    groundSkyMat.uniforms.uMoonZoomFilter.value = 0.0;
   }
   if (threeSunEclipseCoronaSprite) threeSunEclipseCoronaSprite.material.opacity = 0.0;
   if (realStarsMat) {
@@ -1346,6 +1353,22 @@ function updateGroundHorizonCamera() {
       groundSkyMat.uniforms.uSunZoomFilter.value = sunZoomFilter * sunInView;
     }
 
+    // פילטר ירח טבעי בזום עמוק (חיוני לראיית סהר המולד בשקיעה):
+    // מפחית בהדרגה את הסנוור והשטיפה הכתומה/כחולה של האטמוספירה המצטברת על הירח,
+    // תוך שמירה על רקע דמדומים עמוק וטבעי וסהר מואר באופן פיזיקלי טהור
+    let moonZoomFilter = 0.0;
+    if (threeMoonMesh && appMoonDirWorld) {
+      const moonScreenFrac = (2.0 * moonDisplayHalfDeg) / Math.max(0.00003, fovForSun);
+      const rawMoonT = Math.max(0.0, Math.min(1.0, (moonScreenFrac - 0.08) / 0.34));
+      const smoothMoonT = rawMoonT * rawMoonT * (3.0 - 2.0 * rawMoonT);
+      const angToMoonDeg = Math.acos(Math.max(-1, Math.min(1, curLookDir.dot(appMoonDirWorld)))) * RAD_TO_DEG;
+      const moonInView = Math.max(0.0, Math.min(1.0, 1.0 - Math.max(0.0, angToMoonDeg - Math.max(0.8, fovForSun * 0.65)) / Math.max(0.6, fovForSun * 0.55)));
+      moonZoomFilter = smoothMoonT * moonInView * (1.0 - totalityFactor);
+    }
+    if (groundSkyMat.uniforms.uMoonZoomFilter) {
+      groundSkyMat.uniforms.uMoonZoomFilter.value = moonZoomFilter;
+    }
+
     if (threeSunGlowSprite) {
       const glowOp = 0.85 * (1.0 - totalityFactor * 0.90) * (1.0 - sunZoomFilter);
       threeSunGlowSprite.material.opacity = glowOp;
@@ -1634,11 +1657,3 @@ function findNearestSunMoonInHorizon(rayWorldDir, fovDeg) {
   }
   return bestMesh;
 }
-
-
-
-
-
-
-
-

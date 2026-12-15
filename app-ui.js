@@ -6,26 +6,35 @@
    6. HALACHIC TABLE & DRAWER SYNC
    ========================================================================= */
 let lastZmanimTableKey = "";
-let activeZmanimProfile = "gra"; // "gra" | "mga" | "baalHatanya"
+let activeZmanimProfile = "gra"; // "combined" | "gra" | "mga" | "baalHatanya"
+let activeMgaCalcMode = "deg";   // "deg" (מעלות) | "min" (דקות שוות) | "both" (שניהם)
 try {
   const savedProf = localStorage.getItem("solarSimZmanimProfile");
-  if (savedProf === "gra" || savedProf === "mga" || savedProf === "baalHatanya") {
+  if (savedProf === "combined" || savedProf === "gra" || savedProf === "mga" || savedProf === "baalHatanya") {
     activeZmanimProfile = savedProf;
   } else if (savedProf) {
     // תאימות לאחור למשתמשים ששמרו מזהה פרופיל קודם
     activeZmanimProfile = "gra";
     localStorage.setItem("solarSimZmanimProfile", "gra");
   }
+  const savedMgaMode = localStorage.getItem("solarSimMgaCalcMode");
+  if (savedMgaMode === "deg" || savedMgaMode === "min" || savedMgaMode === "both") {
+    activeMgaCalcMode = savedMgaMode;
+  }
 } catch (e) {}
 
 const ZMANIM_PROFILES_META = {
+  combined: {
+    heading: "לוח זמני היום (לוח משולב — מעלות השמש)",
+    sub: "17 הזמנים היומיים במעלות — גר״א, מג״א (16.1° / 19.8°), גאונים, חזו״א ור״ת"
+  },
   gra: {
     heading: "לוח זמני היום (שיטת הגר״א)",
     sub: "שעות זמניות לגר״א (הנץ–שקיעה) ומעלות 16.1° / 11.5° / 8.5° / חזו״א 9.28°"
   },
   mga: {
     heading: "לוח זמני היום (שיטת מג״א)",
-    sub: "שעות זמניות מעלות השחר (72 דק׳ / 16.1° / 19.8°) עד צאת הכוכבים"
+    sub: "שעות זמניות מעלות השחר עד צאת הכוכבים (מעלות 16.1°/19.8° או דקות שוות 72/90)"
   },
   baalHatanya: {
     heading: "לוח זמני היום (שיטת בעל התניא — שו״ע הרב)",
@@ -126,6 +135,18 @@ function syncZmanimProfileButtonsUI() {
     btn.classList.toggle("text-slate-300", !on);
     btn.classList.toggle("font-semibold", !on);
   });
+  const mgaBar = document.getElementById("mgaCalcModeBar");
+  if (mgaBar) {
+    mgaBar.classList.toggle("hidden", activeZmanimProfile !== "mga");
+  }
+  document.querySelectorAll(".mga-mode-btn").forEach(btn => {
+    const on = (btn.dataset.mgaMode === activeMgaCalcMode);
+    btn.classList.toggle("bg-sky-600", on);
+    btn.classList.toggle("text-white", on);
+    btn.classList.toggle("font-bold", on);
+    btn.classList.toggle("text-slate-300", !on);
+    btn.classList.toggle("font-semibold", !on);
+  });
 }
 
 function updateHalachicTable() {
@@ -215,13 +236,27 @@ function updateHalachicTable() {
       seasonalEl.querySelector("#btnSeasonalNextErevPesach")?.addEventListener("click", () => adjustActiveDate(1));
     } else if (seasonal.isErevPesach) {
       seasonalEl.className = "px-3 py-2 border-b border-orange-500/40 bg-orange-950/30 text-[11px] leading-relaxed space-y-1";
+      const isMgaDeg = (activeZmanimProfile === "mga" && activeMgaCalcMode === "deg");
       const eatTime = activeZmanimProfile === "baalHatanya"
         ? zmanim.achilatChametzBht
-        : (activeZmanimProfile === "mga" ? zmanim.achilatChametzMga : zmanim.achilatChametzGra);
+        : (activeZmanimProfile === "mga"
+          ? (isMgaDeg ? zmanim.achilatChametzMga16 : zmanim.achilatChametzMga)
+          : zmanim.achilatChametzGra);
       const burnTime = activeZmanimProfile === "baalHatanya"
         ? zmanim.biurChametzBht
-        : (activeZmanimProfile === "mga" ? zmanim.biurChametzMga : zmanim.biurChametzGra);
-      const profTag = activeZmanimProfile === "baalHatanya" ? "בעל התניא" : (activeZmanimProfile === "mga" ? "מג״א" : "גר״א");
+        : (activeZmanimProfile === "mga"
+          ? (isMgaDeg ? zmanim.biurChametzMga16 : zmanim.biurChametzMga)
+          : zmanim.biurChametzGra);
+      const profTag = activeZmanimProfile === "baalHatanya"
+        ? "בעל התניא"
+        : (activeZmanimProfile === "mga"
+          ? (isMgaDeg ? "מג״א 16.1°" : "מג״א 72 דק׳")
+          : (activeZmanimProfile === "combined" ? "משולב — גר״א ומג״א" : "גר״א"));
+      const secondaryNote = activeZmanimProfile === "gra"
+        ? `<span class="text-slate-400">(מג״א: אכילה <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.achilatChametzMga)}</span> • ביעור <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.biurChametzMga)}</span>)</span>`
+        : (activeZmanimProfile === "combined"
+          ? `<span class="text-slate-400">(מג״א 16.1°: אכילה <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.achilatChametzMga16)}</span> • ביעור <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.biurChametzMga16)}</span>)</span>`
+          : "");
       const shabNote = seasonal.isErevPesachOnShabbat
         ? `<div class="text-[10px] text-amber-200 font-semibold">⚠️ ערב פסח שחל בשבת — ביעור החמץ מוקדם ליום שישי י״ג ניסן; סוף זמן אכילה וביטול בשבת בבוקר.</div>`
         : "";
@@ -230,7 +265,7 @@ function updateHalachicTable() {
         <div class="text-[10px] text-slate-200 flex flex-wrap gap-x-3 gap-y-0.5">
           <span>סוף אכילת חמץ: <strong dir="ltr" class="font-sci-fi text-amber-300">${fmtZ(eatTime)}</strong></span>
           <span>סוף ביעור חמץ: <strong dir="ltr" class="font-sci-fi text-orange-300">${fmtZ(burnTime)}</strong></span>
-          ${activeZmanimProfile === "gra" ? `<span class="text-slate-400">(מג״א: אכילה <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.achilatChametzMga)}</span> • ביעור <span dir="ltr" class="font-sci-fi">${fmtZ(zmanim.biurChametzMga)}</span>)</span>` : ""}
+          ${secondaryNote}
         </div>
         ${shabNote}
       `;
@@ -288,7 +323,7 @@ function updateHalachicTable() {
       ? `${zmanim.topoProfile.hObsTotalM || zmanim.topoProfile.obsElevDem}_${zmanim.topoProfile.rise ? zmanim.topoProfile.rise.maxAppDeg.toFixed(2) : "x"}_${zmanim.topoProfile.set ? zmanim.topoProfile.set.maxAppDeg.toFixed(2) : "x"}`
       : zmanim.topoStatus);
   const seasonalKey = seasonal ? `${seasonal.isErevPesach ? 1 : 0}_${seasonal.omerNight}_${seasonal.isErevBedikatChametz ? 1 : 0}` : "0";
-  const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${horizonCalcMode}_${activeZmanimProfile}_${seasonalKey}_${zmanim.elevationMeters}_${wxSig}_${topoSigKey}_${typeof Astronomy !== 'undefined' ? 1 : 0}`;
+  const tableKey = `${activeLocationKey}_${activeDate.getFullYear()}-${activeDate.getMonth()}-${activeDate.getDate()}_${horizonCalcMode}_${activeZmanimProfile}_${activeMgaCalcMode}_${seasonalKey}_${zmanim.elevationMeters}_${wxSig}_${topoSigKey}_${typeof Astronomy !== 'undefined' ? 1 : 0}`;
 
   if (tableKey !== lastZmanimTableKey) {
     lastZmanimTableKey = tableKey;
@@ -317,32 +352,94 @@ function updateHalachicTable() {
     const bedikaNote = (seasonal && seasonal.isErevBedikatChametz) ? " • 🕯️ בדיקת חמץ" : "";
 
     let rows;
-    if (activeZmanimProfile === "mga") {
+    if (activeZmanimProfile === "combined") {
+      // לוח משולב — 17 הזמנים היומיים לפי מעלות השמש (גר״א, מג״א 16.1°/19.8°, גאונים, חזו״א ור״ת)
       rows = [
-        { name: "עלות השחר (90 דק׳ במעלות)", method: "19.8° מתחת לאופק (90 דק׳ זמניות לחומרא)", time: zmanim.alot19_8, hl: false },
-        { name: "עלות השחר (90 דק׳)", method: "90 דקות שוות לפני הנץ (לחומרא)", time: zmanim.alot90min, hl: false },
-        { name: "עלות השחר (מג״א 72 דק׳)", method: "72 דקות שוות לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: true },
-        { name: "עלות השחר (16.1°)", method: "16.1° מתחת לאופק (72 דק׳ זמניות)", time: zmanim.alot16, hl: false },
-        { name: "זמן משיכיר (מג״א / משנ״ב)", method: "11.0° מתחת לאופק (טלית ותפילין)", time: zmanim.misheyakir11_0, hl: false },
+        { name: "עלות השחר א׳ (90 דק׳ במעלות)", method: "19.8° מתחת לאופק (לחומרא)", time: zmanim.alot19_8, hl: false },
+        { name: "עלות השחר ב׳ (72 דק׳ במעלות)", method: "16.1° מתחת לאופק", time: zmanim.alot16, hl: false },
+        { name: "זמן משיכיר (טלית ותפילין)", method: "11.5° מתחת לאופק (בברכה)", time: zmanim.misheyakir11_5, hl: true },
         { name: "הנץ החמה", method: riseMethodStr, time: zmanim.displaySunrise, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunrise !== zmanim.displaySunrise) ? zmanim.sunrise : null, hl: true },
         { name: "סוף זמן ק״ש לחומרא (19.8°)", method: "3 שעות זמניות (מ-19.8°- עד 19.8°-)", time: zmanim.shemaMga19_8, hl: false },
-        { name: "סוף זמן ק״ש (מג״א 72 דק׳)", method: "3 שעות זמניות (מעלות 72 עד צאת 72)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: true },
         { name: "סוף זמן ק״ש (מג״א 16.1°)", method: "3 שעות זמניות (מ-16.1°- עד 16.1°-)", time: zmanim.shemaMga16, hl: false },
-        { name: "סוף זמן תפילה (מג״א 72 דק׳)", method: "4 שעות זמניות (מעלות 72 עד צאת 72)", time: zmanim.tefillahMga, elevTime: eT?.tefillahMga, hl: true },
+        { name: "סוף זמן ק״ש (גר״א)", method: "3 שעות זמניות (מהנץ החמה)", time: zmanim.shemaGra, elevTime: eT?.shemaGra, hl: true },
         { name: "סוף זמן תפילה (מג״א 16.1°)", method: "4 שעות זמניות (מ-16.1°- עד 16.1°-)", time: zmanim.tefillahMga16, hl: false },
+        { name: "סוף זמן תפילה (גר״א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.tefillahGra, elevTime: eT?.tefillahGra, hl: false },
         ...(seasonal && seasonal.isErevPesach ? [
-          { name: "🍞 סוף אכילת חמץ (מג״א)", method: "4 שעות זמניות (מג״א 72 דק׳)", time: zmanim.achilatChametzMga, elevTime: eT?.achilatChametzMga, seasonalRow: true },
-          { name: "🔥 סוף ביעור חמץ (מג״א)", method: "5 שעות זמניות (מג״א 72 דק׳)", time: zmanim.biurChametzMga, elevTime: eT?.biurChametzMga, seasonalRow: true },
-          { name: "🔥 ביעור חמץ (מג״א 16.1°)", method: "5 שעות זמניות (16.1°- לחומרא)", time: zmanim.biurChametzMga16, seasonalRow: true }
+          { name: "🍞 סוף אכילת חמץ (מג״א 16.1°)", method: "4 שעות זמניות (מעלות 16.1°)", time: zmanim.achilatChametzMga16, seasonalRow: true },
+          { name: "🍞 סוף אכילת חמץ (גר״א)", method: "4 שעות זמניות (מהנץ החמה)", time: zmanim.achilatChametzGra, elevTime: eT?.achilatChametzGra, seasonalRow: true },
+          { name: "🔥 סוף ביעור חמץ (מג״א 16.1°)", method: "5 שעות זמניות (מעלות 16.1°)", time: zmanim.biurChametzMga16, seasonalRow: true },
+          { name: "🔥 סוף ביעור חמץ (גר״א)", method: "5 שעות זמניות (מהנץ החמה)", time: zmanim.biurChametzGra, elevTime: eT?.biurChametzGra, seasonalRow: true }
         ] : []),
         { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
-        { name: "מנחה גדולה (מג״א)", method: "6.5 שעות זמניות מעלות (מינ׳ 30 דק׳)", time: zmanim.minchaGedolaMga, elevTime: eT?.minchaGedolaMga, hl: false },
-        { name: "מנחה קטנה (מג״א)", method: "9.5 שעות זמניות מעלות 72", time: zmanim.minchaKetanaMga, elevTime: eT?.minchaKetanaMga, hl: false },
-        { name: "פלג המנחה (מג״א)", method: "10.75 שעות זמניות מעלות 72", time: zmanim.plagHaMinchaMga, elevTime: eT?.plagHaMinchaMga, hl: false },
+        { name: "מנחה גדולה", method: "חצי שעה זמנית אחר חצות (גר״א)", time: zmanim.minchaGedola, elevTime: eT?.minchaGedola, hl: false },
+        { name: "מנחה קטנה", method: "9.5 שעות זמניות מהנץ (גר״א)", time: zmanim.minchaKetana, elevTime: eT?.minchaKetana, hl: false },
+        { name: "פלג המנחה", method: "10.75 שעות זמניות מהנץ (גר״א)", time: zmanim.plagHaMincha, elevTime: eT?.plagHaMincha, hl: false },
+        { name: "שקיעת החמה", method: setMethodStr, time: zmanim.displaySunset, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunset !== zmanim.displaySunset) ? zmanim.sunset : null, hl: true },
+        { name: "צאת הכוכבים (גאונים)", method: `8.5° מתחת לאופק (3 כוכבים בינוניים)${omerTzaitNote}${bedikaNote}`, time: zmanim.tzait8_5, hl: true },
+        { name: "צאת הכוכבים (חזו״א)", method: "9.28° מתחת לאופק (~40 דק׳ בימי השוויון)", time: zmanim.tzait9_28, hl: false },
+        { name: "צאת הכוכבים (ר״ת)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: false }
+      ];
+    } else if (activeZmanimProfile === "mga") {
+      const showDeg = (activeMgaCalcMode === "deg" || activeMgaCalcMode === "both");
+      const showMin = (activeMgaCalcMode === "min" || activeMgaCalcMode === "both");
+      rows = [
+        ...(showDeg ? [
+          { name: "עלות השחר (90 דק׳ במעלות)", method: "19.8° מתחת לאופק (לחומרא)", time: zmanim.alot19_8, hl: false }
+        ] : []),
+        ...(showMin ? [
+          { name: "עלות השחר (90 דק׳ שוות)", method: "90 דקות שעון לפני הנץ (לחומרא)", time: zmanim.alot90min, hl: false },
+          { name: "עלות השחר (מג״א 72 דק׳)", method: "72 דקות שעון לפני הנץ", time: zmanim.alot72min, elevTime: eT?.alot72min, hl: true }
+        ] : []),
+        ...(showDeg ? [
+          { name: "עלות השחר (מג״א 16.1°)", method: "16.1° מתחת לאופק (72 דק׳ במעלות)", time: zmanim.alot16, hl: activeMgaCalcMode === "deg" }
+        ] : []),
+        { name: "זמן משיכיר (מג״א / משנ״ב)", method: "11.0° מתחת לאופק (טלית ותפילין)", time: zmanim.misheyakir11_0, hl: false },
+        { name: "הנץ החמה", method: riseMethodStr, time: zmanim.displaySunrise, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunrise !== zmanim.displaySunrise) ? zmanim.sunrise : null, hl: true },
+        ...(showDeg ? [
+          { name: "סוף זמן ק״ש לחומרא (19.8°)", method: "3 שעות זמניות (מ-19.8°- עד 19.8°-)", time: zmanim.shemaMga19_8, hl: false }
+        ] : []),
+        ...(showMin ? [
+          { name: "סוף זמן ק״ש (מג״א 72 דק׳)", method: "3 שעות זמניות (מעלות 72 עד צאת 72)", time: zmanim.shemaMga, elevTime: eT?.shemaMga, hl: true }
+        ] : []),
+        ...(showDeg ? [
+          { name: "סוף זמן ק״ש (מג״א 16.1°)", method: "3 שעות זמניות (מ-16.1°- עד 16.1°-)", time: zmanim.shemaMga16, hl: activeMgaCalcMode === "deg" }
+        ] : []),
+        ...(showMin ? [
+          { name: "סוף זמן תפילה (מג״א 72 דק׳)", method: "4 שעות זמניות (מעלות 72 עד צאת 72)", time: zmanim.tefillahMga, elevTime: eT?.tefillahMga, hl: true }
+        ] : []),
+        ...(showDeg ? [
+          { name: "סוף זמן תפילה (מג״א 16.1°)", method: "4 שעות זמניות (מ-16.1°- עד 16.1°-)", time: zmanim.tefillahMga16, hl: activeMgaCalcMode === "deg" }
+        ] : []),
+        ...(seasonal && seasonal.isErevPesach ? [
+          ...(showMin ? [
+            { name: "🍞 סוף אכילת חמץ (מג״א 72 דק׳)", method: "4 שעות זמניות (מג״א 72 דק׳)", time: zmanim.achilatChametzMga, elevTime: eT?.achilatChametzMga, seasonalRow: true },
+            { name: "🔥 סוף ביעור חמץ (מג״א 72 דק׳)", method: "5 שעות זמניות (מג״א 72 דק׳)", time: zmanim.biurChametzMga, elevTime: eT?.biurChametzMga, seasonalRow: true }
+          ] : []),
+          ...(showDeg ? [
+            { name: "🍞 סוף אכילת חמץ (מג״א 16.1°)", method: "4 שעות זמניות (מעלות 16.1°)", time: zmanim.achilatChametzMga16, seasonalRow: true },
+            { name: "🔥 סוף ביעור חמץ (מג״א 16.1°)", method: "5 שעות זמניות (מעלות 16.1°)", time: zmanim.biurChametzMga16, seasonalRow: true }
+          ] : [])
+        ] : []),
+        { name: "חצות היום והלילה", method: "שיא גובה השמש (דרום בדיוק)", time: zmanim.chatzot, hl: true },
+        ...(showMin ? [
+          { name: "מנחה גדולה (מג״א 72 דק׳)", method: "6.5 שעות זמניות מעלות 72 (מינ׳ 30 דק׳)", time: zmanim.minchaGedolaMga, elevTime: eT?.minchaGedolaMga, hl: false },
+          { name: "מנחה קטנה (מג״א 72 דק׳)", method: "9.5 שעות זמניות מעלות 72", time: zmanim.minchaKetanaMga, elevTime: eT?.minchaKetanaMga, hl: false },
+          { name: "פלג המנחה (מג״א 72 דק׳)", method: "10.75 שעות זמניות מעלות 72", time: zmanim.plagHaMinchaMga, elevTime: eT?.plagHaMinchaMga, hl: false }
+        ] : []),
+        ...(showDeg ? [
+          { name: "מנחה גדולה (מג״א 16.1°)", method: "6.5 שעות זמניות מ-16.1°- (מינ׳ 30 דק׳)", time: zmanim.minchaGedolaMga16, hl: false },
+          { name: "מנחה קטנה (מג״א 16.1°)", method: "9.5 שעות זמניות מ-16.1°-", time: zmanim.minchaKetanaMga16, hl: false },
+          { name: "פלג המנחה (מג״א 16.1°)", method: "10.75 שעות זמניות מ-16.1°-", time: zmanim.plagHaMinchaMga16, hl: false }
+        ] : []),
         { name: "שקיעת החמה", method: setMethodStr, time: zmanim.displaySunset, seaRefTime: (horizonCalcMode !== "sea" && zmanim.sunset !== zmanim.displaySunset) ? zmanim.sunset : null, hl: true },
         { name: "צאת הכוכבים (3 כוכבים)", method: `8.5° מתחת לאופק${omerTzaitNote}${bedikaNote}`, time: zmanim.tzait8_5, hl: true },
         { name: "צאת הכוכבים (חזו״א)", method: "9.28° מתחת לאופק (~40 דק׳ בימי השוויון)", time: zmanim.tzait9_28, hl: false },
-        { name: "צאת הכוכבים (ר״ת / מג״א)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: true }
+        ...(showMin ? [
+          { name: "צאת הכוכבים (ר״ת / מג״א 72 דק׳)", method: "72 דקות רגילות אחר שקיעה", time: zmanim.tzaitRT, elevTime: eT?.tzaitRT, hl: true }
+        ] : []),
+        ...(showDeg ? [
+          { name: "צאת הכוכבים (ר״ת / מג״א 16.1°)", method: "16.1° מתחת לאופק (72 דק׳ במעלות)", time: zmanim.tzait16_1, hl: activeMgaCalcMode === "deg" }
+        ] : [])
       ];
     } else if (activeZmanimProfile === "baalHatanya") {
       rows = [
@@ -1868,7 +1965,7 @@ function drawTopoProfileChart(topoProfile, customAngles = null) {
     ctx.fillStyle = "#e2e8f0";
     ctx.fillText(p.title, p.x0 + p.w - 6, 4);
 
-    ctx.font = "bold 9.5px 'Orbitron', monospace";
+    ctx.font = "bold 10px 'Assistant', sans-serif";
     ctx.textAlign = "left";
     ctx.fillStyle = p.customDeg !== null ? "#c7d2fe" : "#fde68a";
     ctx.fillText(`${activeDeg >= 0 ? "+" : ""}${activeDeg.toFixed(2)}°`, p.x0 + 6, 4);
@@ -2034,12 +2131,22 @@ document.getElementById("zmanimTableAccordion")?.addEventListener("toggle", (e) 
   }
 });
 
-// --- בורר פרופיל פוסקים (הגר״א / מג״א / בעל התניא) וקפיצות עונתיות ---
+// --- בורר פרופיל פוסקים (לוח משולב / הגר״א / מג״א / בעל התניא) + תת-בורר מג״א ---
 document.querySelectorAll(".zmanim-profile-btn").forEach(btn => {
   btn.addEventListener("click", () => {
     const nextProf = btn.dataset.profile || "gra";
     activeZmanimProfile = nextProf;
     try { localStorage.setItem("solarSimZmanimProfile", activeZmanimProfile); } catch (e) {}
+    syncZmanimProfileButtonsUI();
+    lastZmanimTableKey = "";
+    updateHalachicTable();
+  });
+});
+document.querySelectorAll(".mga-mode-btn").forEach(btn => {
+  btn.addEventListener("click", () => {
+    const nextMode = btn.dataset.mgaMode || "deg";
+    activeMgaCalcMode = nextMode;
+    try { localStorage.setItem("solarSimMgaCalcMode", activeMgaCalcMode); } catch (e) {}
     syncZmanimProfileButtonsUI();
     lastZmanimTableKey = "";
     updateHalachicTable();
@@ -2459,7 +2566,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v7");
+    const cache = await caches.open("solar-sim-runtime-v10");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];

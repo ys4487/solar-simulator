@@ -1810,7 +1810,7 @@ function initSolarSystem3D() {
       threeMoonOrbitGroup.add(threeDescendingNode);
       registerOrbitLayer("moon", threeDescendingNode);
 
-      const mGeo = new THREE.SphereGeometry(0.85, 32, 32);
+      const mGeo = new THREE.SphereGeometry(0.85, 64, 48);
       const moonEclipseUniforms = {
         uSunDir: { value: new THREE.Vector3(1, 0, 0) },
         uEclipseActive: { value: 0.0 },
@@ -2819,11 +2819,3 @@ function toggleHorizonCleanSky() {
     btn.textContent = isHorizonCleanSky ? "✨ שמיים נקיים: פעיל" : "🪐 הצג את כל כוכבי הלכת";
   }
 }
-
-
-
-
-
-
-
-

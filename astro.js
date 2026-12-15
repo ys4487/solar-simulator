@@ -968,7 +968,11 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
   const shaaMga16 = hasMga16 ? ((tzait16_1 - alot16) / 12) : null;
   const shemaMga16 = hasMga16 ? (alot16 + shaaMga16 * 3) : null;
   const tefillahMga16 = hasMga16 ? (alot16 + shaaMga16 * 4) : null;
+  const achilatChametzMga16 = tefillahMga16;
   const biurChametzMga16 = hasMga16 ? (alot16 + shaaMga16 * 5) : null;
+  const minchaGedolaMga16 = hasMga16 ? Math.max(chatzot + 30, chatzot + (shaaMga16 * 0.5)) : null;
+  const minchaKetanaMga16 = hasMga16 ? (alot16 + (shaaMga16 * 9.5)) : null;
+  const plagHaMinchaMga16 = hasMga16 ? (alot16 + (shaaMga16 * 10.75)) : null;
 
   const hasMga19_8 = alot19_8 !== null && tzait19_8 !== null;
   const shaaMga19_8 = hasMga19_8 ? ((tzait19_8 - alot19_8) / 12) : null;
@@ -1030,7 +1034,8 @@ function getCachedDailySolarZmanim(locKey, loc, date, effectiveTz, hMode) {
     minchaGedola, minchaKetana, plagHaMincha,
     dayMga, shaaMga, shemaMga, tefillahMga, achilatChametzMga, biurChametzMga,
     minchaGedolaMga, minchaKetanaMga, plagHaMinchaMga,
-    shaaMga16, shemaMga16, tefillahMga16, biurChametzMga16,
+    shaaMga16, shemaMga16, tefillahMga16, achilatChametzMga16, biurChametzMga16,
+    minchaGedolaMga16, minchaKetanaMga16, plagHaMinchaMga16,
     shaaMga19_8, shemaMga19_8,
     dayBht, shaaBht, shemaBht, tefillahBht, achilatChametzBht, biurChametzBht,
     minchaGedolaBht, minchaKetanaBht, plagHaMinchaBht,

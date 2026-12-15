@@ -24,7 +24,9 @@
       min-height: 100vh;
     }
     .font-sci-fi {
-      font-family: 'Orbitron', monospace;
+      font-family: 'Assistant', sans-serif;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: 0.015em;
     }
     .glass-card {
       background: rgba(11, 18, 36, 0.84);
@@ -83,7 +85,7 @@
       background: #0f172a;
       border: 1px solid #475569;
       box-shadow: inset 0 -2px 0 #020617;
-      font-family: 'Orbitron', monospace;
+      font-family: ui-monospace, 'Assistant', sans-serif;
       font-size: 0.72rem;
       font-weight: 700;
       color: #f8fafc;
@@ -235,7 +237,7 @@
 
         <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 5 — זמני היום, פוסקים וייצוא</div>
         <a href="#zmanimTable" class="toc-link">🕒 לוח זמני היום ומעלות השמש</a>
-        <a href="#poskimProfiles" class="toc-link toc-sub">⚖️ שיטות פוסקים (הגר״א / מג״א / בעל התניא)</a>
+        <a href="#poskimProfiles" class="toc-link toc-sub">⚖️ שיטות פוסקים (לוח משולב / הגר״א / מג״א / בעל התניא)</a>
         <a href="#horizonModes" class="toc-link toc-sub">⛰️ שיטות אופק ופרופיל הרים טופוגרפי</a>
         <a href="#pesachOmer" class="toc-link toc-sub">🍞🌾 ערב פסח (חמץ) וספירת העומר</a>
         <a href="#monthlyExport" class="toc-link toc-sub">🖨️ ייצוא לוח חודשי (PDF ו-CSV)</a>
@@ -244,8 +246,9 @@
         <a href="#hebrewCalendar" class="toc-link">🗓️ לוח עברי, שבת, פרשה וחגים</a>
         <a href="#molad" class="toc-link toc-sub">🌙 מולד הלכתי מול מולד אסטרונומי</a>
         <a href="#kiddushLevana" class="toc-link toc-sub">✨ חלון קידוש לבנה</a>
+        <a href="#crescentBasics" class="toc-link toc-sub">💡 מבוא מאפס: איך רואים סהר חדש? (עודה, יאלופ והרמב״ם)</a>
         <a href="#crescentVisibility" class="toc-link toc-sub">🌒 ראיית הלבנה (עודה ויאלופ)</a>
-        <a href="#rambamKh" class="toc-link toc-sub">📜 קידוש החודש לרמב״ם (פרקים י״ב–י״ז)</a>
+        <a href="#rambamKh" class="toc-link toc-sub">📜 הלכות קידוש החודש לרמב״ם (ראייה, עדים, התכסות ודחיות)</a>
         <a href="#tekufot" class="toc-link toc-sub">🍂 ארבע התקופות וברכת החמה (28 שנה)</a>
 
         <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 7 — ליקויים, תופעות ומדדים</div>
@@ -280,7 +283,7 @@
           </div>
           <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3.5">
             <div class="font-bold text-amber-300 text-sm mb-1">🕯️ ללומדי הלכה וזמני היום</div>
-            <p class="text-slate-300 leading-relaxed">הבנה מוחשית של עומק השמש מתחת לאופק, השוואה בין פוסקים (הגר״א / מג״א / בעל התניא), הנץ נראה מעל הרים אמיתיים, והמחשת הלכות קידוש החודש לרמב״ם.</p>
+            <p class="text-slate-300 leading-relaxed">הבנה מוחשית של עומק השמש מתחת לאופק, השוואה בין פוסקים (לוח משולב / הגר״א / מג״א / בעל התניא), הנץ נראה מעל הרים אמיתיים, והמחשת הלכות קידוש החודש לרמב״ם.</p>
           </div>
           <div class="bg-slate-950/75 border border-slate-800 rounded-xl p-3.5">
             <div class="font-bold text-emerald-300 text-sm mb-1">👨‍🏫 להוראה ולהדגמה חיה</div>
@@ -644,6 +647,7 @@ M = E - e · sin(E)   (משוואת קפלר לפתרון אנומליה אקס�
             <li><strong>גלגלת / צביטה:</strong> זום רציף לתוך השמיים (כמו משקפת וטלסקופ).</li>
             <li><strong>לחיצה על כל כוכב / כוכב לכת / ערפילית:</strong> בוחרת אותו, ממקדת כוונת סימון ונעילה עוקבת (השמיים מסתובבים אבל העצם נשאר במרכז) ומעדכנת את פאנל „פרטי עצם”.</li>
             <li><strong>כפתור 🔭 (או מקש <span class="kbd">/</span>):</strong> ממרכז קודם את המצלמה על העצם הנבחר ורק לאחר מכן מבצע זום חלק אליו; לחיצה חוזרת (או <span class="kbd">\</span>) מחזירה לשדה רחב.</li>
+            <li><strong>סינון סנוור ודמדומים אוטומטי בזום עמוק (שמש וירח):</strong> בעת התקרבות בזום אל השמש או אל הירח, סנוור האטמוספירה וצבע הדמדומים הכתום דועכים בהדרגה באופן טבעי — כדי לחשוף את כדור השמש עצמו או להבחין בבירור בסהר הדק של הלבנה החדשה בשקיעה.</li>
           </ul>
         </article>
 
@@ -1071,14 +1075,14 @@ T_event     = T_solarNoon ∓ (acos(cos H) / 15) · 60   (דקות מחצות מ
           </details>
         </article>
 
-        <!-- שלוש שיטות הפוסקים -->
+        <!-- ארבע תצוגות הפוסקים -->
         <article id="poskimProfiles" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-lg font-bold text-amber-300">⚖️ פרופיל שיטות פוסקים — הגר״א, מג״א ובעל התניא</h3>
+            <h3 class="text-lg font-bold text-amber-300">⚖️ פרופיל שיטות פוסקים — לוח משולב, הגר״א, מג״א ובעל התניא</h3>
             <span class="badge-chip">בראש טבלת זמני היום • נשמר אוטומטית</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>בשפה פשוטה:</strong> בהלכה קיימת מחלוקת יסודית מה נחשב „תחילת היום” ו„סוף היום” לחישוב 12 השעות הזמניות, ומהן מעלות האור המדויקות לעלות השחר, משיכיר וצאת הכוכבים. בראש הטבלה יש 3 כפתורים המחליפים מיד את כל הלוח (ואת ייצוא ה-PDF/CSV) לפי השיטה המבוקשת — והבחירה נשמרת בדפדפן (<code>localStorage</code>):
+            <strong>בשפה פשוטה:</strong> בהלכה קיימת מחלוקת יסודית מה נחשב „תחילת היום” ו„סוף היום” לחישוב 12 השעות הזמניות, ומהן מעלות האור המדויקות לעלות השחר, משיכיר וצאת הכוכבים. בראש הטבלה יש 4 כפתורים המחליפים מיד את כל הלוח (ואת ייצוא ה-PDF/CSV) לפי השיטה המבוקשת — ובשיטת <strong>מג״א</strong> נפתח גם תת-בורר נקי לבחירה בין <strong>מעלות</strong> (<code>16.1° / 19.8°</code>), <strong>דקות שוות</strong> (<code>72 / 90</code>) או <strong>שניהם</strong> — והבחירות נשמרות אוטומטית בדפדפן (<code>localStorage</code>):
           </p>
           <div class="overflow-x-auto">
             <table class="w-full text-right text-xs border-collapse">
@@ -1092,6 +1096,13 @@ T_event     = T_solarNoon ∓ (acos(cos H) / 15) · 60   (דקות מחצות מ
                 </tr>
               </thead>
               <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                <tr>
+                  <td class="p-2 font-bold text-purple-300">לוח משולב</td>
+                  <td class="p-2">17 הזמנים היומיים במבט אחד לפי מעלות — גר״א + ק״ש ותפילה למג״א (<span dir="ltr">-16.1°</span> ו-<span dir="ltr">-19.8°</span> לחומרא)</td>
+                  <td class="p-2"><span dir="ltr">-19.8°</span> (90 דק׳ במעלות) ו-<span dir="ltr">-16.1°</span> (72 דק׳ במעלות)</td>
+                  <td class="p-2"><span dir="ltr">-11.5°</span></td>
+                  <td class="p-2"><span dir="ltr">-8.5°</span> (גאונים), <span dir="ltr">-9.28°</span> (חזו״א) ו-72 דק׳ (ר״ת)</td>
+                </tr>
                 <tr>
                   <td class="p-2 font-bold text-sky-300">הגר״א</td>
                   <td class="p-2">מהנץ החמה (<span dir="ltr">-0.833°</span>) עד השקיעה (<span dir="ltr">-0.833°</span>) + הצגת ק״ש וחמץ גם למג״א</td>
@@ -1162,7 +1173,7 @@ h_geom_target = α_max - R_limb(α_max) - 0.2667°              (חצי-קוטר
           </div>
           <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
             <li><strong>🕯️ י״ג בניסן (ערב בדיקת חמץ):</strong> מופיע באנר התראה ל<strong>אור לי״ד — ליל בדיקת חמץ</strong> עם כפתור קפיצה ישיר לצאת הכוכבים וציון בשורת צאת הכוכבים.</li>
-            <li><strong>🍞 י״ד בניסן (ערב פסח):</strong> מופיעים באנר כתום ושורות ייעודיות לחיצות בתוך הטבלה עבור <strong>סוף זמן אכילת חמץ (4 שעות זמניות)</strong> ו-<strong>סוף זמן ביעור חמץ (5 שעות זמניות)</strong> — מותאמים אוטומטית לשיטת הפוסק שבחרת (הגר״א, מג״א 72 דק׳ ו-16.1°, או בעל התניא). בשנים שבהן י״ד ניסן חל בשבת, המערכת מזהה זאת ומוסיפה אזהרה הלכתית להקדמת הביעור ליום שישי י״ג בניסן.</li>
+            <li><strong>🍞 י״ד בניסן (ערב פסח):</strong> מופיעים באנר כתום ושורות ייעודיות לחיצות בתוך הטבלה עבור <strong>סוף זמן אכילת חמץ (4 שעות זמניות)</strong> ו-<strong>סוף זמן ביעור חמץ (5 שעות זמניות)</strong> — מותאמים אוטומטית לתצוגת הפסיקה שבחרת (לוח משולב, הגר״א, מג״א במעלות 16.1° או בדקות שוות 72 דק׳, או בעל התניא). בשנים שבהן י״ד ניסן חל בשבת, המערכת מזהה זאת ומוסיפה אזהרה הלכתית להקדמת הביעור ליום שישי י״ג בניסן.</li>
             <li><strong>🌾 ספירת העומר (ליל ט״ז בניסן עד ה׳ בסיוון — 49 יום):</strong> מציגה בבאנר ירוק את הנוסח העברי הדקדוקי המדויק (למשל „היום שלושה ושלושים יום, שהם ארבעה שבועות וחמישה ימים לעומר”), את <strong>ספירת היום</strong> (חסד שבחסד... מלכות שבמלכות), פס התקדמות, תגיות ל<strong>ל״ג בעומר</strong> ול<strong>פסח שני</strong>, וכפתור קפיצה לצאת הכוכבים של הערב.</li>
             <li><strong>קיצורי קפיצה לבדיקה בכל ימות השנה:</strong> בתחתית הטבלה מופיעים הכפתורים <strong>🍞 ערב פסח (חמץ)</strong> ו-<strong>🌾 ספירת העומר</strong> שמקפיצים מיד למועד הקרוב (ולחיצה שנייה על ספירת העומר קופצת לל״ג בעומר).</li>
           </ul>
@@ -1234,6 +1245,231 @@ h_geom_target = α_max - R_limb(α_max) - 0.2667°              (חצי-קוטר
           </p>
         </article>
 
+        <!-- מבוא ידידותי מאפס לראיית הלבנה: הבעיה הפיזית, עודה, יאלופ והרמב״ם -->
+        <article id="crescentBasics" class="topic-card space-y-4 border-amber-500/30 bg-gradient-to-bl from-slate-900/95 via-slate-950/90 to-indigo-950/40">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h3 class="text-lg font-bold text-amber-300">💡 מבוא מאפס: איך רואים סהר חדש? (עודה, יאלופ והרמב״ם בשפה פשוטה)</h3>
+            <span class="badge-chip">שיעור יסוד • ללא ידע מוקדם</span>
+          </div>
+
+          <!-- שלב 1: הבעיה הפיזית -->
+          <div class="space-y-2 text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+            <h4 class="text-sm font-bold text-sky-300">1. מה בכלל הבעיה? (למה קשה לראות ירח חדש בשקיעה)</h4>
+            <p>
+              דמיינו שאתם עומדים על שפת הים ומביטים מערבה ברגע השקיעה, ביום שבו התרחש <strong>מולד הירח</strong>.
+              ברגע המולד האסטרונומי („הקיבוץ”), הירח נמצא בדיוק בין כדור הארץ לשמש — כל הצד המואר שלו פונה לשמש, והצד שפונה אלינו חשוך לגמרי.
+              רק כמה שעות אחר כך הירח מתקדם מעט מזרחה מהשמש, כך שברגע השקיעה הוא נשאר מעט מעל האופק ומאיר אלינו <strong>פס דקיק ביותר — הסהר החדש</strong>.
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div class="p-2.5 rounded-xl bg-orange-950/30 border border-orange-500/30">
+                <strong class="text-orange-300">☀️ מיד בשקיעה:</strong> הירח נמצא בנקודה הכי גבוהה שלו — <em>אבל השמיים עדיין כתומים ומסנוורים מדי</em>, והסהר הדקיק נבלע באור.
+              </div>
+              <div class="p-2.5 rounded-xl bg-indigo-950/40 border border-indigo-500/35">
+                <strong class="text-indigo-300">🌙 אחרי 30–40 דקות:</strong> השמיים כבר מחשיכים מספיק — <em>אבל הירח כבר ירד לתוך האובך של האופק או שקע לגמרי!</em>
+              </div>
+            </div>
+            <p class="text-slate-300">
+              לכן כל תורת ראיית הלבנה — גם אצל <strong>הרמב״ם</strong> לפני 850 שנה וגם אצל <strong>עודה ויאלופ</strong> במאה ה-21 — מנסה לענות על שתי שאלות פשוטות בלבד:
+              (א) <strong>כמה עבה ובהיר הסהר?</strong> (תלוי במרחק הכולל מן השמש), ו-(ב) <strong>כמה גבוה הירח נשאר מעל האופק אחרי שהשמש ירדה?</strong>
+            </p>
+          </div>
+
+          <!-- תרשים חזותי (SVG) של משולש השמיים באופק המערבי -->
+          <div class="rounded-xl bg-[#040918] border border-sky-500/30 p-3 space-y-2">
+            <div class="flex items-center justify-between gap-2 text-[11px]">
+              <span class="font-bold text-sky-300">🖼️ תרשים האופק המערבי בשקיעה — משולש השמיים (ARCL / ARCV / DAZ)</span>
+              <span class="text-slate-400 text-[10px]">מבט מערבה ברגע הצפייה המיטבי</span>
+            </div>
+            <div class="w-full overflow-x-auto">
+              <svg viewBox="0 0 760 350" dir="ltr" class="w-full max-w-[760px] mx-auto block rounded-lg" role="img" aria-label="תרשים האופק המערבי בשקיעה הממחיש ARCL, ARCV, DAZ וזמן השהייה Lag">
+                <defs>
+                  <linearGradient id="cbSkyGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="0%" stop-color="#050b1f" />
+                    <stop offset="46%" stop-color="#102247" />
+                    <stop offset="76%" stop-color="#6b321a" />
+                    <stop offset="92%" stop-color="#b85318" />
+                    <stop offset="100%" stop-color="#d96b1f" />
+                  </linearGradient>
+                  <radialGradient id="cbSunGlow" cx="50%" cy="50%" r="50%">
+                    <stop offset="0%" stop-color="#fef08a" stop-opacity="0.95" />
+                    <stop offset="32%" stop-color="#f97316" stop-opacity="0.52" />
+                    <stop offset="100%" stop-color="#f97316" stop-opacity="0" />
+                  </radialGradient>
+                  <marker id="cbArrSky" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#38bdf8" />
+                  </marker>
+                  <marker id="cbArrAmber" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#fbbf24" />
+                  </marker>
+                  <marker id="cbArrEmerald" viewBox="0 0 10 10" refX="7" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse">
+                    <path d="M 0 1 L 10 5 L 0 9 z" fill="#34d399" />
+                  </marker>
+                </defs>
+
+                <!-- רקע שמיים + קרקע/ים -->
+                <rect x="0" y="0" width="760" height="250" fill="url(#cbSkyGrad)" />
+                <rect x="0" y="250" width="760" height="100" fill="#040a15" />
+
+                <!-- הילת שקיעה ממוקדת סביב השמש -->
+                <circle cx="510" cy="264" r="96" fill="url(#cbSunGlow)" />
+
+                <!-- קו האופק 0° -->
+                <line x1="16" y1="250" x2="744" y2="250" stroke="#38bdf8" stroke-width="1.8" stroke-opacity="0.85" />
+                <rect x="572" y="220" width="170" height="24" rx="6" fill="#061024" fill-opacity="0.88" stroke="#38bdf8" stroke-opacity="0.45" stroke-width="1" />
+                <text x="657" y="236" fill="#7dd3fc" font-size="11" font-weight="700" text-anchor="middle" direction="rtl">קו האופק המערבי (0°)</text>
+
+                <!-- משולש ישר-זווית: ARCV (אנכי), DAZ (אופקי), ARCL (יתר אלכסוני) -->
+                <!-- צלע אופקית: DAZ -->
+                <line x1="296" y1="272" x2="486" y2="272" stroke="#34d399" stroke-width="2" stroke-dasharray="5,3" marker-start="url(#cbArrEmerald)" marker-end="url(#cbArrEmerald)" />
+                <!-- צלע אנכית: ARCV -->
+                <line x1="290" y1="120" x2="290" y2="266" stroke="#38bdf8" stroke-width="2" stroke-dasharray="5,3" marker-start="url(#cbArrSky)" marker-end="url(#cbArrSky)" />
+                <!-- סימון זווית ישרה 90° -->
+                <rect x="290" y="258" width="14" height="14" fill="none" stroke="#94a3b8" stroke-width="1.1" />
+                <!-- יתר אלכסוני: ARCL -->
+                <line x1="308" y1="110" x2="493" y2="259" stroke="#fbbf24" stroke-width="2.5" marker-start="url(#cbArrAmber)" marker-end="url(#cbArrAmber)" />
+
+                <!-- קשת ירידת הירח לאופק (Lag Time) -->
+                <path d="M 294 115 Q 332 184 364 250" fill="none" stroke="#c084fc" stroke-width="1.8" stroke-dasharray="4,4" />
+                <circle cx="364" cy="250" r="4" fill="#d8b4fe" stroke="#0f172a" stroke-width="1" />
+                <rect x="313" y="172" width="38" height="20" rx="6" fill="#1e1038" fill-opacity="0.94" stroke="#c084fc" stroke-width="1" />
+                <text x="332" y="186" fill="#e9d5ff" font-size="10.5" font-weight="800" text-anchor="middle">Lag</text>
+
+                <!-- השמש מתחת לאופק -->
+                <circle cx="510" cy="272" r="14" fill="#fbbf24" stroke="#fef08a" stroke-width="1.8" />
+                <text x="510" y="308" fill="#cbd5e1" font-size="11.5" font-weight="700" text-anchor="middle" direction="rtl">מערב (W)</text>
+                <rect x="540" y="258" width="160" height="28" rx="7" fill="#091229" fill-opacity="0.92" stroke="#f59e0b" stroke-opacity="0.55" stroke-width="1" />
+                <text x="620" y="276" fill="#fde68a" font-size="11.5" font-weight="700" text-anchor="middle" direction="rtl">שמש (מתחת לאופק)</text>
+
+                <!-- הסהר הדק של הירח החדש -->
+                <g transform="translate(290, 96)">
+                  <circle cx="0" cy="0" r="19" fill="#172033" stroke="#64748b" stroke-width="1" />
+                  <path d="M 10.5 -15.8 A 19 19 0 0 1 10.5 15.8 A 15.2 19 0 0 0 10.5 -15.8 Z" fill="#fef9c3" transform="rotate(34)" />
+                </g>
+
+                <!-- תווית 1: כרטיס איזון הראייה (פינה שמאלית עליונה) -->
+                <rect x="16" y="16" width="210" height="68" rx="9" fill="#081126" fill-opacity="0.92" stroke="#475569" stroke-width="1" />
+                <text x="121" y="36" fill="#fbbf24" font-size="11" font-weight="800" text-anchor="middle" direction="rtl">איזון הראייה (Best Time)</text>
+                <text x="121" y="54" fill="#e2e8f0" font-size="10.2" text-anchor="middle" direction="rtl">רגע הצפייה המיטבי: 4/9 מזמן השהייה</text>
+                <text x="121" y="70" fill="#94a3b8" font-size="9.5" text-anchor="middle" direction="rtl">שמיים כהים מספיק • לפני אובך האופק</text>
+
+                <!-- תווית 2: הסהר החדש (מעל הירח) -->
+                <line x1="290" y1="62" x2="290" y2="75" stroke="#fde68a" stroke-opacity="0.55" stroke-width="1.2" stroke-dasharray="2,2" />
+                <rect x="242" y="16" width="156" height="46" rx="8" fill="#081126" fill-opacity="0.92" stroke="#fde68a" stroke-opacity="0.5" stroke-width="1" />
+                <text x="320" y="35" fill="#fef9c3" font-size="12" font-weight="800" text-anchor="middle" direction="rtl">🌙 הסהר החדש</text>
+                <text x="320" y="52" fill="#cbd5e1" font-size="10" text-anchor="middle" direction="rtl">רוחב מואר (W′)</text>
+
+                <!-- תווית 3: ARCV (משמאל לצלע האנכית) -->
+                <line x1="238" y1="176" x2="286" y2="176" stroke="#38bdf8" stroke-opacity="0.65" stroke-width="1.3" stroke-dasharray="3,3" />
+                <rect x="26" y="140" width="212" height="72" rx="9" fill="#081126" fill-opacity="0.92" stroke="#38bdf8" stroke-opacity="0.55" stroke-width="1" />
+                <text x="132" y="160" fill="#7dd3fc" font-size="13" font-weight="800" text-anchor="middle">ARCV</text>
+                <text x="132" y="179" fill="#e0f2fe" font-size="11" font-weight="600" text-anchor="middle" direction="rtl">הפרש גובה אנכי</text>
+                <text x="132" y="197" fill="#94a3b8" font-size="10" text-anchor="middle" direction="rtl">מקביל ל״קשת הראייה״ ברמב״ם</text>
+
+                <!-- תווית 4: ARCL (מימין ומעל ליתר האלכסוני) -->
+                <line x1="472" y1="138" x2="404" y2="184" stroke="#fbbf24" stroke-opacity="0.65" stroke-width="1.3" stroke-dasharray="3,3" />
+                <rect x="472" y="74" width="256" height="74" rx="9" fill="#081126" fill-opacity="0.92" stroke="#fbbf24" stroke-opacity="0.6" stroke-width="1" />
+                <text x="600" y="95" fill="#fde68a" font-size="13" font-weight="800" text-anchor="middle">ARCL</text>
+                <text x="600" y="114" fill="#fef3c7" font-size="11" font-weight="600" text-anchor="middle" direction="rtl">מרחק זוויתי כולל מהשמש לירח</text>
+                <text x="600" y="132" fill="#fcd34d" font-size="10" text-anchor="middle" direction="rtl">קובע עובי הסהר • „אורך ראשון” ברמב״ם</text>
+
+                <!-- תווית 5: DAZ (מתחת לצלע האופקית) -->
+                <rect x="316" y="286" width="146" height="46" rx="8" fill="#081126" fill-opacity="0.92" stroke="#34d399" stroke-opacity="0.5" stroke-width="1" />
+                <text x="389" y="305" fill="#6ee7b7" font-size="12.5" font-weight="800" text-anchor="middle">DAZ</text>
+                <text x="389" y="322" fill="#a7f3d0" font-size="10.5" text-anchor="middle" direction="rtl">הפרש צד אופקי</text>
+
+                <!-- תווית 6: הסבר Lag (פינה שמאלית תחתונה) -->
+                <rect x="16" y="274" width="248" height="58" rx="9" fill="#0c0e24" fill-opacity="0.94" stroke="#c084fc" stroke-opacity="0.55" stroke-width="1" />
+                <text x="140" y="294" fill="#e9d5ff" font-size="11.5" font-weight="800" text-anchor="middle" direction="rtl">🟣 Lag — זמן שהייה</text>
+                <text x="140" y="312" fill="#cbd5e1" font-size="10" text-anchor="middle" direction="rtl">דקות מהשקיעה עד שקיעת הירח (הקשת הסגולה)</text>
+              </svg>
+            </div>
+          </div>
+
+          <!-- שלב 2: עודה ויאלופ בשפה פשוטה -->
+          <div class="space-y-2 text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+            <h4 class="text-sm font-bold text-sky-300">2. מה עשו יאלופ (1997) ועודה (2004)?</h4>
+            <p class="text-slate-300">
+              <strong>ברנרד יאלופ</strong> (לשעבר מנהל המשרד האלמנכי המלכותי בבריטניה) ו-<strong>מוחמד עודה</strong> (אסטרונום ירדני) אספו מאות תצפיות אמיתיות מתועדות מכל העולם של אנשים שחיפשו את הסהר החדש בעין או במשקפת, ובדקו מה הגבול המדויק שמפריד בין „ראו” ל„לא ראו”.
+              הנוסחה שלהם שואלת: <em>„בשביל סהר בעובי <span dir="ltr">W′</span> (שנקבע מ-<span dir="ltr">ARCL</span>), מהו הגובה המינימלי (<span dir="ltr">ARCV</span>) שהעין האנושית צריכה?”</em> — ומחסירה את המינימום מהגובה בפועל:
+            </p>
+            <div class="grid grid-cols-1 sm:grid-cols-2 gap-2.5 text-xs">
+              <div class="p-2.5 rounded-xl bg-slate-950/80 border border-indigo-500/30 space-y-1">
+                <div class="font-bold text-indigo-300">📐 יאלופ (Yallop 1997) — מדד <span dir="ltr">q</span></div>
+                <p class="text-slate-300">מחשב את הזוויות <strong>ממרכז כדור הארץ</strong> (גאוצנטרי) ומחלק ל-6 אזורים (<strong>A–F</strong>). מדד חיובי גבוה (<span dir="ltr">q &gt; +0.216</span>) = נראה בקלות בעין.</p>
+              </div>
+              <div class="p-2.5 rounded-xl bg-slate-950/80 border border-sky-500/30 space-y-1">
+                <div class="font-bold text-sky-300">🔭 עודה (Odeh 2004) — מדד <span dir="ltr">V</span></div>
+                <p class="text-slate-300">מבוסס על 737 תצפיות ומחשב <strong>ממקום הצופה על הקרקע</strong> (טופוצנטרי — כולל תיקון פרלקסה) ומחלק ל-4 אזורים (<strong>A–D</strong>). <span dir="ltr">V ≥ 5.65</span> = נראה בקלות בעין.</p>
+              </div>
+            </div>
+            <p class="text-xs text-slate-400">
+              <strong>למה מפת ה-3D על הגלובוס יוצרת רצועות צבעוניות שזזות מערבה?</strong> כי כשבישראל שוקעת השמש הירח יכול להיות רק בן 16 שעות (דק מדי — שקוף), אבל 7 שעות אחר כך כשהשמש שוקעת באמריקה הירח כבר בן 23 שעות ועבה יותר — והמפה נצבעת שם בירוק!
+            </p>
+          </div>
+
+          <!-- שלב 3: הרמב״ם בשפה פשוטה -->
+          <div class="space-y-2.5 text-xs sm:text-[13px] text-slate-200 leading-relaxed">
+            <h4 class="text-sm font-bold text-amber-300">3. איך הרמב״ם (לפני 850 שנה) פתר בדיוק את אותה בעיה?</h4>
+            <p class="text-slate-300">
+              ספר <strong>הלכות קידוש החודש</strong> במשנה תורה (19 פרקים) מתחלק לשלוש חטיבות:
+              <strong>פרקים א׳–ה׳</strong> (קידוש החודש ע״פ עדים בסנהדרין וחקירתם),
+              <strong>פרקים ו׳–י׳</strong> (הלוח העברי הקבוע, ארבע הדחיות, עיבור השנה ותקופות שמואל ורב אדא),
+              ו-<strong>פרקים י״א–י״ט</strong> (חשבון הראייה האסטרונומי — המאפשר לבית הדין לדעת מראש האם הירח יכול בכלל להיראות הערב בארץ ישראל).
+            </p>
+            <p class="text-slate-300">
+              בפרקים <strong>י״ב–ט״ז</strong> מוצא הרמב״ם את מיקום השמש, הירח וראש התלי מנקודת המוצא שקבע („העיקר” — ג׳ ניסן ד׳תתקל״ח / 1178), על ידי מעבר מ„מקום אמצעי” אחיד ל„מקום אמיתי” באמצעות טבלאות „מנת המסלול”.
+              ואז, ב<strong>פרק י״ז</strong>, הוא מעביר את המרחק בין הירח לשמש דרך <strong>5 תיקונים גאומטריים</strong> — שהם בדיוק אותה פיזיקה של עודה ויאלופ במילים עבריות של ימי הביניים:
+            </p>
+
+            <div class="overflow-x-auto">
+              <table class="w-full text-right text-xs border-collapse">
+                <thead>
+                  <tr class="bg-slate-950 text-amber-300 border-b border-slate-800">
+                    <th class="p-2">שלב אצל הרמב״ם (פי״ז)</th>
+                    <th class="p-2">מה הוא עושה בפועל בשפה פשוטה</th>
+                    <th class="p-2">המקבילה באסטרונומיה המודרנית</th>
+                  </tr>
+                </thead>
+                <tbody class="divide-y divide-slate-800/70 text-slate-300">
+                  <tr>
+                    <td class="p-2 font-bold text-amber-200">1. אורך ראשון (<span dir="ltr">L₁</span>)</td>
+                    <td class="p-2">המרחק הפשוט בין הירח לשמש לאורך גלגל המזלות</td>
+                    <td class="p-2 text-sky-300">מקביל ל-<span dir="ltr">ARCL</span> — קובע את עובי הסהר</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-amber-200">2. אורך ורוחב שני („שינוי מראה”)</td>
+                    <td class="p-2">מוריד את הירח מעט למטה ודרומה כי אנו צופים מפני כדור הארץ (ירושלים) ולא ממרכזו</td>
+                    <td class="p-2 text-sky-300">פרלקסה טופוצנטרית — בדיוק היתרון של עודה על יאלופ</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-amber-200">3. אורך שלישי („נליזת המעגל”)</td>
+                    <td class="p-2">מתקן את השפעת היות הירח מצפון או מדרום לקו השמש בגלל הזווית האלכסונית</td>
+                    <td class="p-2 text-sky-300">פירוק משולש השמיים (<span dir="ltr">ARCV</span> מול <span dir="ltr">DAZ</span>)</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-amber-200">4. אורך רביעי („מנת המזל”)</td>
+                    <td class="p-2"><strong>תיקון העונה:</strong> באביב גלגל המזלות עומד <em>זקוף</em> במערב (הירח גבוה ונראה בקלות); בסתיו הוא <em>שוכב</em> שטוח (הירח נמוך וקשה לראותו)</td>
+                    <td class="p-2 text-sky-300">שיפוע האקליפטיקה העונתי באופק המערבי</td>
+                  </tr>
+                  <tr>
+                    <td class="p-2 font-bold text-amber-200">5. קשת הראייה („גובה המדינה”)</td>
+                    <td class="p-2">תיקון אחרון לפי קו הרוחב של ארץ ישראל (<span dir="ltr">⅔</span> מרוחב הירח). התוצאה היא הגובה האפקטיבי של הירח בשקיעה</td>
+                    <td class="p-2 text-sky-300">מקביל ל-<span dir="ltr">ARCV</span> ולזמן השהייה (<span dir="ltr">Lag</span>)</td>
+                  </tr>
+                </tbody>
+              </table>
+            </div>
+
+            <p class="text-xs text-slate-300 leading-relaxed">
+              <strong>ההכרעה הסופית (ה„נדנדה” של פרק י״ז ג׳–ד׳):</strong> בדיוק כמו עודה ויאלופ, הרמב״ם משלב בין <strong>קשת הראייה</strong> (גובה) לבין <strong>אורך ראשון</strong> (עובי הסהר):
+              אם אחד מהם <span dir="ltr" class="font-sci-fi text-amber-300">9°</span> או פחות — לא ייראה כלל;
+              אם קשת הראייה מעל <span dir="ltr" class="font-sci-fi text-emerald-300">14°</span> (או אורך ראשון מעל <span dir="ltr" class="font-sci-fi text-emerald-300">24°</span>) — ייראה בוודאי;
+              ובתחום הביניים (<span dir="ltr" class="font-sci-fi">9°–14°</span>) ככל שהגובה נמוך יותר נדרש סהר עבה יותר (צירוף כולל של כ-<span dir="ltr" class="font-sci-fi">22°–23°</span>).
+              להלן בשני הסעיפים הבאים מופיעים הפרטים והנוסחאות המלאות של עודה, יאלופ והרמב״ם.
+            </p>
+          </div>
+        </article>
+
         <!-- סימולטור ראיית הלבנה החדשה -->
         <article id="crescentVisibility" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
@@ -1241,7 +1477,7 @@ h_geom_target = α_max - R_limb(α_max) - 0.2667°              (חצי-קוטר
             <span class="badge-chip">לוח בקרה ← ראיית הלבנה (קידוש החודש)</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה זה עושה:</strong> בודק עבור שני הערבים הראשונים שלאחר המולד האסטרונומי האם הסהר הדק של הלבנה החדשה ייראה בעין מעל האופק המערבי של עירך — ומספק כפתור <strong>🌅 צפה בסהר בשקיעה</strong> שמטיס אותך מיד למבט האופק 3D ומכוון את המצלמה אל הנקודה המדויקת שבה הסהר צפוי להופיע!
+            <strong>מה זה עושה:</strong> בודק עבור שני הערבים הראשונים שלאחר המולד האסטרונומי האם הסהר הדק של הלבנה החדשה ייראה בעין מעל האופק המערבי של עירך — ומספק כפתור <strong>🌅 צפה בסהר בשקיעה</strong> שמטיס אותך מיד למבט האופק 3D ומכוון את המצלמה אל הנקודה המדויקת שבה הסהר צפוי להופיע! בעת ביצוע זום פנימה על הירח (בגלגלת או בכפתור 🔭), אור הדמדומים הכתום נחלש בהדרגה באופן טבעי כדי שניתן יהיה להבחין גם בסהר דקיק במיוחד.
           </p>
           <p class="text-xs text-slate-300 leading-relaxed">
             <strong>הפרמטרים המוצגים בשפה פשוטה:</strong> <strong>גיל הירח</strong> (שעות מאז המולד האסטרונומי), <strong>שהייה (Lag)</strong> — כמה דקות הירח נשאר בשמיים אחרי שקיעת השמש, <strong>ARCL</strong> — המרחק הזוויתי הכולל בין השמש לירח (קובע את עובי הסהר), <strong>ARCV</strong> — הפרש הגובה האנכי בין הירח לשמש, <strong>DAZ</strong> — הפרש האזימוט הצדי, ו-<strong>W′</strong> — רוחב הסהר המואר בדקות קשת.
@@ -1271,18 +1507,48 @@ V = ARCV_topo - ARCV_min(W')
           </details>
         </article>
 
-        <!-- הלכות קידוש החודש לרמב"ם (פרקים י"ב-י"ז) -->
-        <article id="rambamKh" class="topic-card space-y-3">
+        <!-- הלכות קידוש החודש לרמב"ם המלא (3 לשוניות: ראייה ועדים, התכסות ודחיות) -->
+        <article id="rambamKh" class="topic-card space-y-3.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-lg font-bold text-amber-300">📜 מודול הלכות קידוש החודש לרמב״ם (פרקים י״ב–י״ז)</h3>
-            <span class="badge-chip">לוח בקרה ← קידוש החודש לרמב״ם</span>
+            <h3 class="text-lg font-bold text-amber-300">📜 הלכות קידוש החודש לרמב״ם — ראייה, עדים, התכסות ודחיות</h3>
+            <span class="badge-chip">לוח בקרה ← הלכות קידוש החודש לרמב״ם (3 לשוניות)</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה זה עושה:</strong> מממש מן היסוד את <strong>אלגוריתם חישוב ראיית הירח המקורי של הרמב״ם</strong> במשנה תורה (הלכות קידוש החודש פרקים י״ב–י״ז) מנקודת „העיקר” שקבע הרמב״ם עצמו — <strong>ליל חמישי, ג׳ בניסן שנת ד׳תתקל״ח (22 במרץ 1178 יוליאני)</strong> — ומציג שלב-אחר-שלב את כל תוצאות הביניים לצד <strong>השוואה חיה לאסטרונומיה המודרנית</strong> (VSOP87/ELP2000 + עודה ויאלופ)!
+            <strong>מה זה עושה:</strong> מרכז תחת אקורדיון אחד בעל <strong>3 לשוניות</strong> את שלוש החטיבות החישוביות של הלכות קידוש החודש במשנה תורה לרמב״ם — החל מחשבון ראיית הירח וחקירת העדים, דרך שיעור ההתכסות סביב המולד, ועד מנגנון הלוח העברי הקבוע וארבע הדחיות:
           </p>
-          <p class="text-xs text-slate-300 leading-relaxed">
-            <strong>4 מצבי בדיקה בראש הכרטיס:</strong> <strong>ערב א׳</strong> (הערב הראשון לאחר המולד), <strong>ערב ב׳</strong>, <strong>פעיל</strong> (היום שנבחר בסימולטור), ו-<strong>ב׳ אייר 1178</strong> — <em>הדוגמה המקורית שכתב הרמב״ם בסוף פרק י״ז</em>, שמאפשרת לאמת בעיניך שכל מעלה וחלק יוצאים זהים ללשון הרמב״ם (קשת ראייה <span dir="ltr">12° 43′</span>, אורך ראשון <span dir="ltr">10° 53′</span>, סכום <span dir="ltr">23° 36′</span> — מעל גבול הראייה)!
-          </p>
+
+          <div class="space-y-2.5 text-xs text-slate-300 leading-relaxed">
+            <div class="p-3 rounded-xl bg-slate-950/75 border border-amber-500/30 space-y-1.5">
+              <div class="font-bold text-amber-300 text-[13px]">🔭 לשונית 1 — ראייה ועדים (פרק ב׳ ופרקים י״ב–י״ט)</div>
+              <p>
+                מממשת מן היסוד את אלגוריתם חישוב הראייה מן „העיקר” שקבע הרמב״ם (<strong>ליל חמישי, ג׳ בניסן ד׳תתקל״ח / 22 במרץ 1178 יוליאני</strong>) עם 4 מצבי בדיקה (<strong>ערב א׳</strong>, <strong>ערב ב׳</strong>, <strong>פעיל</strong> ו-<strong>ב׳ אייר 1178</strong> — הדוגמה המקורית שבסוף פרק י״ז), לצד השוואה חיה ל-VSOP87/ELP2000 ולקריטריוני עודה ויאלופ.
+              </p>
+              <p>
+                <strong>⚖️ אימות עדים וצורת הסהר (פ״ב ה״ד ופי״ח–י״ט):</strong> מציגה את התשובות המדויקות לחקירת בית הדין — האם הסהר נמצא <strong>מצפון לחמה או מדרומה</strong>, מהו <strong>כיוון נטיית הקרניים (הפגימה)</strong> („שוכב כמין סירה” כשהירח ממש מעל השמש, או נוטה צפונה/דרומה) מלווה ב<strong>איור SVG חי</strong> של הזווית הצפויה במערב, וכן כלל פסילת עדי שקר (כאשר לפי החשבון אי אפשר שייראה הערב, או בעדות סותרת של בוקר וערב).
+              </p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-950/75 border border-indigo-500/30 space-y-1.5">
+              <div class="font-bold text-indigo-300 text-[13px]">🌑 לשונית 2 — שיעור ההתכסות (24 שעות — פ״א ה״ג ופי״ח)</div>
+              <p>
+                על פי הגמרא (ראש השנה כ׳ ע״ב) והרמב״ם (פ״א ה״ג), הירח „מתכסה” סביב המולד ואינו נראה <strong>לפחות 24 שעות</strong> (כ-6 שעות כירח ישן לפני המולד וכ-18 שעות כירח חדש לאחריו).
+                הלשונית מחשבת עבור החודש הפעיל בירושלים ומציגה על <strong>ציר זמן חזותי</strong> את <strong>הראייה האחרונה של הלבנה הישנה במזרח לפני הנץ</strong>, את <strong>רגע המולד האסטרונומי</strong>, ואת <strong>הראייה הראשונה של הלבנה החדשה במערב אחרי השקיעה</strong> — כולל שעות ההתכסות לפני ואחרי וכפתורי קפיצה ישירים לצפייה בשניהם במבט האופק 3D!
+              </p>
+            </div>
+
+            <div class="p-3 rounded-xl bg-slate-950/75 border border-emerald-500/30 space-y-2">
+              <div class="font-bold text-emerald-300 text-[13px]">📅 לשונית 3 — ארבע הדחיות וקביעות השנה (פרקים ו׳–ח׳)</div>
+              <p>
+                מחשבת מן היסוד (ממולד <strong>בהר״ד</strong> — יום ב׳, 5 שעות ו-204 חלקים) את <strong>מולד תשרי</strong> של כל שנה עברית, את מיקומה במחזור העיבור של 19 שנה (שנות העיבור <strong>גוחאדז״ט</strong>: 3, 6, 8, 11, 14, 17, 19), את <strong>סימן הקביעות</strong> בן 3 האותיות (אות א׳ = יום ר״ה, אות ב׳ = חסרה/כסדרה/שלמה לפי ימי חשוון וכסלו, אות ג׳ = יום פסח — למשל <code>הש״א</code> או <code>זש״ה</code>), ובודקת בפירוט איזו מ-<strong>4 הדחיות של הרמב״ם (פ״ז)</strong> הופעלה בשנה זו (כולל כפתורי דוגמה לשנת <strong>תשפ״ט</strong> שבה חלה דחיית <code>גטר״ד</code> ולשנת <strong>תשס״ו</strong> הנדירה שבה חלה דחיית <code>בט״ו תקפ״ט</code>):
+              </p>
+              <div class="grid grid-cols-1 sm:grid-cols-2 gap-1.5 text-[11px]">
+                <div class="p-2 rounded bg-slate-900/90 border border-slate-800"><strong class="text-amber-300">1. מולד זקן (פ״ז ה״ב):</strong> אם המולד חל מ-18 שעות ומעלה (12:00 בצהריים, שכן היום ההלכתי נספר מ-18:00) — ר״ה נדחה ליום המחרת.</div>
+                <div class="p-2 rounded bg-slate-900/90 border border-slate-800"><strong class="text-amber-300">2. לא אד״ו ראש (פ״ז ה״א):</strong> ר״ה לעולם אינו חל בראשון (א׳), רביעי (ד׳) או שישי (ו׳) — כדי שיום כיפור לא ייסמך לשבת והושענא רבה לא יחול בשבת.</div>
+                <div class="p-2 rounded bg-slate-900/90 border border-slate-800"><strong class="text-amber-300">3. גטר״ד (פ״ז ה״ד):</strong> בשנה פשוטה, אם מולד תשרי ביום ג׳ מ-9 שעות ו-204 חלקים ומעלה — ר״ה נדחה ליום ה׳ (למנוע שנה פשוטה של 356 יום).</div>
+                <div class="p-2 rounded bg-slate-900/90 border border-slate-800"><strong class="text-amber-300">4. בט״ו תקפ״ט (פ״ז ה״ה):</strong> במוצאי שנה מעוברת, אם מולד תשרי ביום ב׳ מ-15 שעות ו-589 חלקים ומעלה — ר״ה נדחה ליום ג׳ (למנוע מעוברת של 382 יום).</div>
+              </div>
+            </div>
+          </div>
           <details class="deep-math formula-box">
             <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
               <span>📐 פירוט 5 שלבי החישוב של הרמב״ם (פרקים י״ב–י״ז) וגבולי הראייה</span>
@@ -1416,7 +1682,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
         <article id="offlineMode" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-lg font-bold text-emerald-300">📶 עצמאות מלאה, עבודה אופליין, מטמון קבוע והתקנת PWA</h3>
-            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v6</span>
+            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v10</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
             הסימולטור בנוי לפעול כאפליקציה עצמאית (<strong>PWA</strong>) שניתן להתקין על מסך הבית בטלפון או במחשב, ולהריץ אותה במלואה גם ללא חיבור אינטרנט — בשטח, בתצפית מדברית או בחו״ל.
@@ -1443,14 +1709,14 @@ Tropical_year  ≈ 365.242190 ימים</div>
               </thead>
               <tbody class="divide-y divide-slate-800/70 text-slate-300">
                 <tr><td class="p-2 font-bold">שמש, ירח ו-8 כוכבי לכת</td><td class="p-2">VSOP87 + ELP2000 (J2000.0) + טקסטורות מקומיות</td><td class="p-2">~1 שניית קשת / שניות בודדות</td><td class="p-2 text-emerald-300">כן — 100% מקומי</td></tr>
-                <tr><td class="p-2 font-bold">זמני היום (3 פוסקים וייצוא)</td><td class="p-2">פתרון חציית גובה לשנייה + תיקון טמפ׳ ולחץ</td><td class="p-2">±1–2 שניות</td><td class="p-2 text-emerald-300">כן (משיכת מזג אוויר חי ברשת)</td></tr>
+                <tr><td class="p-2 font-bold">זמני היום (4 תצוגות פסיקה וייצוא)</td><td class="p-2">פתרון חציית גובה לשנייה + תיקון טמפ׳ ולחץ</td><td class="p-2">±1–2 שניות</td><td class="p-2 text-emerald-300">כן (משיכת מזג אוויר חי ברשת)</td></tr>
                 <tr><td class="p-2 font-bold">הנץ/שקיעה טופוגרפיים ומותאמים</td><td class="p-2">פרופיל DEM צפוף (39 נק׳, 50 מ׳–165 ק״מ) + גובה צופה + אופק אישי</td><td class="p-2">תלוי רזולוציית DEM (~30–90 מ׳)</td><td class="p-2 text-emerald-300">כן — אופק אישי ו-35 פרופילי הרים במטמון (חדש ברשת)</td></tr>
                 <tr><td class="p-2 font-bold">חיפוש ערים ומיקום</td><td class="p-2">מאגר 151 ערים מובנות + Open-Meteo Geocoding + אזורי זמן מקומיים</td><td class="p-2">מדויקת (כולל גובה ושעון קיץ)</td><td class="p-2 text-emerald-300">כן — 151 ערים מובנות אופליין (יישובים נוספים ברשת)</td></tr>
                 <tr><td class="p-2 font-bold">מצב AR, מצפן חי ו-Push-To</td><td class="p-2">מצלמה אחורית + מצפן מוחלק ומכויל + סמן כיוון הכותל</td><td class="p-2">תלוי חיישני המכשיר (+ כיול ידני)</td><td class="p-2 text-emerald-300">כן — 100% אופליין על המכשיר</td></tr>
                 <tr><td class="p-2 font-bold">אסטרואידים ושביטים</td><td class="p-2">אינטגרציית N-Body + פותר קפלר</td><td class="p-2">גבוהה (כולל אפופיס 2029)</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">תחנת החלל (ISS) ולוויינים</td><td class="p-2">SGP4 עם TLE עדכני + חרוט צל כדור הארץ</td><td class="p-2">~קילומטרים בודדים</td><td class="p-2 text-emerald-300">כן — TLE שמור במטמון sw.js + גיבוי מובנה</td></tr>
                 <tr><td class="p-2 font-bold">כוכבי שבת, DSO ונופים</td><td class="p-2">Hipparcos + 5 נופי WebP מקומיים + Gaia DR3 ותמונות DSO</td><td class="p-2">עד בהירות 16 בזום</td><td class="p-2 text-amber-300">נופים ו-Hipparcos במטמון; Gaia ותמונות DSO ברשת</td></tr>
-                <tr><td class="p-2 font-bold">ראיית הלבנה החדשה</td><td class="p-2">Odeh (2004), Yallop (1997) והרמב״ם (פי״ב–י״ז) + מפת 3D</td><td class="p-2">קואורדינטות טופוצנטריות + גאוצנטריות</td><td class="p-2 text-emerald-300">כן</td></tr>
+                <tr><td class="p-2 font-bold">ראיית הלבנה והלכות קידוש החודש</td><td class="p-2">Odeh (2004), Yallop (1997), הרמב״ם (פ״א–י״ט: ראייה, עדים, התכסות ו-4 הדחיות) + מפת 3D</td><td class="p-2">טופוצנטרי + גאוצנטרי + מולד בהר״ד מדויק</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">ליקויים ותופעות</td><td class="p-2">סריקה דינמית (1600–2400) + חתך הזהב</td><td class="p-2">~דקה (מגעים C1–C4 / P1–P4)</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">לוח עברי, פרשות ותקופות</td><td class="p-2">Hebcal מקומי (libs/) + נוסחאות שמואל, רב אדא ואסטרונומי</td><td class="p-2">מדויקת</td><td class="p-2 text-emerald-300">כן — 100% מקומי אופליין</td></tr>
               </tbody>
@@ -1555,7 +1821,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
               <li><a href="https://open-meteo.com/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Open-Meteo.com</a> (<span class="text-amber-300">CC BY 4.0</span>) — פרופילי גובה טופוגרפיים (DEM) לחישוב הנץ ושקיעה מעל הרים, נתוני טמפרטורה ולחץ אטמוספרי חיים לתיקון שבירה, והשלמת חיפוש ערים בעולם.</li>
               <li><a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">ESA Gaia DR3</a> &amp; <a href="https://vizier.cds.unistra.fr/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">CDS VizieR</a> — שליפת כוכבי עומק אמיתיים בזום טלסקופי עמוק (עד בהירות 16).</li>
               <li><a href="https://celestrak.org/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">CelesTrak</a> &amp; <a href="https://wheretheiss.at/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">WhereTheISS.at</a> — נתוני מסלול TLE עדכניים לתחנת החלל הבינלאומית (ISS), האבל וטיאנגונג.</li>
-              <li><a href="https://fonts.google.com/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Google Fonts</a> (<span class="text-slate-400">SIL OFL</span>) — גופני <strong>Assistant</strong> (עברית) ו-<strong>Orbitron</strong> (תצוגת שעון ונתונים).</li>
+              <li><a href="https://fonts.google.com/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Google Fonts</a> (<span class="text-slate-400">SIL OFL</span>) — גופן <strong>Assistant</strong> (טקסט עברי וספרות טבלאיות חדות).</li>
             </ul>
           </div>
 
@@ -1564,7 +1830,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
             <h4 class="text-xs font-bold text-purple-300">4. מקורות השראה מדעיים, אסטרונומיים והלכתיים</h4>
             <ul class="list-disc list-inside text-xs text-slate-300 space-y-1 leading-relaxed">
               <li><strong>שיטות הפוסקים בהלכה (הגר״א, מגן אברהם, החזון איש ובעל התניא)</strong> — להגדרת מעלות עומק השמש, השעות הזמניות, זמני חמץ וצאת הכוכבים.</li>
-              <li><strong>משנה תורה לרמב״ם (הלכות קידוש החודש, פרקים י״ב–י״ז)</strong> — אלגוריתם חישוב ראיית הלבנה החדשה ודוגמת ב׳ אייר ד׳תתקל״ח.</li>
+              <li><strong>משנה תורה לרמב״ם (הלכות קידוש החודש, פרקים א׳–י״ט)</strong> — חקירת העדים וכיוון הסהר, שיעור ההתכסות, ארבע הדחיות וקביעות השנה, ואלגוריתם חשבון הראייה (כולל דוגמת ב׳ אייר ד׳תתקל״ח).</li>
               <li><strong>Mohammad Odeh (2004)</strong> ו-<strong>Bernard Yallop (1997)</strong> — קריטריונים מדעיים לראיית סהר הלבנה החדשה ולמפת הראייה העולמית.</li>
               <li><strong>Jean Meeus — <em>Astronomical Algorithms</em></strong> — נוסחאות אסטרונומיות קלאסיות לשבירה אטמוספרית, מופעי ירח ותקופות.</li>
             </ul>

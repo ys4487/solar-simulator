@@ -9,7 +9,9 @@ body {
   overflow: hidden;
 }
 .font-sci-fi {
-  font-family: 'Orbitron', monospace;
+  font-family: 'Assistant', sans-serif;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.015em;
 }
 .glass-panel {
   background: rgba(10, 15, 30, 0.88);

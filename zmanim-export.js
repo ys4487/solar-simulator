@@ -1,7 +1,7 @@
 /* =========================================================================
    zmanim-export.js — ייצוא לוח זמנים חודשי מעוצב להדפסה / PDF ו-CSV (אקסל)
    • תמיכה מלאה בחודש עברי (כ״ט/ל׳ יום) ובחודש לועזי לכל עיר בעולם
-   • מסונכרן לפרופיל הפוסק הפעיל (הגר״א / מג״א / בעל התניא) ולשיטת האופק
+   • מסונכרן לפרופיל הפוסק הפעיל (לוח משולב / הגר״א / מג״א / בעל התניא) ולשיטת האופק
    • כולל פרשת שבוע, הדלקת נרות, חגים ומועדים, מולד, קידוש לבנה, חמץ וספירת העומר
    ========================================================================= */
 
@@ -63,13 +63,37 @@ function zexpGetHorizonModeLabel(mode, elevMeters) {
   return `אופק מישורי (גובה פני הים)${wxTag}`;
 }
 
-function zexpGetProfileMeta(profileKey) {
+function zexpGetProfileMeta(profileKey, mgaMode = "deg") {
+  if (profileKey === "combined") {
+    return {
+      key: "combined",
+      title: "לוח משולב (מעלות השמש — גר״א, מג״א וחזו״א)",
+      short: "לוח משולב",
+      desc: "עלות 19.8°-/16.1°- • משיכיר 11.5°- • ק״ש 19.8°-/16.1°-/גר״א • תפילה מג״א/גר״א • צאת 8.5°-/חזו״א 9.28°-/ר״ת 72 דק׳"
+    };
+  }
   if (profileKey === "mga") {
+    if (mgaMode === "deg") {
+      return {
+        key: "mga",
+        title: "שיטת מג״א (מעלות — 16.1° / 19.8°)",
+        short: "מג״א (מעלות)",
+        desc: "שעות זמניות לפי מעלות (16.1°- / 19.8°- לחומרא) • משיכיר 11.0°- • צאת 8.5°- / חזו״א 9.28°- / ר״ת 16.1°-"
+      };
+    }
+    if (mgaMode === "min") {
+      return {
+        key: "mga",
+        title: "שיטת מג״א (דקות שוות — 72 / 90 דק׳)",
+        short: "מג״א (דקות)",
+        desc: "שעות זמניות מ-72 דק׳ לפני הנץ עד 72 דק׳ אחר שקיעה • משיכיר 11.0°- • צאת 8.5°- / חזו״א 9.28°- / ר״ת 72 דק׳"
+      };
+    }
     return {
       key: "mga",
-      title: "שיטת מג״א",
+      title: "שיטת מג״א (מעלות + דקות שוות)",
       short: "מג״א",
-      desc: "שעות זמניות מעלות השחר (72 דק׳ / 16.1° / 19.8°) עד צאת הכוכבים • משיכיר 11.0° • צאת 8.5° / חזו״א 9.28° / ר״ת 72 דק׳"
+      desc: "שעות זמניות מעלות השחר (72 דק׳ / 16.1° / 19.8°) עד צאת הכוכבים • משיכיר 11.0°- • צאת 8.5°- / חזו״א 9.28°- / ר״ת"
     };
   }
   if (profileKey === "baalHatanya") {
@@ -141,7 +165,8 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
   const locKey = activeLocationKey;
   const loc = LOCATIONS[locKey] || LOCATIONS.jerusalem;
   const profileKey = (typeof activeZmanimProfile === "string") ? activeZmanimProfile : "gra";
-  const profile = zexpGetProfileMeta(profileKey);
+  const mgaMode = (typeof activeMgaCalcMode === "string") ? activeMgaCalcMode : "deg";
+  const profile = zexpGetProfileMeta(profileKey, mgaMode);
   const hMode = (typeof horizonCalcMode === "string") ? horizonCalcMode : "sea";
   const isIsrael = zexpIsLocationInIsrael(locKey, loc);
   const candleOffset = zexpGetCandleOffsetMinutes(locKey, loc);
@@ -227,23 +252,81 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
 
   // הגדרת העמודות בהתאם לפרופיל הפוסק
   let columns;
-  if (profileKey === "mga") {
+  if (profileKey === "combined") {
     columns = [
-      { key: "alot",      label: "עלות (72)" },
+      { key: "alot1",     label: "עלות 19.8°" },
+      { key: "alot2",     label: "עלות 16.1°" },
       { key: "misheyakir",label: "משיכיר" },
-      { key: "sunrise",   label: "הנץ החמה" },
-      { key: "shema1",    label: "ק״ש (מג״א)" },
-      { key: "shema2",    label: "ק״ש (16.1°)" },
-      { key: "tefillah",  label: "תפילה (מג״א)" },
+      { key: "sunrise",   label: "הנץ" },
+      { key: "shema0",    label: "ק״ש 19.8°" },
+      { key: "shema1",    label: "ק״ש 16.1°" },
+      { key: "shema2",    label: "ק״ש גר״א" },
+      { key: "tefillah1", label: "תפילה מג״א" },
+      { key: "tefillah2", label: "תפילה גר״א" },
       { key: "chatzot",   label: "חצות" },
-      { key: "minchaG",   label: "מנחה גדולה" },
-      { key: "plag",      label: "פלג המנחה" },
+      { key: "minchaG",   label: "מנחה ג׳" },
+      { key: "plag",      label: "פלג" },
       { key: "candles",   label: `נרות (${candleOffset}')` },
       { key: "sunset",    label: "שקיעה" },
-      { key: "tzait",     label: "צאת (8.5°)" },
-      { key: "tzaitCI",   label: "חזו״א (9.28°)" },
-      { key: "tzaitRT",   label: "ר״ת (72)" }
+      { key: "tzait",     label: "צאת 8.5°" },
+      { key: "tzaitCI",   label: "חזו״א" },
+      { key: "tzaitRT",   label: "ר״ת 72" }
     ];
+  } else if (profileKey === "mga") {
+    if (mgaMode === "deg") {
+      columns = [
+        { key: "alot1",     label: "עלות (19.8°)" },
+        { key: "alot",      label: "עלות (16.1°)" },
+        { key: "misheyakir",label: "משיכיר" },
+        { key: "sunrise",   label: "הנץ החמה" },
+        { key: "shema1",    label: "ק״ש (19.8°)" },
+        { key: "shema2",    label: "ק״ש (16.1°)" },
+        { key: "tefillah",  label: "תפילה (16.1°)" },
+        { key: "chatzot",   label: "חצות" },
+        { key: "minchaG",   label: "מנחה גדולה" },
+        { key: "plag",      label: "פלג המנחה" },
+        { key: "candles",   label: `נרות (${candleOffset}')` },
+        { key: "sunset",    label: "שקיעה" },
+        { key: "tzait",     label: "צאת (8.5°)" },
+        { key: "tzaitCI",   label: "חזו״א (9.28°)" },
+        { key: "tzaitRT",   label: "ר״ת (16.1°)" }
+      ];
+    } else if (mgaMode === "min") {
+      columns = [
+        { key: "alot1",     label: "עלות (90)" },
+        { key: "alot",      label: "עלות (72)" },
+        { key: "misheyakir",label: "משיכיר" },
+        { key: "sunrise",   label: "הנץ החמה" },
+        { key: "shema1",    label: "ק״ש (72)" },
+        { key: "tefillah",  label: "תפילה (72)" },
+        { key: "chatzot",   label: "חצות" },
+        { key: "minchaG",   label: "מנחה גדולה" },
+        { key: "plag",      label: "פלג המנחה" },
+        { key: "candles",   label: `נרות (${candleOffset}')` },
+        { key: "sunset",    label: "שקיעה" },
+        { key: "tzait",     label: "צאת (8.5°)" },
+        { key: "tzaitCI",   label: "חזו״א (9.28°)" },
+        { key: "tzaitRT",   label: "ר״ת (72)" }
+      ];
+    } else {
+      columns = [
+        { key: "alot",      label: "עלות (72)" },
+        { key: "alotDeg",   label: "עלות (16.1°)" },
+        { key: "misheyakir",label: "משיכיר" },
+        { key: "sunrise",   label: "הנץ החמה" },
+        { key: "shema1",    label: "ק״ש (72)" },
+        { key: "shema2",    label: "ק״ש (16.1°)" },
+        { key: "tefillah",  label: "תפילה (72)" },
+        { key: "chatzot",   label: "חצות" },
+        { key: "minchaG",   label: "מנחה גדולה" },
+        { key: "plag",      label: "פלג המנחה" },
+        { key: "candles",   label: `נרות (${candleOffset}')` },
+        { key: "sunset",    label: "שקיעה" },
+        { key: "tzait",     label: "צאת (8.5°)" },
+        { key: "tzaitCI",   label: "חזו״א (9.28°)" },
+        { key: "tzaitRT",   label: "ר״ת (72)" }
+      ];
+    }
   } else if (profileKey === "baalHatanya") {
     columns = [
       { key: "alot",      label: "עלות (16.9°)" },
@@ -332,8 +415,12 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
     if (holidayLabels.length > 0) noteParts.push(holidayLabels.slice(0, 2).join(" • "));
     if (omerDay > 0) noteParts.push(`עומר ${omerDay}`);
     if (isErevPesach) {
-      const eatM = profileKey === "baalHatanya" ? z.achilatChametzBht : (profileKey === "mga" ? z.achilatChametzMga : z.achilatChametzGra);
-      const burnM = profileKey === "baalHatanya" ? z.biurChametzBht : (profileKey === "mga" ? z.biurChametzMga : z.biurChametzGra);
+      const eatM = profileKey === "baalHatanya"
+        ? z.achilatChametzBht
+        : (profileKey === "mga" ? (mgaMode === "deg" ? z.achilatChametzMga16 : z.achilatChametzMga) : z.achilatChametzGra);
+      const burnM = profileKey === "baalHatanya"
+        ? z.biurChametzBht
+        : (profileKey === "mga" ? (mgaMode === "deg" ? z.biurChametzMga16 : z.biurChametzMga) : z.biurChametzGra);
       noteParts.push(`חמץ: אכילה ${zexpFormatTime(eatM, false)} • ביעור ${zexpFormatTime(burnM, false)}`);
       erevPesachSummary = {
         dateStr: `${String(date.getDate()).padStart(2, "0")}/${String(date.getMonth() + 1).padStart(2, "0")}/${date.getFullYear()}`,
@@ -353,23 +440,81 @@ function buildMonthlyZmanimDataset(calendarType = "hebrew", withSeconds = false)
     // שימוש בזמנים מותאמי גובה/טופוגרפיה אם המשתמש בחר בהם
     const eT = z.elevTimes;
     let vals;
-    if (profileKey === "mga") {
+    if (profileKey === "combined") {
       vals = {
-        alot:       eT ? eT.alot72min : z.alot72min,
-        misheyakir: z.misheyakir11_0,
+        alot1:      z.alot19_8,
+        alot2:      z.alot16,
+        misheyakir: z.misheyakir11_5,
         sunrise:    z.displaySunrise,
-        shema1:     eT ? eT.shemaMga : z.shemaMga,
-        shema2:     z.shemaMga16,
-        tefillah:   eT ? eT.tefillahMga : z.tefillahMga,
+        shema0:     z.shemaMga19_8,
+        shema1:     z.shemaMga16,
+        shema2:     eT ? eT.shemaGra : z.shemaGra,
+        tefillah1:  z.tefillahMga16,
+        tefillah2:  eT ? eT.tefillahGra : z.tefillahGra,
         chatzot:    z.chatzot,
-        minchaG:    eT ? eT.minchaGedolaMga : z.minchaGedolaMga,
-        plag:       eT ? eT.plagHaMinchaMga : z.plagHaMinchaMga,
+        minchaG:    eT ? eT.minchaGedola : z.minchaGedola,
+        plag:       eT ? eT.plagHaMincha : z.plagHaMincha,
         candles:    candleMin,
         sunset:     z.displaySunset,
         tzait:      z.tzait8_5,
         tzaitCI:    z.tzait9_28,
         tzaitRT:    eT ? eT.tzaitRT : z.tzaitRT
       };
+    } else if (profileKey === "mga") {
+      if (mgaMode === "deg") {
+        vals = {
+          alot1:      z.alot19_8,
+          alot:       z.alot16,
+          misheyakir: z.misheyakir11_0,
+          sunrise:    z.displaySunrise,
+          shema1:     z.shemaMga19_8,
+          shema2:     z.shemaMga16,
+          tefillah:   z.tefillahMga16,
+          chatzot:    z.chatzot,
+          minchaG:    z.minchaGedolaMga16,
+          plag:       z.plagHaMinchaMga16,
+          candles:    candleMin,
+          sunset:     z.displaySunset,
+          tzait:      z.tzait8_5,
+          tzaitCI:    z.tzait9_28,
+          tzaitRT:    z.tzait16_1
+        };
+      } else if (mgaMode === "min") {
+        vals = {
+          alot1:      z.alot90min,
+          alot:       eT ? eT.alot72min : z.alot72min,
+          misheyakir: z.misheyakir11_0,
+          sunrise:    z.displaySunrise,
+          shema1:     eT ? eT.shemaMga : z.shemaMga,
+          tefillah:   eT ? eT.tefillahMga : z.tefillahMga,
+          chatzot:    z.chatzot,
+          minchaG:    eT ? eT.minchaGedolaMga : z.minchaGedolaMga,
+          plag:       eT ? eT.plagHaMinchaMga : z.plagHaMinchaMga,
+          candles:    candleMin,
+          sunset:     z.displaySunset,
+          tzait:      z.tzait8_5,
+          tzaitCI:    z.tzait9_28,
+          tzaitRT:    eT ? eT.tzaitRT : z.tzaitRT
+        };
+      } else {
+        vals = {
+          alot:       eT ? eT.alot72min : z.alot72min,
+          alotDeg:    z.alot16,
+          misheyakir: z.misheyakir11_0,
+          sunrise:    z.displaySunrise,
+          shema1:     eT ? eT.shemaMga : z.shemaMga,
+          shema2:     z.shemaMga16,
+          tefillah:   eT ? eT.tefillahMga : z.tefillahMga,
+          chatzot:    z.chatzot,
+          minchaG:    eT ? eT.minchaGedolaMga : z.minchaGedolaMga,
+          plag:       eT ? eT.plagHaMinchaMga : z.plagHaMinchaMga,
+          candles:    candleMin,
+          sunset:     z.displaySunset,
+          tzait:      z.tzait8_5,
+          tzaitCI:    z.tzait9_28,
+          tzaitRT:    eT ? eT.tzaitRT : z.tzaitRT
+        };
+      }
     } else if (profileKey === "baalHatanya") {
       vals = {
         alot:       z.alot16_9,
@@ -581,7 +726,7 @@ function buildMonthlyZmanimPrintHTML(ds) {
     }
     table {
       width: 100%; border-collapse: collapse; table-layout: auto;
-      font-size: ${ds.withSeconds ? "8.8px" : "9.8px"};
+      font-size: ${ds.columns.length >= 16 ? (ds.withSeconds ? "7.8px" : "8.7px") : (ds.withSeconds ? "8.6px" : "9.6px")};
     }
     thead th {
       background: #0f172a; color: #f8fafc; font-weight: 700;

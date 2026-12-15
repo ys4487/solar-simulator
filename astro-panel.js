@@ -973,7 +973,7 @@ function drawAstroAltChart() {
   ctx.fillRect(padL, yHor, plotW, padT + plotH - yHor);
 
   // 2. קווי רשת אופקיים (0°, 30°, 60°, 90°) ותוויות ציר Y
-  ctx.font = "9px 'Orbitron', monospace";
+  ctx.font = "600 9.5px 'Assistant', sans-serif";
   ctx.textAlign = "right";
   ctx.textBaseline = "middle";
   [0, 30, 60, 90].forEach(deg => {
@@ -1321,11 +1321,3 @@ function updateAstroAltChart(spec) {
     drawAstroAltChart();
   }
 }
-
-
-
-
-
-
-
-
