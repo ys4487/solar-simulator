@@ -37,7 +37,7 @@
 
   <link rel="stylesheet" href="styles.css">
 </head>
-<body class="w-screen h-screen flex flex-col relative bg-[#02040a]">
+<body class="w-full h-[100dvh] flex flex-col relative bg-[#02040a]">
 
   <!-- מסך פתיחה (Splash Screen) מלא בזמן טעינת המערכת -->
   <div id="splashScreen" class="fixed inset-0 z-[100] bg-[#02040a] flex items-end justify-center overflow-hidden select-none cursor-pointer" title="לחץ לדילוג">
@@ -152,7 +152,7 @@
       <button id="btnStepNextYear" title="שנה קדימה" class="px-1.5 py-0.5 rounded hover:bg-slate-800 text-slate-300 font-bold">+1ש</button>
     </div>
 
-    <div class="flex items-center gap-2">
+    <div class="flex flex-wrap items-center justify-center gap-2">
       <span id="badgeCurrentState" class="inline-block min-w-[165px] text-center px-2.5 py-0.5 rounded-full text-[11px] font-semibold bg-amber-500/10 text-amber-300 border border-amber-500/30 whitespace-nowrap">
         יום (מעל האופק)
       </span>
@@ -165,7 +165,7 @@
       </button>
     </div>
 
-    <div dir="ltr" class="flex-1 min-w-[280px] max-w-2xl mx-1 flex flex-col justify-center">
+    <div dir="ltr" class="flex-1 min-w-[200px] max-w-2xl mx-1 flex flex-col justify-center">
       <input id="sliderTime" type="range" min="0" max="1439" step="1" value="720" class="w-full h-1.5 bg-slate-800 rounded-lg accent-sky-400 cursor-pointer">
       <div id="timeRulerTicks" class="w-full flex justify-between px-[6px] mt-0.5 select-none pointer-events-none"></div>
     </div>
@@ -972,16 +972,18 @@
                 <!-- באנר עונתי דינמי: זמני חמץ בערב פסח וספירת העומר בעונתם -->
                 <div id="seasonalHalachaBanner" class="hidden px-3 py-2 border-b border-amber-500/30 bg-amber-950/25 text-[11px] leading-relaxed"></div>
 
-                <table class="w-full text-right text-xs">
-                  <thead class="bg-slate-950 text-slate-400 font-semibold border-b border-slate-800 text-[11px]">
-                    <tr>
-                      <th class="p-2.5">זמן הלכתי</th>
-                      <th class="p-2.5">שיטה / מעלה</th>
-                      <th class="p-2.5 text-left font-sci-fi">שעה</th>
-                    </tr>
-                  </thead>
-                  <tbody id="tableZmanimBody" class="divide-y divide-slate-800/60 font-medium"></tbody>
-                </table>
+                <div class="w-full overflow-x-auto">
+                  <table class="w-full text-right text-xs">
+                    <thead class="bg-slate-950 text-slate-400 font-semibold border-b border-slate-800 text-[11px]">
+                      <tr>
+                        <th class="p-2.5">זמן הלכתי</th>
+                        <th class="p-2.5">שיטה / מעלה</th>
+                        <th class="p-2.5 text-left font-sci-fi">שעה</th>
+                      </tr>
+                    </thead>
+                    <tbody id="tableZmanimBody" class="divide-y divide-slate-800/60 font-medium"></tbody>
+                  </table>
+                </div>
 
                 <!-- קיצורי קפיצה עונתיים לערב פסח ולספירת העומר -->
                 <div class="px-3 py-1.5 bg-slate-950/70 border-t border-slate-800/90 flex items-center justify-between gap-2 text-[10px]">

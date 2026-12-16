@@ -1585,15 +1585,25 @@ let isBottomHudCollapsed = false;
 function updateBottomHudTogglePosition() {
   if (!btnToggleBottomHud || btnToggleBottomHud.classList.contains("hidden")) return;
   if (isBottomHudCollapsed) {
-    btnToggleBottomHud.style.bottom = "8px";
+    btnToggleBottomHud.style.bottom = "calc(8px + env(safe-area-inset-bottom, 0px))";
     return;
   }
   const activeBar = (horizonHudBar && !horizonHudBar.classList.contains("hidden"))
     ? horizonHudBar
     : ((solarHudBar && !solarHudBar.classList.contains("hidden")) ? solarHudBar : null);
+  const mainEl = document.querySelector("main");
+  if (activeBar && mainEl) {
+    const mRect = mainEl.getBoundingClientRect();
+    const bRect = activeBar.getBoundingClientRect();
+    if (bRect.height > 0 && mRect.height > 0) {
+      const distFromMainBottom = Math.max(48, Math.ceil((mRect.bottom - bRect.top) + 8));
+      btnToggleBottomHud.style.bottom = `${distFromMainBottom}px`;
+      if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
+      return;
+    }
+  }
   const barH = activeBar ? activeBar.offsetHeight : 40;
-  // הסרגל ממוקם ב-bottom-4 (16px) — הכפתור נצמד בדיוק 8px מעליו (כולל safe-area במובייל)
-  const basePx = Math.max(58, barH + 24);
+  const basePx = Math.max(58, barH + 20);
   btnToggleBottomHud.style.bottom = `calc(${basePx}px + env(safe-area-inset-bottom, 0px))`;
   if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
 }
@@ -1793,6 +1803,7 @@ if (btnToggleRibbon && timeRibbonBar) {
       onWindowResize3D();
       refreshActiveView();
       if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
+      if (typeof syncArBelowHorizonOffset === "function") syncArBelowHorizonOffset();
     }
   });
 }
@@ -2566,7 +2577,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v10");
+    const cache = await caches.open("solar-sim-runtime-v11");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];

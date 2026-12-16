@@ -934,6 +934,54 @@ function syncArHudBarVisibility() {
     }
   }
   syncGyroOffsetUI();
+  syncArBelowHorizonOffset();
+}
+
+function syncArBelowHorizonOffset() {
+  const bar = document.getElementById("arHudBar");
+  const mainEl = document.querySelector("main");
+  if (!bar || bar.classList.contains("hidden")) {
+    document.documentElement.style.removeProperty("--ar-banner-top");
+    return;
+  }
+  const mainTop = mainEl ? mainEl.getBoundingClientRect().top : 0;
+  const barRect = bar.getBoundingClientRect();
+  const topPx = Math.max(54, Math.ceil((barRect.bottom - mainTop) + 8));
+  document.documentElement.style.setProperty("--ar-banner-top", `${topPx}px`);
+}
+
+function getOverlaySafeVerticalBounds(cssH) {
+  const mainEl = document.querySelector("main");
+  const mainRect = mainEl ? mainEl.getBoundingClientRect() : { top: 0, bottom: cssH };
+  let safeTopY = 18;
+  let safeBottomY = cssH - 22;
+
+  const arBar = document.getElementById("arHudBar");
+  if (arBar && !arBar.classList.contains("hidden")) {
+    const r = arBar.getBoundingClientRect();
+    if (r.height > 0) safeTopY = Math.max(safeTopY, (r.bottom - mainRect.top) + 10);
+  }
+  const bhBanner = document.getElementById("belowHorizonBanner");
+  if (bhBanner && !bhBanner.classList.contains("hidden")) {
+    const r = bhBanner.getBoundingClientRect();
+    if (r.height > 0) safeTopY = Math.max(safeTopY, (r.bottom - mainRect.top) + 10);
+  }
+
+  const horBar = document.getElementById("horizonOverlayControls");
+  if (horBar && !horBar.classList.contains("hidden") && !horBar.classList.contains("bottom-hud-collapsed")) {
+    const r = horBar.getBoundingClientRect();
+    if (r.height > 0) safeBottomY = Math.min(safeBottomY, (r.top - mainRect.top) - 10);
+  }
+  const togBtn = document.getElementById("btnToggleBottomHud");
+  if (togBtn && !togBtn.classList.contains("hidden")) {
+    const r = togBtn.getBoundingClientRect();
+    if (r.height > 0) safeBottomY = Math.min(safeBottomY, (r.top - mainRect.top) - 8);
+  }
+
+  if (safeBottomY < safeTopY + 72) {
+    safeBottomY = Math.min(cssH - 16, safeTopY + 72);
+  }
+  return { safeTopY, safeBottomY };
 }
 
 function updateArHudLiveReadout() {
@@ -1085,7 +1133,8 @@ function renderArCompassOverlay2D(ctx, cssW, cssH, camPos) {
             ctx.textAlign = "center";
             ctx.textBaseline = "middle";
             const tw = ctx.measureText(label).width + 16;
-            const ly = Math.max(24, sy - 50);
+            const _arB = getOverlaySafeVerticalBounds(cssH);
+            const ly = Math.max(_arB.safeTopY + 14, Math.min(_arB.safeBottomY - 14, sy - 50));
             ctx.fillStyle = "rgba(2, 24, 18, 0.88)";
             ctx.beginPath();
             ctx.roundRect(sx - tw * 0.5, ly - 12, tw, 24, 9);
@@ -1107,25 +1156,31 @@ function renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos) {
   const target = getSelectedSkyTargetInfo();
   const cx = cssW * 0.5;
   const cy = cssH * 0.5;
+  const { safeTopY, safeBottomY } = getOverlaySafeVerticalBounds(cssH);
+  const safeH = Math.max(80, safeBottomY - safeTopY);
+  const isCompactW = cssW <= 420;
 
   if (!target) {
     if (!isPushToGuideActive) return;
     ctx.save();
-    const msg = "🎯 חץ הכוונה (Push-To) פעיל — בחר כוכב או חפש עצם (🔍) כדי לקבל הכוונה";
-    ctx.font = "700 11.5px 'Assistant', sans-serif";
+    const msg = isCompactW
+      ? "🎯 Push-To פעיל — בחר כוכב או חפש עצם (🔍)"
+      : "🎯 חץ הכוונה (Push-To) פעיל — בחר כוכב או חפש עצם (🔍) כדי לקבל הכוונה";
+    ctx.font = `700 ${isCompactW ? "11" : "11.5"}px 'Assistant', sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    const tw = ctx.measureText(msg).width + 20;
-    const py = Math.min(cssH - 96, cy + 72);
-    ctx.fillStyle = "rgba(15, 23, 42, 0.88)";
+    const maxPillW = Math.max(160, cssW - 18);
+    const tw = Math.min(maxPillW, ctx.measureText(msg).width + 20);
+    const py = Math.max(safeTopY + 18, Math.min(safeBottomY - 18, cy + 56));
+    ctx.fillStyle = "rgba(15, 23, 42, 0.90)";
     ctx.beginPath();
-    ctx.roundRect(cx - tw * 0.5, py - 13, tw, 26, 9);
+    ctx.roundRect(cx - tw * 0.5, py - 14, tw, 28, 9);
     ctx.fill();
-    ctx.strokeStyle = "rgba(251, 191, 36, 0.65)";
+    ctx.strokeStyle = "rgba(251, 191, 36, 0.72)";
     ctx.lineWidth = 1.2;
     ctx.stroke();
     ctx.fillStyle = "#fde68a";
-    ctx.fillText(msg, cx, py);
+    ctx.fillText(msg, cx, py, tw - 14);
     ctx.restore();
     return;
   }
@@ -1145,22 +1200,23 @@ function renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos) {
   const tCam = target.dir.clone().transformDirection(camInv);
   const screenAngle = Math.atan2(-tCam.y, tCam.x);
 
-  const ringR = Math.min(cssW, cssH) * 0.14;
-  const clampedR = Math.max(46, Math.min(82, ringR));
+  // התאמת רדיוס הטבעת לגובה הפנוי (שומר מרווח ברור במובייל ובמצב לרוחב)
+  const ringR = Math.min(cssW, safeH) * 0.155;
+  const clampedR = Math.max(36, Math.min(78, ringR));
 
   ctx.save();
-  // טבעת מרכז הכוונה
+  // טבעת מרכז הכוונה (תמיד סביב ציר המבט האמיתי cx, cy)
   ctx.beginPath();
   ctx.arc(cx, cy, clampedR, 0, Math.PI * 2);
-  ctx.strokeStyle = isCentered ? "rgba(52, 211, 153, 0.92)" : "rgba(251, 191, 36, 0.42)";
-  ctx.lineWidth = isCentered ? 2.6 : 1.4;
+  ctx.strokeStyle = isCentered ? "rgba(52, 211, 153, 0.92)" : "rgba(251, 191, 36, 0.48)";
+  ctx.lineWidth = isCentered ? 2.6 : 1.5;
   ctx.setLineDash(isCentered ? [] : [5, 5]);
   ctx.stroke();
   ctx.setLineDash([]);
 
   if (!isCentered) {
     // חץ הכוונה דינמי המסתובב סביב טבעת המרכז אל כיוון המטרה
-    const arrowDist = clampedR + 14;
+    const arrowDist = clampedR + 13;
     const ax = cx + Math.cos(screenAngle) * arrowDist;
     const ay = cy + Math.sin(screenAngle) * arrowDist;
 
@@ -1168,7 +1224,7 @@ function renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos) {
     ctx.translate(ax, ay);
     ctx.rotate(screenAngle);
     ctx.fillStyle = isBelowHor ? "#fb7185" : "#fbbf24";
-    ctx.strokeStyle = "rgba(2, 6, 23, 0.9)";
+    ctx.strokeStyle = "rgba(2, 6, 23, 0.92)";
     ctx.lineWidth = 1.6;
     ctx.beginPath();
     ctx.moveTo(14, 0);
@@ -1181,7 +1237,7 @@ function renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos) {
     ctx.restore();
   }
 
-  // תווית הנחיה מילולית ברורה בעברית
+  // תווית הנחיה מילולית ברורה בעברית — ממוקמת תמיד באזור הגלוי (מעל ה-HUD ומתחת לסרגל AR)
   let instrText;
   if (isCentered) {
     instrText = `🎯 ${target.icon} ${target.name} במרכז הכוונת!`;
@@ -1194,21 +1250,34 @@ function renderPushToGuideOverlay2D(ctx, cssW, cssH, camPos) {
     instrText = `${target.icon} ${target.name}: ${parts.join(" • ")}${belowTag}`;
   }
 
-  ctx.font = "700 12px 'Assistant', sans-serif";
+  ctx.font = `700 ${isCompactW ? "11" : "12"}px 'Assistant', sans-serif`;
   ctx.textAlign = "center";
   ctx.textBaseline = "middle";
-  const tw = Math.min(cssW - 20, ctx.measureText(instrText).width + 22);
-  const pillY = Math.min(cssH - 88, cy + clampedR + 34);
+  const maxPillW = Math.max(180, cssW - 18);
+  const tw = Math.min(maxPillW, ctx.measureText(instrText).width + 22);
+  const pillHalfH = 15;
 
-  ctx.fillStyle = isCentered ? "rgba(6, 46, 36, 0.90)" : "rgba(2, 6, 23, 0.88)";
+  // מיקום דינמי: עדיפות מתחת לעיגול; אם ה-HUD התחתון קרוב מדי — קופץ נקי מעל העיגול (מתחת לסרגל AR)
+  const belowRingY = cy + clampedR + 34;
+  const aboveRingY = cy - clampedR - 34;
+  let pillY;
+  if (belowRingY + pillHalfH <= safeBottomY) {
+    pillY = belowRingY;
+  } else if (aboveRingY - pillHalfH >= safeTopY) {
+    pillY = aboveRingY;
+  } else {
+    pillY = Math.max(safeTopY + pillHalfH, safeBottomY - pillHalfH);
+  }
+
+  ctx.fillStyle = isCentered ? "rgba(6, 46, 36, 0.92)" : "rgba(2, 6, 23, 0.92)";
   ctx.beginPath();
-  ctx.roundRect(cx - tw * 0.5, pillY - 14, tw, 28, 10);
+  ctx.roundRect(cx - tw * 0.5, pillY - pillHalfH, tw, pillHalfH * 2, 10);
   ctx.fill();
-  ctx.strokeStyle = isCentered ? "rgba(52, 211, 153, 0.88)" : (isBelowHor ? "rgba(251, 113, 133, 0.78)" : "rgba(251, 191, 36, 0.78)");
-  ctx.lineWidth = 1.4;
+  ctx.strokeStyle = isCentered ? "rgba(52, 211, 153, 0.9)" : (isBelowHor ? "rgba(251, 113, 133, 0.85)" : "rgba(251, 191, 36, 0.85)");
+  ctx.lineWidth = 1.5;
   ctx.stroke();
   ctx.fillStyle = isCentered ? "#6ee7b7" : (isBelowHor ? "#fda4af" : "#fde68a");
-  ctx.fillText(instrText, cx, pillY);
+  ctx.fillText(instrText, cx, pillY, tw - 14);
   ctx.restore();
 }
 
@@ -1589,6 +1658,7 @@ function initStellariumToolsUI() {
   });
 
   window.addEventListener("resize", () => {
+    syncArBelowHorizonOffset();
     if (panel && btnTools && !panel.classList.contains("hidden") && typeof fitUpwardPopupPanel === "function") {
       fitUpwardPopupPanel(panel, btnTools);
     }
@@ -1596,9 +1666,3 @@ function initStellariumToolsUI() {
 
   syncCapsuleButtonVisuals();
 }
-
-
-
-
-
-

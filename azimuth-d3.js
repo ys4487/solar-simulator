@@ -46,11 +46,17 @@ function initAzimuthViewD3() {
 
   const width = container.node().getBoundingClientRect().width || window.innerWidth;
   const height = container.node().getBoundingClientRect().height || window.innerHeight;
+  const isNarrow = width < 480;
   const cx = width / 2;
-  const cy = height / 2;
-  const radius = Math.min(width, height) * 0.37;
+  const cy = isNarrow ? (height / 2 - 14) : (height / 2 - 6);
+  const padX = isNarrow ? 58 : 74;
+  const padY = isNarrow ? 66 : 62;
+  const radius = Math.max(76, Math.min((width / 2) - padX, (height / 2) - padY, Math.min(width, height) * 0.38));
 
-  const svg = container.append("svg").attr("width", width).attr("height", height);
+  const svg = container.append("svg")
+    .attr("width", width)
+    .attr("height", height)
+    .attr("dir", "ltr");
 
   // ראש חץ לכיוון ירושלים
   const defs = svg.append("defs");
@@ -96,12 +102,13 @@ function initAzimuthViewD3() {
       .text(`${alt}°`);
   });
 
-  // רוחות השמיים
+  // רוחות השמיים (ב-dir="ltr": start = ימינה ממזרח, end = שמאלה ממערב — ללא חיתוך במסך צר)
+  const sideGap = isNarrow ? 8 : 12;
   const directions = [
-    { label: "צפון (N)", angle: 0, yOffset: -radius - 10, align: "middle" },
-    { label: "מזרח (E)", angle: 90, xOffset: radius + 25, yOffset: 4, align: "start" },
-    { label: "דרום (S)", angle: 180, yOffset: radius + 20, align: "middle" },
-    { label: "מערב (W)", angle: 270, xOffset: -radius - 25, yOffset: 4, align: "end" }
+    { label: "צפון (N)", angle: 0, xOffset: 0, yOffset: -radius - 10, align: "middle" },
+    { label: isNarrow ? "מזרח" : "מזרח (E)", angle: 90, xOffset: radius + sideGap, yOffset: 4, align: "start" },
+    { label: "דרום (S)", angle: 180, xOffset: 0, yOffset: radius + 18, align: "middle" },
+    { label: isNarrow ? "מערב" : "מערב (W)", angle: 270, xOffset: -radius - sideGap, yOffset: 4, align: "end" }
   ];
 
   directions.forEach(d => {
@@ -109,8 +116,9 @@ function initAzimuthViewD3() {
       .attr("x", d.xOffset || 0)
       .attr("y", d.yOffset || 0)
       .attr("text-anchor", d.align)
+      .attr("direction", "rtl")
       .attr("fill", "#38bdf8")
-      .attr("font-size", "12px")
+      .attr("font-size", isNarrow ? "11px" : "12px")
       .attr("font-weight", "bold")
       .text(d.label);
 
@@ -233,21 +241,40 @@ function initAzimuthViewD3() {
       .text(`🌙 ירח (${moonCoord.azimuth.toFixed(0)}° | גובה ${moonCoord.altitude.toFixed(0)}°)`);
   }
 
-  // 6. שורת סטטוס תחתונה (כיוון ירושלים + מצב שמש וירח)
-  const statusParts = [];
-  if (jerusalemDir.isInJerusalem) {
-    statusParts.push("🕍 נמצא בירושלים");
-  } else {
-    statusParts.push(`🕍 כיוון לירושלים: ${Math.round(jerusalemDir.bearing)}° (${Math.round(jerusalemDir.distanceKm).toLocaleString()} ק"מ)`);
-  }
-  if (coord.altitude < 0) statusParts.push("☀️ השמש מתחת לאופק");
-  if (moonCoord.altitude < 0) statusParts.push("🌙 הירח מתחת לאופק");
+  // 6. שורת סטטוס תחתונה (מתפצלת אוטומטית ל-2 שורות במסך צר כדי למנוע חיתוך בצדדים)
+  const jLine = jerusalemDir.isInJerusalem
+    ? "🕍 נמצא בירושלים"
+    : `🕍 כיוון לירושלים: ${Math.round(jerusalemDir.bearing)}° (${Math.round(jerusalemDir.distanceKm).toLocaleString()} ק״מ)`;
+  const belowParts = [];
+  if (coord.altitude < 0) belowParts.push("☀️ השמש מתחת לאופק");
+  if (moonCoord.altitude < 0) belowParts.push("🌙 הירח מתחת לאופק");
 
-  g.append("text")
-    .attr("y", radius + 42)
-    .attr("text-anchor", "middle")
-    .attr("fill", "#cbd5e1")
-    .attr("font-size", "11px")
-    .attr("font-weight", "bold")
-    .text(statusParts.join("  •  "));
+  if (isNarrow && belowParts.length > 0) {
+    g.append("text")
+      .attr("y", radius + 36)
+      .attr("text-anchor", "middle")
+      .attr("direction", "rtl")
+      .attr("fill", "#6ee7b7")
+      .attr("font-size", "10.5px")
+      .attr("font-weight", "bold")
+      .text(jLine);
+    g.append("text")
+      .attr("y", radius + 52)
+      .attr("text-anchor", "middle")
+      .attr("direction", "rtl")
+      .attr("fill", "#cbd5e1")
+      .attr("font-size", "10px")
+      .attr("font-weight", "bold")
+      .text(belowParts.join("  •  "));
+  } else {
+    const statusParts = [jLine, ...belowParts];
+    g.append("text")
+      .attr("y", radius + 40)
+      .attr("text-anchor", "middle")
+      .attr("direction", "rtl")
+      .attr("fill", "#cbd5e1")
+      .attr("font-size", isNarrow ? "10.5px" : "11px")
+      .attr("font-weight", "bold")
+      .text(statusParts.join("  •  "));
+  }
 }

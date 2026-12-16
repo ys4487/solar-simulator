@@ -732,9 +732,13 @@ function bindSkyHoverTooltip() {
     tooltip.style.display = "none";
   });
 
+  dom.addEventListener("pointerdown", (e) => {
+    if (e.pointerType === "touch") tooltip.style.display = "none";
+  });
+
   dom.addEventListener("pointermove", (e) => {
-    // הסתרה בזמן גרירה או מחוץ לתצוגת התלת-ממד
-    if ((activeView !== "solar" && activeView !== "horizon") || isDraggingGround || e.buttons > 0) {
+    // במכשירי מגע (טאץ׳) לא מציגים בועת ריחוף כדי שלא תיתקע על המסך
+    if (e.pointerType === "touch" || (activeView !== "solar" && activeView !== "horizon") || isDraggingGround || e.buttons > 0) {
       tooltip.style.display = "none";
       return;
     }
@@ -810,17 +814,14 @@ function bindSkyHoverTooltip() {
 
     if (labelText) {
       tooltip.textContent = labelText;
-      tooltip.style.left = `${e.clientX}px`;
-      tooltip.style.top = `${e.clientY}px`;
       tooltip.style.display = "block";
+      const tw = tooltip.offsetWidth || 120;
+      const clampedX = Math.max(8, Math.min(window.innerWidth - tw - 20, e.clientX));
+      const clampedY = Math.max(20, Math.min(window.innerHeight - 20, e.clientY));
+      tooltip.style.left = `${clampedX}px`;
+      tooltip.style.top = `${clampedY}px`;
     } else {
       tooltip.style.display = "none";
     }
   });
 }
-
-
-
-
-
-
