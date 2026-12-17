@@ -5,8 +5,8 @@
    • Network-First עם נפילה למטמון לנתוני TLE (לוויינים), DEM (הרים) ומזג אוויר
    ========================================================================= */
 
-const CORE_CACHE = "solar-sim-core-v11";
-const RUNTIME_CACHE = "solar-sim-runtime-v11";
+const CORE_CACHE = "solar-sim-core-v12";
+const RUNTIME_CACHE = "solar-sim-runtime-v12";
 
 const CORE_ASSETS = [
   "./",

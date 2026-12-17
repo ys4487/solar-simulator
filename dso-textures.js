@@ -9,6 +9,7 @@
 
   const DEG_TO_RAD = Math.PI / 180.0;
   const RAD_TO_DEG = 180.0 / Math.PI;
+  const LOCAL_BASE = "./textures/nebulae/";
   const CDN_BASE = "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@master/nebulae/default/";
 
   // Format: [imageUrl, ra0, dec0, ra1, dec1, ra2, dec2, ra3, dec3, maxBrightness, birthJD?]
@@ -206,50 +207,61 @@
     const MAX_CONCURRENT = 6;
     const pendingList = [];
 
+    function attachLoadedTexture(e, tex) {
+      inFlight = Math.max(0, inFlight - 1);
+      tex.minFilter = THREE.LinearMipmapLinearFilter;
+      tex.magFilter = THREE.LinearFilter;
+      tex.generateMipmaps = true;
+
+      const segs = e.sizeDeg > 1.5 ? 4 : (e.sizeDeg > 0.4 ? 2 : 1);
+      const geo = buildSphericalQuadGeometry(e.c0, e.c1, e.c2, e.c3, skyR, segs);
+      const mat = new THREE.ShaderMaterial({
+        uniforms: {
+          uMap: { value: tex },
+          uOpacity: { value: 0.0 },
+          uFeather: { value: new THREE.Vector4(e.feather[0], e.feather[1], e.feather[2], e.feather[3]) },
+          uStandalone: { value: e.standalone },
+          uSkyRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 },
+          uSkyLocalUp: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyLocalUp : { value: new THREE.Vector3(0, 1, 0) }
+        },
+        vertexShader: DSO_TILE_VERT,
+        fragmentShader: DSO_TILE_FRAG,
+        transparent: true,
+        depthWrite: false,
+        blending: THREE.AdditiveBlending,
+        side: THREE.DoubleSide
+      });
+      const mesh = new THREE.Mesh(geo, mat);
+      mesh.frustumCulled = false;
+      mesh.renderOrder = -1;
+      mesh.visible = false;
+      group.add(mesh);
+
+      e.mesh = mesh;
+      e.mat = mat;
+      e.state = 2;
+    }
+
     function requestLoad(e) {
       if (e.state !== 0 || inFlight >= MAX_CONCURRENT) return;
       e.state = 1;
       inFlight++;
+      const localWebpUrl = LOCAL_BASE + e.url.replace(/\.png$/i, ".webp");
+      // טעינה מקומית ראשונה (WebP ללא תלות בסינון או ברשת) עם גיבוי אוטומטי ל-CDN רק אם קובץ מקומי חסר
       loader.load(
-        CDN_BASE + e.url,
-        (tex) => {
-          inFlight = Math.max(0, inFlight - 1);
-          tex.minFilter = THREE.LinearMipmapLinearFilter;
-          tex.magFilter = THREE.LinearFilter;
-          tex.generateMipmaps = true;
-
-          const segs = e.sizeDeg > 1.5 ? 4 : (e.sizeDeg > 0.4 ? 2 : 1);
-          const geo = buildSphericalQuadGeometry(e.c0, e.c1, e.c2, e.c3, skyR, segs);
-          const mat = new THREE.ShaderMaterial({
-            uniforms: {
-              uMap: { value: tex },
-              uOpacity: { value: 0.0 },
-              uFeather: { value: new THREE.Vector4(e.feather[0], e.feather[1], e.feather[2], e.feather[3]) },
-              uStandalone: { value: e.standalone },
-              uSkyRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 },
-              uSkyLocalUp: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyLocalUp : { value: new THREE.Vector3(0, 1, 0) }
-            },
-            vertexShader: DSO_TILE_VERT,
-            fragmentShader: DSO_TILE_FRAG,
-            transparent: true,
-            depthWrite: false,
-            blending: THREE.AdditiveBlending,
-            side: THREE.DoubleSide
-          });
-          const mesh = new THREE.Mesh(geo, mat);
-          mesh.frustumCulled = false;
-          mesh.renderOrder = -1;
-          mesh.visible = false;
-          group.add(mesh);
-
-          e.mesh = mesh;
-          e.mat = mat;
-          e.state = 2;
-        },
+        localWebpUrl,
+        (tex) => attachLoadedTexture(e, tex),
         undefined,
         () => {
-          inFlight = Math.max(0, inFlight - 1);
-          e.state = -1;
+          loader.load(
+            CDN_BASE + e.url,
+            (tex) => attachLoadedTexture(e, tex),
+            undefined,
+            () => {
+              inFlight = Math.max(0, inFlight - 1);
+              e.state = -1;
+            }
+          );
         }
       );
     }
@@ -341,6 +353,7 @@
   }
 
   global.StellariumDsoTextures = {
+    LOCAL_BASE,
     CDN_BASE,
     TILES,
     count: TILES.length,
