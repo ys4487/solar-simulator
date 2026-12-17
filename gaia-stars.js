@@ -1,6 +1,6 @@
 /* =========================================================================
    gaia-stars.js — הזרמה דינמית של כוכבי עומק אמיתיים מקטלוג Gaia DR3
-   (CDS VizieR TAP + גיבוי אוטומטי מ-ESA Gaia Archive) בזום טלסקופי במבט האופק
+   (CDS VizieR TAP תומך CORS + השהיה שקטה בעת ניתוק/חסימה) בזום טלסקופי במבט האופק
    ========================================================================= */
 
 let showGaiaDeepStars = true;
@@ -15,6 +15,8 @@ let gaiaLastMoveMs = 0;
 let gaiaLastCamDir = new THREE.Vector3(0, 1, 0);
 let gaiaLastFov = 60;
 let gaiaActiveFetches = 0;
+let gaiaConsecutiveFails = 0;
+let gaiaBackoffUntilMs = 0;
 
 const GAIA_MAX_PATCHES = 36;
 const GAIA_MAX_CONCURRENT = 2;
@@ -27,6 +29,10 @@ const _gaiaEqVec = new THREE.Vector3();
 
 function setGaiaDeepStarsVisible(v) {
   showGaiaDeepStars = Boolean(v);
+  if (showGaiaDeepStars) {
+    gaiaConsecutiveFails = 0;
+    gaiaBackoffUntilMs = 0;
+  }
   if (gaiaStarsGroup3D) gaiaStarsGroup3D.visible = showGaiaDeepStars && isGroundMode;
 }
 
@@ -128,40 +134,33 @@ function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit) {
   const radS = radiusDeg.toFixed(4);
   const magS = magCap.toFixed(2);
 
+  if (typeof navigator !== "undefined" && navigator.onLine === false) {
+    return Promise.reject(new Error("Offline"));
+  }
+
   const vizierAdql =
     `SELECT TOP ${rowLimit} Source, RA_ICRS, DE_ICRS, Gmag, "BP-RP" ` +
     `FROM "I/355/gaiadr3" ` +
     `WHERE 1=CONTAINS(POINT('ICRS', RA_ICRS, DE_ICRS), CIRCLE('ICRS', ${raS}, ${decS}, ${radS})) ` +
     `AND Gmag > 7.6 AND Gmag <= ${magS} ORDER BY Gmag ASC`;
 
-  const esaAdql =
-    `SELECT TOP ${rowLimit} source_id, ra, dec, phot_g_mean_mag, bp_rp ` +
-    `FROM gaiadr3.gaia_source ` +
-    `WHERE 1=CONTAINS(POINT('ICRS', ra, dec), CIRCLE('ICRS', ${raS}, ${decS}, ${radS})) ` +
-    `AND phot_g_mean_mag > 7.6 AND phot_g_mean_mag <= ${magS} ORDER BY phot_g_mean_mag ASC`;
-
-  const fetchJson = (baseUrl, adql) => {
-    const url = `${baseUrl}?REQUEST=doQuery&LANG=ADQL&FORMAT=json&QUERY=${encodeURIComponent(adql)}`;
-    const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-    const tid = ctrl ? setTimeout(() => ctrl.abort(), 9000) : null;
-    return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
-      .then(res => {
-        if (tid) clearTimeout(tid);
-        if (!res.ok) throw new Error(`TAP HTTP ${res.status}`);
-        return res.json();
-      })
-      .then(json => {
-        if (!json || !Array.isArray(json.data)) throw new Error("Invalid TAP JSON");
-        return json.data;
-      })
-      .catch(err => {
-        if (tid) clearTimeout(tid);
-        throw err;
-      });
-  };
-
-  return fetchJson("https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync", vizierAdql)
-    .catch(() => fetchJson("https://gea.esac.esa.int/tap-server/tap/sync", esaAdql));
+  const url = `https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=json&QUERY=${encodeURIComponent(vizierAdql)}`;
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const tid = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+    .then(res => {
+      if (tid) clearTimeout(tid);
+      if (!res.ok) throw new Error(`TAP HTTP ${res.status}`);
+      return res.json();
+    })
+    .then(json => {
+      if (!json || !Array.isArray(json.data)) throw new Error("Invalid TAP JSON");
+      return json.data;
+    })
+    .catch(err => {
+      if (tid) clearTimeout(tid);
+      throw err;
+    });
 }
 
 function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
@@ -317,6 +316,8 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
   // המתנה קצרה (240ms) אחרי שהמשתמש עצר גרירה/זום לפני שליפה
   if (nowMs - gaiaLastMoveMs < 240) return;
   if (gaiaActiveFetches >= GAIA_MAX_CONCURRENT) return;
+  if (nowMs < gaiaBackoffUntilMs) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
   // קביעת שכבת העומק ורדיוס הקונוס לפי הזום הנוכחי
   let tier, radiusDeg, magCap, rowLimit;
@@ -350,10 +351,15 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
 
   fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit)
     .then(rows => {
+      gaiaConsecutiveFails = 0;
+      gaiaBackoffUntilMs = 0;
       addGaiaPatchToScene(rows, inflightToken.centerDir, radiusDeg, tier);
     })
     .catch(() => {
-      // במקרה של אופליין/שגיאת רשת — שומרים כיסוי זמני כדי לא להציף בקשות
+      // השהיה שקטה הדרגתית (15ש׳ ← 60ש׳ ← 5דק׳) במקרה של ניתוק או חסימה כדי למנוע הצפת הקונסול
+      gaiaConsecutiveFails++;
+      const waitMs = gaiaConsecutiveFails === 1 ? 15000 : (gaiaConsecutiveFails === 2 ? 60000 : 300000);
+      gaiaBackoffUntilMs = performance.now() + waitMs;
       gaiaPatches.push({
         centerDir: inflightToken.centerDir.clone(),
         radiusDeg,
