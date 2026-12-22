@@ -1,11 +1,11 @@
 /* =========================================================================
    gaia-stars.js — הזרמה דינמית של כוכבי עומק אמיתיים מקטלוג Gaia DR3
-   (CDS VizieR TAP תומך CORS + השהיה שקטה בעת ניתוק/חסימה) בזום טלסקופי במבט האופק
+   (Harvard CfA VizieR ASU-TSV תומך CORS, ממוטב לרדיוס זום מהיר) בזום טלסקופי
    ========================================================================= */
 
 let showGaiaDeepStars = true;
 let gaiaStarsGroup3D = null;
-let gaiaPatches = [];           // אריחי שמיים שנטענו (FIFO עד 36 אריחים)
+let gaiaPatches = [];           // אריחי שמיים שנטענו (FIFO עד 48 אריחים)
 let gaiaInFlightPatches = [];   // בקשות פעילות למניעת כפילויות
 let gaiaSourceIdSet = new Set();
 let gaiaHipSpatialBuckets = null;
@@ -18,7 +18,7 @@ let gaiaActiveFetches = 0;
 let gaiaConsecutiveFails = 0;
 let gaiaBackoffUntilMs = 0;
 
-const GAIA_MAX_PATCHES = 36;
+const GAIA_MAX_PATCHES = 48;
 const GAIA_MAX_CONCURRENT = 2;
 const GAIA_SKY_RADIUS = 393; // זהה לרדיוס של קטלוג Hipparcos (zodiacRadius + 8)
 const GAIA_EPS_J2000 = 23.4392911 * DEG_TO_RAD;
@@ -128,39 +128,120 @@ function gaiaBpRpToBv(bpRp) {
   return Math.max(-0.35, Math.min(2.0, (bpRp - 0.05) * 0.72));
 }
 
+function parseVizierTsvGaiaRows(tsvText) {
+  if (typeof tsvText !== "string") throw new Error("Empty TSV");
+  const trimmed = tsvText.trim();
+  if (!trimmed || /^<!doctype|^<html/i.test(trimmed)) {
+    throw new Error("Non-TSV response");
+  }
+
+  const lines = tsvText.split(/\r?\n/);
+  let sep = "\t";
+  let headerIdx = -1;
+  let colSrc = -1, colRa = -1, colDec = -1, colMag = -1, colBpRp = -1;
+  let sawVizierComment = false;
+
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || !line.trim()) continue;
+    if (line.charCodeAt(0) === 35) { // '#'
+      sawVizierComment = true;
+      continue;
+    }
+    if (headerIdx < 0) {
+      sep = line.indexOf("\t") >= 0 ? "\t" : ";";
+      const cols = line.split(sep).map(s => s.trim());
+      for (let c = 0; c < cols.length; c++) {
+        const k = cols[c].toLowerCase();
+        if (colSrc < 0 && (k === "source" || k === "source_id")) colSrc = c;
+        else if (colRa < 0 && (k === "ra_icrs" || k === "_raj2000" || k === "ra")) colRa = c;
+        else if (colDec < 0 && (k === "de_icrs" || k === "_dej2000" || k === "dec")) colDec = c;
+        else if (colMag < 0 && (k === "gmag" || k === "phot_g_mean_mag")) colMag = c;
+        else if (colBpRp < 0 && (k === "bp-rp" || k === "bp_rp")) colBpRp = c;
+      }
+      if (colSrc < 0 || colRa < 0 || colDec < 0 || colMag < 0) {
+        throw new Error("Unexpected VizieR TSV columns");
+      }
+      headerIdx = i;
+      break;
+    }
+  }
+
+  if (headerIdx < 0) {
+    // תשובת VizieR תקינה עם 0 כוכבים בתחום המבוקש מכילה הערות # בלבד
+    if (sawVizierComment) return [];
+    throw new Error("Invalid VizieR TSV");
+  }
+
+  const rows = [];
+  for (let i = headerIdx + 1; i < lines.length; i++) {
+    const line = lines[i];
+    if (!line || !line.trim() || line.charCodeAt(0) === 35) continue;
+    if (/^[\s\-;\t]+$/.test(line)) continue; // שורת קווים מפרידים (-----)
+
+    const parts = line.split(sep);
+    if (parts.length <= Math.max(colSrc, colRa, colDec, colMag)) continue;
+
+    const srcId = parts[colSrc].trim();
+    const ra = parseFloat(parts[colRa]);
+    const dec = parseFloat(parts[colDec]);
+    const mag = parseFloat(parts[colMag]);
+    if (!srcId || isNaN(ra) || isNaN(dec) || isNaN(mag)) continue;
+
+    let bpRp = null;
+    if (colBpRp >= 0 && colBpRp < parts.length) {
+      const v = parseFloat(parts[colBpRp]);
+      if (!isNaN(v)) bpRp = v;
+    }
+    rows.push([srcId, ra, dec, mag, bpRp]);
+  }
+
+  rows.sort((a, b) => a[3] - b[3]);
+  return rows;
+}
+
+function fetchWithTimeout(url, timeoutMs) {
+  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
+  const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+    .then(res => {
+      if (tid) clearTimeout(tid);
+      return res;
+    })
+    .catch(err => {
+      if (tid) clearTimeout(tid);
+      throw err;
+    });
+}
+
 function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit) {
   const raS = raDeg.toFixed(5);
   const decS = decDeg.toFixed(5);
-  const radS = radiusDeg.toFixed(4);
+  const radArcmin = (radiusDeg * 60.0).toFixed(2);
   const magS = magCap.toFixed(2);
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
     return Promise.reject(new Error("Offline"));
   }
 
-  const vizierAdql =
-    `SELECT TOP ${rowLimit} Source, RA_ICRS, DE_ICRS, Gmag, "BP-RP" ` +
-    `FROM "I/355/gaiadr3" ` +
-    `WHERE 1=CONTAINS(POINT('ICRS', RA_ICRS, DE_ICRS), CIRCLE('ICRS', ${raS}, ${decS}, ${radS})) ` +
-    `AND Gmag > 7.6 AND Gmag <= ${magS} ORDER BY Gmag ASC`;
+  // שרת Harvard CfA VizieR Mirror (ASU-TSV, תומך CORS ישיר וזמין ברציפות)
+  const harvardUrl =
+    "https://vizier.cfa.harvard.edu/viz-bin/asu-tsv" +
+    "?-source=I/355/gaiadr3" +
+    "&-oc.form=dec" +
+    `&-c=${encodeURIComponent(`${raS},${decS}`)}` +
+    `&-c.rm=${radArcmin}` +
+    "&-out=Source&-out=RA_ICRS&-out=DE_ICRS&-out=Gmag&-out=BP-RP" +
+    `&Gmag=7.6..${magS}` +
+    "&-sort=Gmag" +
+    `&-out.max=${rowLimit}`;
 
-  const url = `https://tapvizier.cds.unistra.fr/TAPVizieR/tap/sync?REQUEST=doQuery&LANG=ADQL&FORMAT=json&QUERY=${encodeURIComponent(vizierAdql)}`;
-  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const tid = ctrl ? setTimeout(() => ctrl.abort(), 12000) : null;
-  return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
+  return fetchWithTimeout(harvardUrl, 22000)
     .then(res => {
-      if (tid) clearTimeout(tid);
-      if (!res.ok) throw new Error(`TAP HTTP ${res.status}`);
-      return res.json();
+      if (!res.ok) throw new Error(`VizieR Harvard HTTP ${res.status}`);
+      return res.text();
     })
-    .then(json => {
-      if (!json || !Array.isArray(json.data)) throw new Error("Invalid TAP JSON");
-      return json.data;
-    })
-    .catch(err => {
-      if (tid) clearTimeout(tid);
-      throw err;
-    });
+    .then(tsv => parseVizierTsvGaiaRows(tsv));
 }
 
 function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
@@ -260,7 +341,7 @@ function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
     stars: keptStars
   });
 
-  // פינוי אריח ישן אם עוברים את תקרת הזיכרון (36 אריחים)
+  // פינוי אריח ישן אם עוברים את תקרת הזיכרון (48 אריחים)
   while (gaiaPatches.length > GAIA_MAX_PATCHES) {
     const old = gaiaPatches.shift();
     if (old.mesh) {
@@ -291,7 +372,8 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
   );
 
   grp.visible = active && fovNow < 22.0;
-  if (!active || fovNow >= 15.0) return;
+  // עד שדה 4.5° קטלוג stars.14.json מכסה כבר את כל הכוכבים הנראים (עד בהירות ~10)
+  if (!active || fovNow >= 4.5) return;
 
   threeCamera.getWorldDirection(_gaiaCamFwdW);
   const invZQuat = threeZodiacGroup.quaternion.clone().invert();
@@ -313,28 +395,33 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
     return;
   }
 
-  // המתנה קצרה (240ms) אחרי שהמשתמש עצר גרירה/זום לפני שליפה
-  if (nowMs - gaiaLastMoveMs < 240) return;
+  // המתנה קצרה (320ms) אחרי שהמשתמש עצר גרירה/זום לפני שליפה
+  if (nowMs - gaiaLastMoveMs < 320) return;
   if (gaiaActiveFetches >= GAIA_MAX_CONCURRENT) return;
   if (nowMs < gaiaBackoffUntilMs) return;
   if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
-  // קביעת שכבת העומק ורדיוס הקונוס לפי הזום הנוכחי
+  // קביעת שכבת העומק (4 מדרגות ממוקדות) — שטח סריקה קטן (≤5.3 מעלות²) לתגובה מהירה של 2–6 שנ׳ ב-VizieR
   let tier, radiusDeg, magCap, rowLimit;
-  if (fovNow >= 3.2) {
+  if (fovNow >= 2.2) {
     tier = 1;
-    radiusDeg = Math.min(7.5, Math.max(2.6, fovNow * 0.92));
-    magCap = Math.min(12.2, Math.max(10.8, magLimitNow + 0.8));
-    rowLimit = 1600;
-  } else if (fovNow >= 0.7) {
+    radiusDeg = Math.min(1.30, Math.max(0.85, fovNow * 0.36));
+    magCap = Math.min(12.2, Math.max(10.8, magLimitNow + 0.7));
+    rowLimit = 1000;
+  } else if (fovNow >= 1.0) {
     tier = 2;
-    radiusDeg = Math.min(3.2, Math.max(0.85, fovNow * 1.15));
-    magCap = Math.min(14.2, Math.max(12.4, magLimitNow + 0.8));
-    rowLimit = 1800;
-  } else {
+    radiusDeg = Math.min(1.05, Math.max(0.55, fovNow * 0.58));
+    magCap = Math.min(13.8, Math.max(12.2, magLimitNow + 0.7));
+    rowLimit = 1300;
+  } else if (fovNow >= 0.35) {
     tier = 3;
-    radiusDeg = Math.min(0.95, Math.max(0.10, fovNow * 1.35));
-    magCap = Math.min(16.0, Math.max(14.0, magLimitNow + 0.9));
+    radiusDeg = Math.min(0.65, Math.max(0.25, fovNow * 0.80));
+    magCap = Math.min(15.2, Math.max(13.6, magLimitNow + 0.8));
+    rowLimit = 1600;
+  } else {
+    tier = 4;
+    radiusDeg = Math.min(0.32, Math.max(0.08, fovNow * 1.10));
+    magCap = Math.min(16.0, Math.max(14.8, magLimitNow + 0.9));
     rowLimit = 1800;
   }
 
@@ -360,15 +447,6 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
       gaiaConsecutiveFails++;
       const waitMs = gaiaConsecutiveFails === 1 ? 15000 : (gaiaConsecutiveFails === 2 ? 60000 : 300000);
       gaiaBackoffUntilMs = performance.now() + waitMs;
-      gaiaPatches.push({
-        centerDir: inflightToken.centerDir.clone(),
-        radiusDeg,
-        cosCover: inflightToken.cosCover,
-        cosBound: inflightToken.cosCover,
-        tier,
-        mesh: null,
-        stars: []
-      });
     })
     .finally(() => {
       gaiaActiveFetches = Math.max(0, gaiaActiveFetches - 1);
