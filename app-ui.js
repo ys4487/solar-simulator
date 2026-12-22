@@ -2577,7 +2577,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v11");
+    const cache = await caches.open("solar-sim-runtime-v12");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];

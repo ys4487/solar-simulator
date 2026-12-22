@@ -301,7 +301,6 @@ function ensureConstellationArtLoaded() {
   }
 
   const bases = [
-    "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v1.2/skycultures/western/",
     "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v0.22.2/skycultures/western/",
     "https://cdn.jsdelivr.net/gh/Stellarium/stellarium@v23.4/skycultures/western/"
   ];
