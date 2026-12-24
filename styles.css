@@ -589,3 +589,98 @@ body.ar-camera-active #belowHorizonBanner {
 #arCameraVideo {
   transition: opacity 0.35s ease;
 }
+
+/* === פס עומק זום אנכי ודינמי במבט אופק (נמתח לפי הגובה הפנוי) === */
+#horizonZoomRail {
+  width: 3.2rem;
+  transition: top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
+              opacity 0.25s ease;
+}
+#horizonZoomRail .zoom-rail-thumb {
+  transition: transform 0.14s ease, box-shadow 0.14s ease, border-color 0.14s ease;
+}
+#horizonZoomRail #zoomRailTrack:hover .zoom-rail-thumb,
+#horizonZoomRail.zoom-rail-dragging .zoom-rail-thumb {
+  transform: translate(-50%, 50%) scale(1.22);
+  border-color: #fbbf24;
+  box-shadow: 0 0 14px rgba(251, 191, 36, 0.9);
+}
+.zoom-rail-tick-notch {
+  position: absolute;
+  left: -3px;
+  right: -3px;
+  height: 1px;
+  background: rgba(148, 163, 184, 0.55);
+  transform: translateY(50%);
+}
+.zoom-rail-labels {
+  opacity: 0;
+  transform: translateX(-6px);
+  pointer-events: none;
+  transition: opacity 0.18s ease, transform 0.18s ease;
+}
+#horizonZoomRail:hover .zoom-rail-labels,
+#horizonZoomRail.zoom-rail-dragging .zoom-rail-labels {
+  opacity: 1;
+  transform: translateX(0);
+  pointer-events: auto;
+}
+.zoom-rail-tick-btn {
+  position: absolute;
+  left: 0;
+  transform: translateY(50%);
+  padding: 0.12rem 0.45rem;
+  border-radius: 0.45rem;
+  background: rgba(9, 15, 31, 0.92);
+  border: 1px solid rgba(56, 189, 248, 0.32);
+  color: #cbd5e1;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1.2;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.45);
+  transition: background-color 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+.zoom-rail-tick-btn:hover {
+  background: rgba(14, 116, 144, 0.45);
+  border-color: rgba(125, 211, 252, 0.85);
+  color: #ffffff;
+}
+.zoom-rail-tick-btn.is-active-stage {
+  border-color: rgba(251, 191, 36, 0.85);
+  color: #fde68a;
+  background: rgba(30, 41, 74, 0.95);
+}
+#horizonZoomRail.zoom-rail-compact {
+  padding-top: 0.35rem;
+  padding-bottom: 0.35rem;
+}
+#horizonZoomRail.zoom-rail-compact .zoom-rail-btn {
+  width: 1.5rem;
+  height: 1.5rem;
+  font-size: 0.78rem;
+}
+#horizonZoomRail.zoom-rail-compact .zoom-rail-mag {
+  display: none;
+}
+#horizonZoomRail.zoom-rail-compact .zoom-rail-readout {
+  margin-top: 0.25rem;
+  padding-top: 0.25rem;
+}
+#horizonZoomRail.zoom-rail-ultra-compact .zoom-rail-labels {
+  display: none !important;
+}
+@media (max-width: 640px) {
+  #horizonZoomRail {
+    left: 0.5rem !important;
+    width: 2.75rem;
+    padding-left: 0.25rem;
+    padding-right: 0.25rem;
+  }
+  #horizonZoomRail .zoom-rail-btn {
+    width: 1.65rem;
+    height: 1.65rem;
+  }
+}

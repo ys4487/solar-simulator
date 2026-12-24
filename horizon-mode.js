@@ -510,6 +510,8 @@ function enterGroundHorizonMode() {
   applySpaceRealSizes(false);
   applyHorizonCleanSky();
   if (typeof applyChazalSkyVisibility === "function") applyChazalSkyVisibility();
+  if (typeof initHorizonZoomRailUI === "function") initHorizonZoomRailUI();
+  if (typeof updateHorizonZoomRailUI === "function") updateHorizonZoomRailUI(60, 4.5, true);
 
   if (threeAmbientLight) threeAmbientLight.intensity = 0.0;
 }
@@ -1426,6 +1428,11 @@ function updateGroundHorizonCamera() {
       if (typeof updateGaiaDeepStars3D === "function") {
         updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, currentStarMagLimit);
       }
+      if (typeof updateHorizonZoomRailUI === "function") {
+        updateHorizonZoomRailUI(fovNow, currentStarMagLimit, false);
+      }
+    } else if (typeof updateHorizonZoomRailUI === "function" && threeCamera) {
+      updateHorizonZoomRailUI(threeCamera.fov, null, false);
     }
   }
 
@@ -1656,4 +1663,266 @@ function findNearestSunMoonInHorizon(rayWorldDir, fovDeg) {
     }
   }
   return bestMesh;
+}
+
+
+/* =========================================================================
+   פס עומק זום אנכי ואינטראקטיבי (לוגריתמי 85° עד 0.00003°) + חיווי Gaia DR3
+   ========================================================================= */
+const ZOOM_RAIL_MAX_FOV = 85.0;
+const ZOOM_RAIL_MIN_FOV = 0.00003;
+const ZOOM_RAIL_LOG_MAX = Math.log(ZOOM_RAIL_MAX_FOV);
+const ZOOM_RAIL_LOG_SPAN = Math.log(ZOOM_RAIL_MAX_FOV) - Math.log(ZOOM_RAIL_MIN_FOV);
+
+const ZOOM_RAIL_LANDMARKS = [
+  { fov: 60.0,   label: "עין 60°" },
+  { fov: 6.0,    label: "משקפת 6°" },
+  { fov: 1.0,    label: "טלסקופ 1°" },
+  { fov: 0.1,    label: "עומק 6′" },
+  { fov: 0.005,  label: "פלנטרי 18″" },
+  { fov: 0.0003, label: "קיצוני 1″" }
+];
+
+let horizonZoomRailInitialized = false;
+let isDraggingZoomRail = false;
+let zoomRailHoldDir = 0; // +1 zoom in, -1 zoom out, 0 idle
+let zoomRailHoldRaf = null;
+let zoomRailHoldLastMs = 0;
+let lastZoomRailPctStr = "";
+let lastZoomRailFovStr = "";
+let lastZoomRailMagStr = "";
+let lastZoomRailResetVis = null;
+let lastZoomRailStageIdx = -1;
+
+function fovToZoomRailFrac(fovDeg) {
+  const f = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, Number(fovDeg) || 60));
+  return Math.max(0, Math.min(1, (ZOOM_RAIL_LOG_MAX - Math.log(f)) / ZOOM_RAIL_LOG_SPAN));
+}
+
+function zoomRailFracToFov(frac) {
+  const t = Math.max(0, Math.min(1, Number(frac) || 0));
+  return Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, Math.exp(ZOOM_RAIL_LOG_MAX - t * ZOOM_RAIL_LOG_SPAN)));
+}
+
+function formatZoomRailFov(fovDeg) {
+  if (fovDeg >= 10) return `${Math.round(fovDeg)}°`;
+  if (fovDeg >= 1) return `${fovDeg.toFixed(1)}°`;
+  const arcmin = fovDeg * 60.0;
+  if (arcmin >= 10) return `${Math.round(arcmin)}′`;
+  if (arcmin >= 1) return `${arcmin.toFixed(1)}′`;
+  const arcsec = arcmin * 60.0;
+  if (arcsec >= 10) return `${Math.round(arcsec)}″`;
+  return `${arcsec.toFixed(1)}″`;
+}
+
+function setHorizonZoomFromRail(targetFovDeg, smoothAuto = false) {
+  if (!isGroundMode) return;
+  groundPendingAutoZoomFov = null;
+  isAutoZoomTransition = Boolean(smoothAuto);
+  groundTargetFov = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, targetFovDeg));
+}
+
+function updateHorizonZoomGaiaBadge() {
+  const pill = document.getElementById("horizonGaiaStatusPill");
+  if (!pill) return;
+  const st = (typeof getGaiaLoadingState === "function") ? getGaiaLoadingState() : null;
+  const show = Boolean(isGroundMode && activeView === "horizon" && st && st.activeFetches > 0);
+  pill.classList.toggle("hidden", !show);
+}
+
+function updateHorizonZoomRailUI(fovNow, magLimitNow, force = false) {
+  const rail = document.getElementById("horizonZoomRail");
+  if (!rail || rail.classList.contains("hidden")) return;
+
+  const frac = fovToZoomRailFrac(fovNow);
+  const pct = (frac * 100).toFixed(2) + "%";
+  if (force || pct !== lastZoomRailPctStr) {
+    lastZoomRailPctStr = pct;
+    const fillEl = document.getElementById("zoomRailFill");
+    const thumbEl = document.getElementById("zoomRailThumb");
+    const trackEl = document.getElementById("zoomRailTrack");
+    if (fillEl) fillEl.style.height = pct;
+    if (thumbEl) thumbEl.style.bottom = pct;
+    if (trackEl) trackEl.setAttribute("aria-valuenow", String(Math.round(frac * 100)));
+  }
+
+  const fovStr = formatZoomRailFov(fovNow);
+  if (force || fovStr !== lastZoomRailFovStr) {
+    lastZoomRailFovStr = fovStr;
+    const fovEl = document.getElementById("zoomRailFovVal");
+    if (fovEl) fovEl.textContent = fovStr;
+  }
+
+  if (typeof magLimitNow === "number" && !isNaN(magLimitNow)) {
+    const magStr = magLimitNow < 1.8 ? "יום" : `m ${magLimitNow.toFixed(1)}`;
+    if (force || magStr !== lastZoomRailMagStr) {
+      lastZoomRailMagStr = magStr;
+      const magEl = document.getElementById("zoomRailMagVal");
+      if (magEl) magEl.textContent = magStr;
+    }
+  }
+
+  const showReset = Math.abs(fovNow - 60.0) > 2.5;
+  if (force || showReset !== lastZoomRailResetVis) {
+    lastZoomRailResetVis = showReset;
+    const btnReset = document.getElementById("btnZoomRailReset");
+    if (btnReset) btnReset.classList.toggle("hidden", !showReset);
+  }
+
+  // הדגשת התחנה הקרובה ביותר בשנתות
+  let nearestIdx = 0;
+  let bestDist = Infinity;
+  const logF = Math.log(Math.max(ZOOM_RAIL_MIN_FOV, fovNow));
+  for (let i = 0; i < ZOOM_RAIL_LANDMARKS.length; i++) {
+    const d = Math.abs(logF - Math.log(ZOOM_RAIL_LANDMARKS[i].fov));
+    if (d < bestDist) { bestDist = d; nearestIdx = i; }
+  }
+  if (force || nearestIdx !== lastZoomRailStageIdx) {
+    lastZoomRailStageIdx = nearestIdx;
+    const lblHost = document.getElementById("zoomRailTickLabels");
+    if (lblHost) {
+      const btns = lblHost.querySelectorAll(".zoom-rail-tick-btn");
+      btns.forEach((b, idx) => b.classList.toggle("is-active-stage", idx === nearestIdx));
+    }
+  }
+
+  updateHorizonZoomGaiaBadge();
+}
+
+function initHorizonZoomRailUI() {
+  if (horizonZoomRailInitialized) return;
+  const rail = document.getElementById("horizonZoomRail");
+  const track = document.getElementById("zoomRailTrack");
+  const ticksHost = document.getElementById("zoomRailTicks");
+  const labelsHost = document.getElementById("zoomRailTickLabels");
+  const btnIn = document.getElementById("btnZoomRailIn");
+  const btnOut = document.getElementById("btnZoomRailOut");
+  const btnReset = document.getElementById("btnZoomRailReset");
+  if (!rail || !track) return;
+  horizonZoomRailInitialized = true;
+
+  // יצירת השנתות ותגיות הקפיצה המהירה על גבי הסולם הלוגריתמי
+  if (ticksHost && labelsHost) {
+    ticksHost.innerHTML = "";
+    labelsHost.innerHTML = "";
+    ZOOM_RAIL_LANDMARKS.forEach(lm => {
+      const pct = (fovToZoomRailFrac(lm.fov) * 100).toFixed(2) + "%";
+      const notch = document.createElement("span");
+      notch.className = "zoom-rail-tick-notch";
+      notch.style.bottom = pct;
+      ticksHost.appendChild(notch);
+
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "zoom-rail-tick-btn";
+      btn.style.bottom = pct;
+      btn.textContent = lm.label;
+      btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+      btn.addEventListener("click", (e) => {
+        e.stopPropagation();
+        setHorizonZoomFromRail(lm.fov, true);
+      });
+      labelsHost.appendChild(btn);
+    });
+  }
+
+  // מניעת זליגת אירועי מגע/גרירה אל הקנבס התלת-ממדי שמתחת לפס
+  rail.addEventListener("pointerdown", (e) => e.stopPropagation());
+  rail.addEventListener("click", (e) => e.stopPropagation());
+  rail.addEventListener("wheel", (e) => {
+    if (!isGroundMode) return;
+    e.preventDefault();
+    e.stopPropagation();
+    groundPendingAutoZoomFov = null;
+    isAutoZoomTransition = false;
+    const step = Math.max(-1, Math.min(1, e.deltaY / 100));
+    groundTargetFov = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, groundTargetFov * Math.pow(1.065, step)));
+  }, { passive: false });
+
+  const applyClientYToZoom = (clientY) => {
+    const rect = track.getBoundingClientRect();
+    if (rect.height <= 4) return;
+    const frac = 1.0 - (clientY - rect.top) / rect.height;
+    setHorizonZoomFromRail(zoomRailFracToFov(frac), false);
+  };
+
+  track.addEventListener("pointerdown", (e) => {
+    e.preventDefault();
+    e.stopPropagation();
+    isDraggingZoomRail = true;
+    rail.classList.add("zoom-rail-dragging");
+    try { track.setPointerCapture(e.pointerId); } catch (err) {}
+    applyClientYToZoom(e.clientY);
+  });
+
+  track.addEventListener("pointermove", (e) => {
+    if (!isDraggingZoomRail) return;
+    e.preventDefault();
+    e.stopPropagation();
+    applyClientYToZoom(e.clientY);
+  });
+
+  const endRailDrag = (e) => {
+    if (!isDraggingZoomRail) return;
+    isDraggingZoomRail = false;
+    rail.classList.remove("zoom-rail-dragging");
+    try { track.releasePointerCapture(e.pointerId); } catch (err) {}
+  };
+  track.addEventListener("pointerup", endRailDrag);
+  track.addEventListener("pointercancel", endRailDrag);
+
+  // זום רציף בלחיצה ממושכת או צעד קבוע בלחיצה קצרה על + ו--
+  const stopHoldZoom = () => {
+    zoomRailHoldDir = 0;
+    if (zoomRailHoldRaf) {
+      cancelAnimationFrame(zoomRailHoldRaf);
+      zoomRailHoldRaf = null;
+    }
+  };
+
+  const startHoldZoom = (dir) => {
+    if (!isGroundMode) return;
+    stopHoldZoom();
+    // צעד מיידי עדין בלחיצה
+    setHorizonZoomFromRail(groundTargetFov * (dir > 0 ? 0.72 : 1.39), false);
+    zoomRailHoldDir = dir;
+    zoomRailHoldLastMs = performance.now();
+    const holdStartMs = zoomRailHoldLastMs;
+
+    const stepHold = (now) => {
+      if (zoomRailHoldDir === 0 || !isGroundMode) {
+        stopHoldZoom();
+        return;
+      }
+      const dt = Math.min(0.05, Math.max(0.004, (now - zoomRailHoldLastMs) / 1000));
+      zoomRailHoldLastMs = now;
+      // מתחיל האצה רציפה לאחר 220ms של לחיצה ממושכת
+      if (now - holdStartMs > 220) {
+        const rate = 2.1; // יחידות לוגריתם לשנייה
+        const nextFov = groundTargetFov * Math.exp(-zoomRailHoldDir * rate * dt);
+        setHorizonZoomFromRail(nextFov, false);
+      }
+      zoomRailHoldRaf = requestAnimationFrame(stepHold);
+    };
+    zoomRailHoldRaf = requestAnimationFrame(stepHold);
+  };
+
+  if (btnIn) {
+    btnIn.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); startHoldZoom(+1); });
+    btnIn.addEventListener("pointerup", stopHoldZoom);
+    btnIn.addEventListener("pointercancel", stopHoldZoom);
+    btnIn.addEventListener("pointerleave", stopHoldZoom);
+  }
+  if (btnOut) {
+    btnOut.addEventListener("pointerdown", (e) => { e.preventDefault(); e.stopPropagation(); startHoldZoom(-1); });
+    btnOut.addEventListener("pointerup", stopHoldZoom);
+    btnOut.addEventListener("pointercancel", stopHoldZoom);
+    btnOut.addEventListener("pointerleave", stopHoldZoom);
+  }
+  if (btnReset) {
+    btnReset.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setHorizonZoomFromRail(60.0, true);
+    });
+  }
 }

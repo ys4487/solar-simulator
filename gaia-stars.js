@@ -1,6 +1,6 @@
 /* =========================================================================
    gaia-stars.js — הזרמה דינמית של כוכבי עומק אמיתיים מקטלוג Gaia DR3
-   (Harvard CfA VizieR ASU-TSV תומך CORS, ממוטב לרדיוס זום מהיר) בזום טלסקופי
+   (Harvard CfA VizieR ASU-TSV תומך CORS, 4 מדרגות ממוטבות + קיזוז תנועה + ביטול חכם)
    ========================================================================= */
 
 let showGaiaDeepStars = true;
@@ -27,17 +27,61 @@ const _gaiaCamFwdW = new THREE.Vector3();
 const _gaiaLocalFwd = new THREE.Vector3();
 const _gaiaEqVec = new THREE.Vector3();
 
+function notifyGaiaLoadingUi() {
+  if (typeof updateHorizonZoomGaiaBadge === "function") {
+    updateHorizonZoomGaiaBadge();
+  }
+}
+
+function getGaiaLoadingState() {
+  return {
+    activeFetches: gaiaActiveFetches,
+    loadedStars: gaiaSourceIdSet.size,
+    enabled: showGaiaDeepStars,
+    offline: typeof navigator !== "undefined" && navigator.onLine === false,
+    inBackoff: performance.now() < gaiaBackoffUntilMs
+  };
+}
+
+function abortStaleGaiaRequests(currentDir, desiredTier, abortAll = false) {
+  if (!gaiaInFlightPatches.length) return;
+  for (let i = 0; i < gaiaInFlightPatches.length; i++) {
+    const tok = gaiaInFlightPatches[i];
+    if (!tok || tok.abortedByStale || !tok.controller) continue;
+    let shouldAbort = abortAll;
+    if (!shouldAbort && typeof desiredTier === "number" && desiredTier > tok.tier) {
+      // המשתמש כבר העמיק למדרגה עמוקה יותר — מבטל את הבקשה הרחבה והישנה כדי לפנות תור מיד
+      shouldAbort = true;
+    }
+    if (!shouldAbort && currentDir && tok.centerDir) {
+      const maxAngDeg = Math.max(1.5, (tok.radiusDeg || 1.0) * 1.45);
+      if (currentDir.dot(tok.centerDir) < Math.cos(maxAngDeg * DEG_TO_RAD)) {
+        shouldAbort = true;
+      }
+    }
+    if (shouldAbort) {
+      tok.abortedByStale = true;
+      try { tok.controller.abort(); } catch (e) {}
+    }
+  }
+}
+
 function setGaiaDeepStarsVisible(v) {
   showGaiaDeepStars = Boolean(v);
   if (showGaiaDeepStars) {
     gaiaConsecutiveFails = 0;
     gaiaBackoffUntilMs = 0;
+  } else {
+    abortStaleGaiaRequests(null, null, true);
   }
   if (gaiaStarsGroup3D) gaiaStarsGroup3D.visible = showGaiaDeepStars && isGroundMode;
+  notifyGaiaLoadingUi();
 }
 
 function resetGaiaStarsForSpaceMode() {
+  abortStaleGaiaRequests(null, null, true);
   if (gaiaStarsGroup3D) gaiaStarsGroup3D.visible = false;
+  notifyGaiaLoadingUi();
 }
 
 function ensureGaiaGroup3D() {
@@ -200,9 +244,9 @@ function parseVizierTsvGaiaRows(tsvText) {
   return rows;
 }
 
-function fetchWithTimeout(url, timeoutMs) {
-  const ctrl = typeof AbortController !== "undefined" ? new AbortController() : null;
-  const tid = ctrl ? setTimeout(() => ctrl.abort(), timeoutMs) : null;
+function fetchWithTimeout(url, timeoutMs, externalCtrl) {
+  const ctrl = externalCtrl || (typeof AbortController !== "undefined" ? new AbortController() : null);
+  const tid = ctrl ? setTimeout(() => { try { ctrl.abort(); } catch (e) {} }, timeoutMs) : null;
   return fetch(url, ctrl ? { signal: ctrl.signal } : undefined)
     .then(res => {
       if (tid) clearTimeout(tid);
@@ -214,7 +258,7 @@ function fetchWithTimeout(url, timeoutMs) {
     });
 }
 
-function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit) {
+function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit, externalCtrl) {
   const raS = raDeg.toFixed(5);
   const decS = decDeg.toFixed(5);
   const radArcmin = (radiusDeg * 60.0).toFixed(2);
@@ -236,7 +280,7 @@ function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit) {
     "&-sort=Gmag" +
     `&-out.max=${rowLimit}`;
 
-  return fetchWithTimeout(harvardUrl, 22000)
+  return fetchWithTimeout(harvardUrl, 22000, externalCtrl)
     .then(res => {
       if (!res.ok) throw new Error(`VizieR Harvard HTTP ${res.status}`);
       return res.text();
@@ -246,7 +290,7 @@ function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit) {
 
 function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
   const grp = ensureGaiaGroup3D();
-  if (!grp || !realStarsMat || !Array.isArray(rows) || !rows.length) return;
+  if (!grp || !realStarsMat || !Array.isArray(rows)) return;
 
   rebuildHipSpatialBucketsIfNeeded();
 
@@ -395,13 +439,18 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
     return;
   }
 
+  // עצירת שליפה בהאצת זמן (> ×1 קדימה או אחורה) כדי לא לבזבז בקשות על שמיים חולפים
+  const curSpeedLvl = (typeof timeSpeedLevel === "number") ? Math.abs(timeSpeedLevel) : 1;
+  if (curSpeedLvl > 1) {
+    abortStaleGaiaRequests(null, null, true);
+    return;
+  }
+
   // המתנה קצרה (320ms) אחרי שהמשתמש עצר גרירה/זום לפני שליפה
   if (nowMs - gaiaLastMoveMs < 320) return;
-  if (gaiaActiveFetches >= GAIA_MAX_CONCURRENT) return;
-  if (nowMs < gaiaBackoffUntilMs) return;
-  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
 
   // קביעת שכבת העומק (4 מדרגות ממוקדות) — שטח סריקה קטן (≤5.3 מעלות²) לתגובה מהירה של 2–6 שנ׳ ב-VizieR
+  // רצפת רדיוס מוגדלת במדרגות 3–4 (0.35° / 0.20°) למניעת בריחת השמיים בזמן אמת בזום עמוק
   let tier, radiusDeg, magCap, rowLimit;
   if (fovNow >= 2.2) {
     tier = 1;
@@ -415,34 +464,66 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
     rowLimit = 1300;
   } else if (fovNow >= 0.35) {
     tier = 3;
-    radiusDeg = Math.min(0.65, Math.max(0.25, fovNow * 0.80));
+    radiusDeg = Math.min(0.65, Math.max(0.35, fovNow * 0.80));
     magCap = Math.min(15.2, Math.max(13.6, magLimitNow + 0.8));
     rowLimit = 1600;
   } else {
     tier = 4;
-    radiusDeg = Math.min(0.32, Math.max(0.08, fovNow * 1.10));
+    radiusDeg = Math.min(0.35, Math.max(0.20, fovNow * 1.10));
     magCap = Math.min(16.0, Math.max(14.8, magLimitNow + 0.9));
     rowLimit = 1800;
   }
 
+  // ביטול חכם של בקשות קודמות ממדרגה רחבה יותר או מאזור שמיים שכבר עזבנו
+  abortStaleGaiaRequests(_gaiaLocalFwd, tier, false);
+
+  if (gaiaActiveFetches >= GAIA_MAX_CONCURRENT) return;
+  if (nowMs < gaiaBackoffUntilMs) return;
+  if (typeof navigator !== "undefined" && navigator.onLine === false) return;
   if (isSkyPatchAlreadyCovered(_gaiaLocalFwd, tier)) return;
 
   const { raDeg, decDeg } = gaiaLocalDirToRaDec(_gaiaLocalFwd);
+
+  // קיזוז חכם קדימה בכיוון התנועה השמיימית (Lead) כשהזמן רץ ב-×1 והמצלמה לא נעולה על עצם
+  let queryRaDeg = raDeg;
+  let queryCenterDir = _gaiaLocalFwd.clone();
+  const isUnlockedRealTime = Boolean(
+    (typeof isPlaying !== "undefined" && isPlaying) &&
+    curSpeedLvl === 1 &&
+    (typeof isGroundLockActive === "undefined" || !isGroundLockActive)
+  );
+  if (isUnlockedRealTime) {
+    const dirSign = (typeof timeSpeedLevel === "number" && timeSpeedLevel < 0) ? -1 : 1;
+    const cosDec = Math.max(0.2, Math.cos(decDeg * DEG_TO_RAD));
+    const maxLeadDeg = Math.min(0.035, radiusDeg * 0.22);
+    const leadRaDeg = dirSign * Math.min(maxLeadDeg / cosDec, 0.15);
+    queryRaDeg = ((raDeg + leadRaDeg) % 360 + 360) % 360;
+    queryCenterDir = gaiaRaDecToLocalDir(queryRaDeg, decDeg);
+  }
+
+  const reqCtrl = typeof AbortController !== "undefined" ? new AbortController() : null;
   const inflightToken = {
-    centerDir: _gaiaLocalFwd.clone(),
+    centerDir: queryCenterDir,
+    radiusDeg,
     cosCover: Math.cos(Math.max(0.05, radiusDeg * 0.48) * DEG_TO_RAD),
-    tier
+    tier,
+    controller: reqCtrl,
+    abortedByStale: false
   };
   gaiaInFlightPatches.push(inflightToken);
   gaiaActiveFetches++;
+  notifyGaiaLoadingUi();
 
-  fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit)
+  fetchGaiaTapRows(queryRaDeg, decDeg, radiusDeg, magCap, rowLimit, reqCtrl)
     .then(rows => {
+      if (inflightToken.abortedByStale) return;
       gaiaConsecutiveFails = 0;
       gaiaBackoffUntilMs = 0;
       addGaiaPatchToScene(rows, inflightToken.centerDir, radiusDeg, tier);
     })
     .catch(() => {
+      // ביטול יזום שלנו בגלל זום מהיר אינו נחשב תקלת שרת ולא מפעיל Backoff
+      if (inflightToken.abortedByStale) return;
       // השהיה שקטה הדרגתית (15ש׳ ← 60ש׳ ← 5דק׳) במקרה של ניתוק או חסימה כדי למנוע הצפת הקונסול
       gaiaConsecutiveFails++;
       const waitMs = gaiaConsecutiveFails === 1 ? 15000 : (gaiaConsecutiveFails === 2 ? 60000 : 300000);
@@ -452,6 +533,7 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
       gaiaActiveFetches = Math.max(0, gaiaActiveFetches - 1);
       const idx = gaiaInFlightPatches.indexOf(inflightToken);
       if (idx >= 0) gaiaInFlightPatches.splice(idx, 1);
+      notifyGaiaLoadingUi();
     });
 }
 
@@ -490,5 +572,3 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
   }
   return best;
 }
-
-

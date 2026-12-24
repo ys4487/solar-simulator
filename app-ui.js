@@ -634,6 +634,7 @@ function switchView(viewName) {
   const solarBtnRow = document.getElementById("solarBtnRow");
   const horizonBtnRow = document.getElementById("horizonBtnRow");
   const toggleHudBtn = document.getElementById("btnToggleBottomHud");
+  const zoomRailEl = document.getElementById("horizonZoomRail");
   if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
   document.getElementById("skySearchPanel")?.classList.add("hidden");
   document.getElementById("obsToolsPanel")?.classList.add("hidden");
@@ -645,6 +646,7 @@ function switchView(viewName) {
     }
     solarControls.classList.remove("hidden");
     if (horizonControls) horizonControls.classList.add("hidden");
+    if (zoomRailEl) zoomRailEl.classList.add("hidden");
     if (toggleHudBtn) toggleHudBtn.classList.remove("hidden");
     initSolarSystem3D();
     if (typeof applySharedLayerPrefsForMode === "function") applySharedLayerPrefsForMode("space");
@@ -655,6 +657,7 @@ function switchView(viewName) {
     }
     solarControls.classList.add("hidden");
     if (horizonControls) horizonControls.classList.remove("hidden");
+    if (zoomRailEl) zoomRailEl.classList.remove("hidden");
     if (toggleHudBtn) toggleHudBtn.classList.remove("hidden");
     enterGroundHorizonMode();
     if (typeof applySharedLayerPrefsForMode === "function") applySharedLayerPrefsForMode("horizon");
@@ -664,6 +667,7 @@ function switchView(viewName) {
     if (typeof toggleAstroInfoPanel === "function") toggleAstroInfoPanel(false);
     solarControls.classList.add("hidden");
     if (horizonControls) horizonControls.classList.add("hidden");
+    if (zoomRailEl) zoomRailEl.classList.add("hidden");
     if (toggleHudBtn) toggleHudBtn.classList.add("hidden");
   }
 
@@ -1582,10 +1586,52 @@ const iconToggleBottomHud = document.getElementById("iconToggleBottomHud");
 const labelToggleBottomHud = document.getElementById("labelToggleBottomHud");
 let isBottomHudCollapsed = false;
 
+let lastBottomHudTargetBottomPx = 110;
+
+function updateHorizonZoomRailLayout() {
+  const rail = document.getElementById("horizonZoomRail");
+  if (!rail || rail.classList.contains("hidden")) return;
+  const mainEl = document.querySelector("main");
+  if (!mainEl) return;
+  const mRect = mainEl.getBoundingClientRect();
+  if (mRect.height <= 0) return;
+
+  // מרווח עליון בטוח (כולל פינוי אוטומטי אם פס ה-AR רחב ונוגע בצד שמאל במסך צר)
+  let topPad = 12;
+  const arBar = document.getElementById("arHudBar");
+  if (arBar && !arBar.classList.contains("hidden")) {
+    const arRect = arBar.getBoundingClientRect();
+    if (arRect.height > 0 && arRect.left < 92) {
+      topPad = Math.max(topPad, Math.ceil((arRect.bottom - mRect.top) + 8));
+    }
+  }
+
+  // מרווח תחתון דינמי ומדויק (מחושב ישירות מהיעד הסופי של כפתור "כלים" ללא השהיית אנימציה)
+  const toggleH = (btnToggleBottomHud && btnToggleBottomHud.offsetHeight > 0) ? btnToggleBottomHud.offsetHeight : 26;
+  const bottomPad = isBottomHudCollapsed
+    ? Math.max(44, 8 + toggleH + 10)
+    : Math.max(96, lastBottomHudTargetBottomPx + toggleH + 10);
+
+  const availH = Math.max(124, Math.floor(mRect.height - topPad - bottomPad));
+  const maxCap = Math.min(540, Math.floor(mRect.height * 0.86));
+  const targetH = Math.max(124, Math.min(availH, maxCap));
+  const targetTop = topPad + Math.max(0, Math.floor((availH - targetH) * 0.42));
+
+  rail.style.top = `${targetTop}px`;
+  rail.style.height = `${targetH}px`;
+  rail.classList.toggle("zoom-rail-compact", targetH < 235);
+  rail.classList.toggle("zoom-rail-ultra-compact", targetH < 175);
+}
+
 function updateBottomHudTogglePosition() {
-  if (!btnToggleBottomHud || btnToggleBottomHud.classList.contains("hidden")) return;
+  if (!btnToggleBottomHud || btnToggleBottomHud.classList.contains("hidden")) {
+    updateHorizonZoomRailLayout();
+    return;
+  }
   if (isBottomHudCollapsed) {
+    lastBottomHudTargetBottomPx = 8;
     btnToggleBottomHud.style.bottom = "calc(8px + env(safe-area-inset-bottom, 0px))";
+    updateHorizonZoomRailLayout();
     return;
   }
   const activeBar = (horizonHudBar && !horizonHudBar.classList.contains("hidden"))
@@ -1593,25 +1639,35 @@ function updateBottomHudTogglePosition() {
     : ((solarHudBar && !solarHudBar.classList.contains("hidden")) ? solarHudBar : null);
   const mainEl = document.querySelector("main");
   if (activeBar && mainEl) {
-    const mRect = mainEl.getBoundingClientRect();
-    const bRect = activeBar.getBoundingClientRect();
-    if (bRect.height > 0 && mRect.height > 0) {
-      const distFromMainBottom = Math.max(48, Math.ceil((mRect.bottom - bRect.top) + 8));
-      btnToggleBottomHud.style.bottom = `${distFromMainBottom}px`;
+    // משתמש ב-offsetHeight (יציב גם בזמן אנימציית translateY של הסרגל התחתון)
+    const barOffsetH = activeBar.offsetHeight;
+    const isMobileW = window.innerWidth <= 640;
+    const barBottomMargin = isMobileW ? 8 : 16;
+    if (barOffsetH > 0) {
+      const distFromMainBottom = Math.max(48, Math.ceil(barOffsetH + barBottomMargin + 8));
+      lastBottomHudTargetBottomPx = distFromMainBottom;
+      btnToggleBottomHud.style.bottom = `calc(${distFromMainBottom}px + env(safe-area-inset-bottom, 0px))`;
       if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
+      updateHorizonZoomRailLayout();
       return;
     }
   }
   const barH = activeBar ? activeBar.offsetHeight : 40;
   const basePx = Math.max(58, barH + 20);
+  lastBottomHudTargetBottomPx = basePx;
   btnToggleBottomHud.style.bottom = `calc(${basePx}px + env(safe-area-inset-bottom, 0px))`;
   if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
+  updateHorizonZoomRailLayout();
 }
 
 if (typeof ResizeObserver !== "undefined") {
   const hudResizeObs = new ResizeObserver(() => updateBottomHudTogglePosition());
   if (solarHudBar) hudResizeObs.observe(solarHudBar);
   if (horizonHudBar) hudResizeObs.observe(horizonHudBar);
+  const mainViewportEl = document.querySelector("main");
+  if (mainViewportEl) hudResizeObs.observe(mainViewportEl);
+  const arBarObsEl = document.getElementById("arHudBar");
+  if (arBarObsEl) hudResizeObs.observe(arBarObsEl);
 }
 window.addEventListener("resize", updateBottomHudTogglePosition);
 
@@ -1796,6 +1852,7 @@ if (btnToggleRibbon && timeRibbonBar) {
     if (iconToggleRibbon) {
       iconToggleRibbon.textContent = isCollapsed ? "▾" : "▴";
     }
+    requestAnimationFrame(updateHorizonZoomRailLayout);
   });
 
   timeRibbonBar.addEventListener("transitionend", (e) => {
@@ -1804,6 +1861,7 @@ if (btnToggleRibbon && timeRibbonBar) {
       refreshActiveView();
       if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
       if (typeof syncArBelowHorizonOffset === "function") syncArBelowHorizonOffset();
+      updateHorizonZoomRailLayout();
     }
   });
 }
@@ -2577,7 +2635,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v12");
+    const cache = await caches.open("solar-sim-runtime-v13");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];
