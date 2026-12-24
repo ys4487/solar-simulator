@@ -156,15 +156,26 @@ const HEBREW_STAR_NAMES = {
   "Alrescha": "אלרשה (דגים)", "Fumalsamakah": "פום אל-סמכה (דגים)"
 };
 
+function fetchJsonLocalFirst(localUrl, cdnUrl) {
+  return fetch(localUrl)
+    .then(r => {
+      if (!r.ok) throw new Error(`Local HTTP ${r.status}`);
+      return r.json();
+    })
+    .catch(() => fetch(cdnUrl).then(r => r.json()));
+}
+
 function loadRealStarCatalog3D(parentGroup, radius) {
-  const starsUrl = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/stars.8.json";
-  const namesUrl = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/starnames.json";
+  const starsLocal = "./stars/stars.8.json";
+  const starsCdn = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/stars.8.json";
+  const namesLocal = "./stars/starnames.json";
+  const namesCdn = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/starnames.json";
   const epsJ2000 = 23.439291 * DEG_TO_RAD;
   const xAxis = new THREE.Vector3(1, 0, 0);
 
   Promise.all([
-    fetch(starsUrl).then(r => r.json()),
-    fetch(namesUrl).then(r => r.json()).catch(() => ({}))
+    fetchJsonLocalFirst(starsLocal, starsCdn),
+    fetchJsonLocalFirst(namesLocal, namesCdn).catch(() => ({}))
   ])
     .then(([data, starNames]) => {
       if (!data || !Array.isArray(data.features)) return;
@@ -347,16 +358,24 @@ function loadRealStarCatalog3D(parentGroup, radius) {
       parentGroup.add(realStarsMesh);
       initDeepSkyAndMeteors3D(parentGroup, radius);
 
-      // מיון לפי בהירות כדי שריחוף העכבר יישאר מיידי גם עם 118,000 כוכבים
+      // מיון לפי בהירות כדי שריחוף העכבר יישאר מיידי גם עם עשרות אלפי כוכבים
       realStarCatalogList.sort((a, b) => a.mag - b.mag);
 
-      // טעינה ברקע של קטלוג העומק (stars.14.json — עוד ~100,000 כוכבים אמיתיים עד בהירות 14)
-      const loadedIds = new Set(data.features.map(f => String(f.id || "")));
-      const deepStarsUrl = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/stars.14.json";
+      // הפעלת אריחי הכוכבים הבינאריים המקומיים ("שביל החלב" — עד בהירות 12.0);
+      // רק אם האריחים עדיין לא נבנו מקומית — נטען כגיבוי את stars.14.json מהרשת
+      const tilesReadyPromise = (typeof initStarTiles3D === "function")
+        ? initStarTiles3D(parentGroup, radius)
+        : Promise.resolve(false);
 
-      fetch(deepStarsUrl)
-        .then(r => r.json())
-        .then(deepData => {
+      tilesReadyPromise.then(hasLocalTiles => {
+        if (hasLocalTiles) return;
+
+        const loadedIds = new Set(data.features.map(f => String(f.id || "")));
+        const deepStarsUrl = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/stars.14.json";
+
+        fetch(deepStarsUrl)
+          .then(r => r.json())
+          .then(deepData => {
           if (!deepData || !Array.isArray(deepData.features)) return;
           const extraFeatures = deepData.features.filter(f => !loadedIds.has(String(f.id || "")));
           if (!extraFeatures.length) return;
@@ -432,14 +451,16 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           const deepStarsMesh = new THREE.Points(deepGeo, mat);
           deepStarsMesh.frustumCulled = false;
           parentGroup.add(deepStarsMesh);
-        })
-        .catch(err => console.warn("Deep star catalog (stars.14.json) skipped:", err));
+          })
+          .catch(err => console.warn("Deep star catalog (stars.14.json) skipped:", err));
+      });
     })
     .catch(err => console.warn("Real star catalog failed to load:", err));
 }
 
 function loadConstellationLines3D(parentGroup, radius) {
-  const url = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/constellations.lines.json";
+  const localUrl = "./stars/constellations.lines.json";
+  const cdnUrl = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/constellations.lines.json";
   const ZODIAC_CONSTELLATION_NAMES = {
     Ari: "♈ קבוצת טלה",
     Tau: "♉ קבוצת שור",
@@ -469,8 +490,7 @@ function loadConstellationLines3D(parentGroup, radius) {
     ).applyAxisAngle(xAxis, -epsJ2000).multiplyScalar(radius);
   };
 
-  fetch(url)
-    .then(res => res.json())
+  fetchJsonLocalFirst(localUrl, cdnUrl)
     .then(data => {
       if (!data || !Array.isArray(data.features)) return;
 
@@ -644,6 +664,18 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
       if (score > bestScore) {
         bestScore = score;
         bestStar = s;
+      }
+    }
+  }
+
+  // בדיקת כוכבים מאריחי העומק המקומיים (עד בהירות 12.0)
+  if (isGroundMode && typeof findNearestTileStar === "function") {
+    const tileStar = findNearestTileStar(skyRayDir, minDot, localUp, currentStarMagLimit);
+    if (tileStar) {
+      const tScore = ((skyRayDir.dot(tileStar.dir) - minDot) / dotSpan) - (tileStar.mag * 0.035);
+      if (!bestStar || tScore > bestScore) {
+        bestStar = tileStar;
+        bestScore = tScore;
       }
     }
   }

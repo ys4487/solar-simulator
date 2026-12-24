@@ -536,6 +536,7 @@ function exitGroundHorizonMode() {
   if (groundHorizonGroup) groundHorizonGroup.visible = false;
   if (groundReticleEl) groundReticleEl.style.display = "none";
   resetDeepSkyForSpaceMode();
+  if (typeof resetStarTilesForSpaceMode === "function") resetStarTilesForSpaceMode();
   if (typeof resetGaiaStarsForSpaceMode === "function") resetGaiaStarsForSpaceMode();
   if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();
   if (typeof resetStellariumToolsForSpaceMode === "function") resetStellariumToolsForSpaceMode();
@@ -1425,6 +1426,9 @@ function updateGroundHorizonCamera() {
       if (realStarsMat.uniforms.uTwinkle) realStarsMat.uniforms.uTwinkle.value = atmoOn ? 1.0 : 0.0;
 
       updateDeepSkyAndMeteors3D(effectiveDaylight, fovNow, worldUp, moonSkyGlow);
+      if (typeof updateStarTiles3D === "function") {
+        updateStarTiles3D(effectiveDaylight, fovNow, worldUp, currentStarMagLimit);
+      }
       if (typeof updateGaiaDeepStars3D === "function") {
         updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, currentStarMagLimit);
       }

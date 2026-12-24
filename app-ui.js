@@ -2618,11 +2618,13 @@ const OFFLINE_PRECACHE_URLS = [
   "./textures/moon_1024.jpg",
   "./textures/moon_4k.jpg",
   "./textures/moonbump1k.jpg",
-  "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json",
-  "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/stars.8.json",
-  "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/starnames.json",
-  "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/constellations.lines.json",
-  "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/messier.json"
+  "./stars/stars.8.json",
+  "./stars/starnames.json",
+  "./stars/constellations.lines.json",
+  "./stars/constellations.bounds.json",
+  "./stars/messier.json",
+  "./stars/tiles/index.json",
+  "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"
 ];
 
 document.getElementById("btnPrepareOffline")?.addEventListener("click", async () => {
@@ -2635,7 +2637,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v13");
+    const cache = await caches.open("solar-sim-runtime-v14");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];

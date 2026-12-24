@@ -8,3 +8,5 @@ download-offline-assets.sh
 slice_landscape.py
 .DS_Store
 Thumbs.db
+build_star_tiles.py
+_star_build/

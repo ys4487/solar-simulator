@@ -258,10 +258,11 @@ function fetchWithTimeout(url, timeoutMs, externalCtrl) {
     });
 }
 
-function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit, externalCtrl) {
+function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magMin, magCap, rowLimit, externalCtrl) {
   const raS = raDeg.toFixed(5);
   const decS = decDeg.toFixed(5);
   const radArcmin = (radiusDeg * 60.0).toFixed(2);
+  const magMinS = magMin.toFixed(2);
   const magS = magCap.toFixed(2);
 
   if (typeof navigator !== "undefined" && navigator.onLine === false) {
@@ -276,7 +277,7 @@ function fetchGaiaTapRows(raDeg, decDeg, radiusDeg, magCap, rowLimit, externalCt
     `&-c=${encodeURIComponent(`${raS},${decS}`)}` +
     `&-c.rm=${radArcmin}` +
     "&-out=Source&-out=RA_ICRS&-out=DE_ICRS&-out=Gmag&-out=BP-RP" +
-    `&Gmag=7.6..${magS}` +
+    `&Gmag=${magMinS}..${magS}` +
     "&-sort=Gmag" +
     `&-out.max=${rowLimit}`;
 
@@ -415,9 +416,17 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
     threeZodiacGroup
   );
 
+  const localTilesOn = (typeof hasLocalStarTilesActive === "function" && hasLocalStarTilesActive());
+  const localMaxMag = (typeof getLocalStarTilesMaxMag === "function") ? getLocalStarTilesMaxMag() : 12.0;
+
   grp.visible = active && fovNow < 22.0;
-  // עד שדה 4.5° קטלוג stars.14.json מכסה כבר את כל הכוכבים הנראים (עד בהירות ~10)
-  if (!active || fovNow >= 4.5) return;
+  // כאשר אריחי הכוכבים המקומיים (עד mag 12.0) פעילים — Gaia נכנס רק מעל mag ~11.6 / מתחת ל-FOV 2.2°
+  if (!active) return;
+  if (localTilesOn) {
+    if (fovNow >= 2.2 || magLimitNow < (localMaxMag - 0.5)) return;
+  } else if (fovNow >= 4.5) {
+    return;
+  }
 
   threeCamera.getWorldDirection(_gaiaCamFwdW);
   const invZQuat = threeZodiacGroup.quaternion.clone().invert();
@@ -449,23 +458,25 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
   // המתנה קצרה (320ms) אחרי שהמשתמש עצר גרירה/זום לפני שליפה
   if (nowMs - gaiaLastMoveMs < 320) return;
 
-  // קביעת שכבת העומק (4 מדרגות ממוקדות) — שטח סריקה קטן (≤5.3 מעלות²) לתגובה מהירה של 2–6 שנ׳ ב-VizieR
-  // רצפת רדיוס מוגדלת במדרגות 3–4 (0.35° / 0.20°) למניעת בריחת השמיים בזמן אמת בזום עמוק
+  // קביעת שכבת העומק — כאשר אריחים מקומיים פעילים שולפים רק כוכבים חלשים מ-11.95 ברדיוס זעיר ומהיר (≤0.90°)
   let tier, radiusDeg, magCap, rowLimit;
-  if (fovNow >= 2.2) {
+  const magMin = localTilesOn ? Math.max(7.6, localMaxMag - 0.05) : 7.6;
+  if (!localTilesOn && fovNow >= 2.2) {
     tier = 1;
     radiusDeg = Math.min(1.30, Math.max(0.85, fovNow * 0.36));
     magCap = Math.min(12.2, Math.max(10.8, magLimitNow + 0.7));
     rowLimit = 1000;
   } else if (fovNow >= 1.0) {
     tier = 2;
-    radiusDeg = Math.min(1.05, Math.max(0.55, fovNow * 0.58));
-    magCap = Math.min(13.8, Math.max(12.2, magLimitNow + 0.7));
+    radiusDeg = localTilesOn
+      ? Math.min(0.90, Math.max(0.50, fovNow * 0.52))
+      : Math.min(1.05, Math.max(0.55, fovNow * 0.58));
+    magCap = Math.min(13.8, Math.max(12.6, magLimitNow + 0.7));
     rowLimit = 1300;
   } else if (fovNow >= 0.35) {
     tier = 3;
-    radiusDeg = Math.min(0.65, Math.max(0.35, fovNow * 0.80));
-    magCap = Math.min(15.2, Math.max(13.6, magLimitNow + 0.8));
+    radiusDeg = Math.min(0.62, Math.max(0.35, fovNow * 0.80));
+    magCap = Math.min(15.2, Math.max(13.8, magLimitNow + 0.8));
     rowLimit = 1600;
   } else {
     tier = 4;
@@ -514,7 +525,7 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
   gaiaActiveFetches++;
   notifyGaiaLoadingUi();
 
-  fetchGaiaTapRows(queryRaDeg, decDeg, radiusDeg, magCap, rowLimit, reqCtrl)
+  fetchGaiaTapRows(queryRaDeg, decDeg, radiusDeg, magMin, magCap, rowLimit, reqCtrl)
     .then(rows => {
       if (inflightToken.abortedByStale) return;
       gaiaConsecutiveFails = 0;

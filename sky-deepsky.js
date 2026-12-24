@@ -814,9 +814,10 @@ function initDeepSkyAndMeteors3D(parentGroup, radius) {
   // רישום כל 646 העצמים הייחודיים מ-674 צילומי האסטרו-צילום (תוויות + ריחוף + לחיצה + זום)
   registerStellariumPhotoCatalogEntries(radius, celNorthDir);
 
-  // העשרה ברקע של 110 עצמי מסייה (בהירות מדויקת, קבוצת כוכבים וסוג) מ-d3-celestial
-  fetch("https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/messier.json")
-    .then(r => r.json())
+  // העשרה ברקע של 110 עצמי מסייה (בהירות מדויקת, קבוצת כוכבים וסוג) — מקומי עם גיבוי CDN
+  (typeof fetchJsonLocalFirst === "function"
+    ? fetchJsonLocalFirst("./stars/messier.json", "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/messier.json")
+    : fetch("https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/messier.json").then(r => r.json()))
     .then(data => {
       if (!data || !Array.isArray(data.features)) return;
       data.features.forEach(f => {
@@ -1548,9 +1549,3 @@ function renderDeepSkyLabelsOverlay() {
     renderStellariumToolsOverlay2D(ctx, cssW, cssH, camPos, fovNow);
   }
 }
-
-
-
-
-
-

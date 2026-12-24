@@ -144,7 +144,8 @@ function setConstellationArtVisible(v) {
 function ensureConstellationBoundsLoaded() {
   if (constBoundsLine3D || constBoundsLoading || !threeZodiacGroup) return;
   constBoundsLoading = true;
-  const url = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/constellations.bounds.json";
+  const localUrl = "./stars/constellations.bounds.json";
+  const cdnUrl = "https://cdn.jsdelivr.net/gh/ofrohn/d3-celestial@master/data/constellations.bounds.json";
   const eps = 23.4392911 * DEG_TO_RAD;
   const xAxis = new THREE.Vector3(1, 0, 0);
   const rBound = 389;
@@ -158,8 +159,9 @@ function ensureConstellationBoundsLoaded() {
     ).applyAxisAngle(xAxis, -eps).multiplyScalar(rBound);
   };
 
-  fetch(url)
-    .then(res => res.json())
+  (typeof fetchJsonLocalFirst === "function"
+    ? fetchJsonLocalFirst(localUrl, cdnUrl)
+    : fetch(cdnUrl).then(res => res.json()))
     .then(data => {
       constBoundsLoading = false;
       if (!data || !Array.isArray(data.features)) return;
@@ -1316,7 +1318,3 @@ function initSkyAdvancedUI() {
     else if (k === "t" || e.code === "KeyT") { e.preventDefault(); setMotionTrailsVisible(!showMotionTrails); }
   });
 }
-
-
-
-

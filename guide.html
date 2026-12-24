@@ -803,7 +803,7 @@ h_apparent = h_true + R / 60°</div>
             <span class="badge-chip">תפריט פעולות (אופק) ← דורש אינטרנט</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה זה:</strong> בשדה רחב מוצג קטלוג הכוכבים המובנה (Hipparcos) העובד מיידית גם אופליין. אך כשאתה עושה זום עמוק בטלסקופ (שדה ראייה מתחת ל-<code>4.5°</code>), המערכת שולחת שאילתה חיה לשרת האסטרונומיה <strong>Harvard CfA VizieR (קטלוג ESA Gaia DR3)</strong> (נתוני לוויין המיפוי האירופי Gaia) ושולפת בזמן אמת מאות כוכבים אמיתיים חלשים במיוחד — עד <strong>דרגת בהירות 16</strong> (כפי שרואים בטלסקופ גדול!), כולל צבעם האמיתי (<code>BP-RP</code>) וזיהוי בלחיצה.
+            <strong>מה זה:</strong> המערכת פועלת בשלוש שכבות חלקות: בשדה רחב מוצג קטלוג הבסיס המקומי (<code>stars.8.json</code>), בזום בינוני נטענים תוך מילישניות <strong>384 אריחי כוכבים בינאריים מקומיים (מעל 2 מיליון כוכבים עד בהירות 12.0, עובד 100% אופליין!)</strong>, ובזום טלסקופי עמוק (שדה ראייה מתחת ל-<code>2.2°</code>) נשלפת שאילתה ממוקדת ומהירה משרת <strong>Harvard CfA VizieR (קטלוג ESA Gaia DR3)</strong> המוסיפה כוכבים חלשים עד <strong>דרגת בהירות 16</strong> כולל צבעם האמיתי (<code>BP-RP</code>) וזיהוי בלחיצה.
           </p>
         </article>
 
@@ -1682,7 +1682,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
         <article id="offlineMode" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-lg font-bold text-emerald-300">📶 עצמאות מלאה, עבודה אופליין, מטמון קבוע והתקנת PWA</h3>
-            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v13</span>
+            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v14</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
             הסימולטור בנוי לפעול כאפליקציה עצמאית (<strong>PWA</strong>) שניתן להתקין על מסך הבית בטלפון או במחשב, ולהריץ אותה במלואה גם ללא חיבור אינטרנט — בשטח, בתצפית מדברית או בחו״ל.
@@ -1691,7 +1691,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
             <li><strong>⚡ 151 ערים וקהילות מובנות (אופליין):</strong> תיבת חיפוש הערים בלוח הבקרה מחפשת תחילה במאגר מובנה של 151 ערים וקהילות בארץ ובעולם (כולל קואורדינטות וגבהים אמיתיים, אפילו גובה שלילי בים המלח ובטבריה) ב-0ms ללא רשת, ומשלימה ברשת רק כשיש חיבור.</li>
             <li><strong>⛰️ מטמון קבוע לפרופילי הרים (DEM) ול-TLE:</strong> כל פרופיל הרים טופוגרפי וגובה עיר שנטענו פעם אחת נשמרים אוטומטית ב-<code>localStorage</code>; נתוני הלוויינים (ISS / CelesTrak) והספריות נשמרים אוטומטית במטמון ה-Service Worker (<code>sw.js</code>).</li>
             <li><strong>💾 כפתור „שמור לאופליין”:</strong> בתחתית כרטיס בחירת המיקום בלוח הבקרה נמצא מד חיבור חי וכפתור <code>💾 שמור לאופליין</code> המוריד ושומר בלחיצה אחת את כל הספריות והטקסטורות במטמון הדפדפן.</li>
-            <li><strong>📁 הפעלה מקומית 100% ללא CDN:</strong> כל הספריות (<code>libs/</code>), 20 טקסטורות כוכבי הלכת והירח (<code>textures/</code>), 5 נופי האופק ב-HD (<code>landscapes/</code>), 674 צילומי השמיים העמוקים ב-WebP (<code>textures/nebulae/</code>) והגדרות הגופנים (<code>fonts/</code>) מוטמעים ישירות במערכת ופועלים מקומית מיד לפני כל פנייה לרשת!</li>
+            <li><strong>📁 הפעלה מקומית 100% ללא CDN:</strong> כל הספריות (<code>libs/</code>), 20 טקסטורות כוכבי הלכת והירח (<code>textures/</code>), 5 נופי האופק ב-HD (<code>landscapes/</code>), 674 צילומי השמיים העמוקים ב-WebP (<code>textures/nebulae/</code>), אריחי כוכבי העומק הבינאריים עד בהירות 12.0 (<code>stars/tiles/</code>) והגדרות הגופנים (<code>fonts/</code>) מוטמעים ישירות במערכת ופועלים מקומית מיד לפני כל פנייה לרשת!</li>
           </ul>
         </article>
 
