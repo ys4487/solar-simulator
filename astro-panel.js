@@ -169,6 +169,91 @@ function updateAstroInfoPanel(force = false) {
   const bodyEl = document.getElementById("astroInfoBody");
   if (!panel || !titleEl || !subEl || !bodyEl) return;
 
+  // כרטיס אסטרופיזיקה ייעודי למצב מרחב בין-כוכבי 3D (שנות אור)
+  if (!isGroundMode && typeof isInterstellarMode !== "undefined" && isInterstellarMode) {
+    const iStar = (typeof interstellarSelectedStar !== "undefined" && interstellarSelectedStar)
+      ? interstellarSelectedStar
+      : (typeof getInterstellarSunRecord === "function" ? getInterstellarSunRecord() : null);
+    const iKey = iStar ? `interstellar_${iStar.idx}` : "interstellar_none";
+    const nowI = performance.now();
+    if (!force && iKey === lastAstroPanelTargetKey && (nowI - lastAstroPanelRenderMs) < 160) return;
+    lastAstroPanelRenderMs = nowI;
+    lastAstroPanelTargetKey = iKey;
+    hideAstroAltChart();
+    if (!iStar) return;
+
+    const rowI = (label, val, ltr = false, highlight = false) => `
+      <div class="flex items-baseline justify-between gap-2 py-0.5 border-b border-slate-800/50 last:border-b-0">
+        <span class="text-slate-400 shrink-0">${label}:</span>
+        <span ${ltr ? 'dir="ltr"' : ""} class="tabular-nums text-left font-medium ${highlight ? "text-amber-300" : "text-slate-100"}">${val}</span>
+      </div>
+    `;
+
+    const camDistLy = threeCamera
+      ? Math.hypot(threeCamera.position.x - iStar.x, threeCamera.position.y - iStar.y, threeCamera.position.z - iStar.z)
+      : 0;
+    const fmtLum = (L) => {
+      if (L >= 1000) return `${Math.round(L).toLocaleString()} × השמש`;
+      if (L >= 10) return `${L.toFixed(1)} × השמש`;
+      if (L >= 0.1) return `${L.toFixed(2)} × השמש`;
+      return `${L.toFixed(4)} × השמש`;
+    };
+
+    titleEl.textContent = iStar.isSunOrigin ? "☀️ השמש (Sun)" : `⭐ ${iStar.name}`;
+    const subParts = [];
+    if (iStar.desig) subParts.push(iStar.desig);
+    if (iStar.hip) subParts.push(`HIP ${iStar.hip}`);
+    if (iStar.con) subParts.push(`IAU ${iStar.con}`);
+    subEl.textContent = subParts.join(" • ") || "כוכב במרחב התלת-ממדי";
+
+    let htmlI = "";
+    htmlI += rowI("סוג", iStar.isSunOrigin ? "כוכב מערכת השמש (G2V)" : "כוכב בשכונה הגלקטית", false, true);
+    if (iStar.isSunOrigin) {
+      htmlI += rowI("מיקום במערכת הייחוס", "מרכז הקואורדינטות (0 שנות אור)", false, true);
+      htmlI += rowI("מרחק מהמצלמה כרגע", `${camDistLy < 10 ? camDistLy.toFixed(2) : camDistLy.toFixed(1)} שנות אור`, false);
+      htmlI += rowI("בהירות מוחלטת (M_V)", "+4.83", true);
+      htmlI += rowI("עוצמת הארה", "1.00 × השמש (ייחוס)", false);
+      htmlI += rowI("טמפרטורת פני שטח", "~5,772 K", true);
+      htmlI += rowI("השכן הקרוב ביותר", "פרוקסימה קנטאורי (4.25 שנות אור)", false, true);
+    } else {
+      const distStr = iStar.distLy < 10 ? iStar.distLy.toFixed(2) : (iStar.distLy < 100 ? iStar.distLy.toFixed(1) : Math.round(iStar.distLy).toLocaleString());
+      const auVal = Math.round(iStar.distLy * 63241.077);
+      htmlI += rowI("מרחק מהשמש", `${distStr} שנות אור (${iStar.distPc.toFixed(1)} פארסק)`, false, true);
+      htmlI += rowI("מרחק ביחידות AU", `${auVal.toLocaleString()} AU`, true);
+      htmlI += rowI("זמן הגעת האור לכדוה״א", `${distStr} שנים`, false);
+      htmlI += rowI("מרחק מהמצלמה כרגע", `${camDistLy < 10 ? camDistLy.toFixed(2) : camDistLy.toFixed(1)} שנות אור`, false);
+      htmlI += rowI("פרלקסה (Parallax)", `${iStar.plxMas.toFixed(2)} mas`, true);
+
+      htmlI += `<div class="pt-1.5 pb-0.5 text-[10px] font-bold text-sky-400">💡 בהירות, עוצמה וספקטרום</div>`;
+      htmlI += rowI("בהירות נראית (מכדוה״א)", `${iStar.appMag.toFixed(2)} mag`, true);
+      htmlI += rowI("בהירות מוחלטת (M_V)", `${iStar.absMag >= 0 ? "+" : ""}${iStar.absMag.toFixed(2)} mag`, true, true);
+      htmlI += rowI("עוצמת הארה אמיתית", fmtLum(iStar.luminositySolar), false, true);
+      const infoBvI = bvToTempAndClass(iStar.bv);
+      htmlI += rowI("אינדקס צבע (B-V)", iStar.bv.toFixed(2), true);
+      if (infoBvI) {
+        htmlI += rowI("טמפ׳ פני שטח (משוער)", `~${infoBvI.tempK.toLocaleString()} K`, true);
+        htmlI += rowI("סיווג ספקטרלי", infoBvI.cls, false);
+      }
+      if (Math.abs(iStar.rvKmS) > 0.05) {
+        const dirLbl = iStar.rvKmS < 0 ? "מתקרב לשמש" : "מתרחק מהשמש";
+        htmlI += rowI("מהירות רדיאלית (RV)", `${iStar.rvKmS > 0 ? "+" : ""}${iStar.rvKmS.toFixed(1)} ק״מ/שנ׳ (${dirLbl})`, false);
+      }
+
+      htmlI += `<div class="pt-1.5 pb-0.5 text-[10px] font-bold text-sky-400">📐 מיקום במרחב השמיים</div>`;
+      htmlI += rowI("עלייה ישרה/נטייה (J2000)", `${fmtAstroHMS(iStar.raDeg / 15)} / ${fmtAstroDMS(iStar.decDeg)}`, true);
+      if (typeof Astronomy !== "undefined") {
+        const raR = iStar.raDeg * DEG_TO_RAD, decR = iStar.decDeg * DEG_TO_RAD;
+        const vE = new Astronomy.Vector(Math.cos(decR) * Math.cos(raR), Math.cos(decR) * Math.sin(raR), Math.sin(decR), Astronomy.MakeTime(new Date()));
+        const spG = Astronomy.SphereFromVector(Astronomy.RotateVector(Astronomy.Rotation_EQJ_GAL(), vE));
+        htmlI += rowI("אורך/רוחב גלקטי", `${fmtAstroDMS(spG.lon, true)} / ${fmtAstroDMS(spG.lat, true)}`, true);
+      }
+      htmlI += rowI("קואורדינטות 3D (ש״א)", `X ${iStar.x.toFixed(1)} • Y ${iStar.y.toFixed(1)} • Z ${iStar.z.toFixed(1)}`, true);
+    }
+
+    bodyEl.innerHTML = htmlI;
+    return;
+  }
+
   let activeSelStar = isGroundMode ? groundSelectedStar : null;
   let activeTracked = isGroundMode ? groundTrackedTarget : null;
   let isEarthSpace = false;

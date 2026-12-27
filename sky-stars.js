@@ -181,6 +181,7 @@ function loadRealStarCatalog3D(parentGroup, radius) {
       if (!data || !Array.isArray(data.features)) return;
       const count = data.features.length;
       const positions = new Float32Array(count * 3);
+      const posLow = new Float32Array(count * 3);
       const colors = new Float32Array(count * 3);
       const sizes = new Float32Array(count);
       const alphas = new Float32Array(count);
@@ -206,9 +207,13 @@ function loadRealStarCatalog3D(parentGroup, radius) {
         const unitDir = v.clone();
         v.multiplyScalar(radius);
 
-        positions[i * 3] = v.x;
-        positions[i * 3 + 1] = v.y;
-        positions[i * 3 + 2] = v.z;
+        const pxHi = Math.fround(v.x), pyHi = Math.fround(v.y), pzHi = Math.fround(v.z);
+        positions[i * 3] = pxHi;
+        positions[i * 3 + 1] = pyHi;
+        positions[i * 3 + 2] = pzHi;
+        posLow[i * 3] = v.x - pxHi;
+        posLow[i * 3 + 1] = v.y - pyHi;
+        posLow[i * 3 + 2] = v.z - pzHi;
 
         const [r, g, b] = bvToRgbColor(bv);
         colors[i * 3] = r;
@@ -244,6 +249,7 @@ function loadRealStarCatalog3D(parentGroup, radius) {
 
       const geo = new THREE.BufferGeometry();
       geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+      geo.setAttribute("aPosLow", new THREE.BufferAttribute(posLow, 3));
       geo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
       geo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
       geo.setAttribute("aAlpha", new THREE.BufferAttribute(alphas, 1));
@@ -263,11 +269,22 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           uAtmoExt: { value: 0.85 },
           uTime: { value: 0.0 },
           uTwinkle: { value: 0.0 },
-          uRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 }
+          uRefractActive: (typeof SKY_REFRACTION_UNIFORMS !== "undefined") ? SKY_REFRACTION_UNIFORMS.uSkyRefractActive : { value: 0.0 },
+          uDeepZoomMode: { value: 0.0 },
+          uRefCenterHi: { value: new THREE.Vector3(0, 0, 393) },
+          uRefCenterLo: { value: new THREE.Vector3(0, 0, 0) },
+          uRefEAz: { value: new THREE.Vector3(1, 0, 0) },
+          uRefEAltTrue: { value: new THREE.Vector3(0, 1, 0) },
+          uRefEAltApp: { value: new THREE.Vector3(0, 1, 0) },
+          uRefCamRight: { value: new THREE.Vector3(1, 0, 0) },
+          uRefCamUp: { value: new THREE.Vector3(0, 1, 0) },
+          uRefScaleAz: { value: 1.0 },
+          uRefScaleAlt: { value: 1.0 }
         },
         vertexShader: `
           #include <common>
           #include <logdepthbuf_pars_vertex>
+          attribute vec3 aPosLow;
           attribute vec3 aColor;
           attribute float aSize;
           attribute float aAlpha;
@@ -282,6 +299,16 @@ function loadRealStarCatalog3D(parentGroup, radius) {
           uniform float uTime;
           uniform float uTwinkle;
           uniform float uRefractActive;
+          uniform float uDeepZoomMode;
+          uniform vec3 uRefCenterHi;
+          uniform vec3 uRefCenterLo;
+          uniform vec3 uRefEAz;
+          uniform vec3 uRefEAltTrue;
+          uniform vec3 uRefEAltApp;
+          uniform vec3 uRefCamRight;
+          uniform vec3 uRefCamUp;
+          uniform float uRefScaleAz;
+          uniform float uRefScaleAlt;
           varying vec3 vColor;
           varying float vVis;
           varying float vDeltaMag;
@@ -321,6 +348,30 @@ function loadRealStarCatalog3D(parentGroup, radius) {
             float rawSize = (1.65 + pow(max(0.0, deltaMag + 0.30), 1.55) * 1.15) * (0.94 + 0.06 * twMult);
             float modeMult = (uIsGround > 0.5) ? uZoomScale : 0.55;
             float finalSize = clamp(rawSize * modeMult * uPixelRatio, 1.45, 64.0);
+
+            // בזום עמוק (FOV < 0.4°): הקרנה יחסית למרכז המצלמה בדיוק כפול (48-bit Double-Float) — מונע רעידות וסטייה מהריבוע
+            if (uIsGround > 0.5 && uDeepZoomMode > 0.5) {
+              float rCenter = max(1.0, length(uRefCenterHi));
+              vec3 nPosC = position / max(0.0001, length(position));
+              if (dot(nPosC, uRefCenterHi / rCenter) < 0.985) {
+                vVis = 0.0;
+                gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
+                gl_PointSize = 0.0;
+                return;
+              }
+              vec3 delta = ((position - uRefCenterHi) + (aPosLow - uRefCenterLo)) / rCenter;
+              float du = dot(delta, uRefEAz) * uRefScaleAz;
+              float dv = dot(delta, uRefEAltTrue) * uRefScaleAlt;
+              vec3 appOff = uRefEAz * du + uRefEAltApp * dv;
+              float vx = dot(appOff, uRefCamRight);
+              float vy = dot(appOff, uRefCamUp);
+              float vz = sqrt(max(0.01, 1.0 - du * du - dv * dv));
+              float rView = rCenter * 8.35;
+              gl_Position = projectionMatrix * vec4(vx * rView, vy * rView, -vz * rView, 1.0);
+              gl_PointSize = (vVis > 0.01) ? finalSize : 0.0;
+              #include <logdepthbuf_vertex>
+              return;
+            }
 
             gl_Position = projectionMatrix * modelViewMatrix * vec4(finalPos, 1.0);
             gl_PointSize = (vVis > 0.01) ? finalSize : 0.0;
@@ -382,6 +433,7 @@ function loadRealStarCatalog3D(parentGroup, radius) {
 
           const dCount = extraFeatures.length;
           const dPos = new Float32Array(dCount * 3);
+          const dPosLow = new Float32Array(dCount * 3);
           const dCol = new Float32Array(dCount * 3);
           const dSize = new Float32Array(dCount);
           const dAlpha = new Float32Array(dCount);
@@ -405,9 +457,13 @@ function loadRealStarCatalog3D(parentGroup, radius) {
             const unitDir = dv.clone();
             dv.multiplyScalar(radius);
 
-            dPos[i * 3] = dv.x;
-            dPos[i * 3 + 1] = dv.y;
-            dPos[i * 3 + 2] = dv.z;
+            const dxHi = Math.fround(dv.x), dyHi = Math.fround(dv.y), dzHi = Math.fround(dv.z);
+            dPos[i * 3] = dxHi;
+            dPos[i * 3 + 1] = dyHi;
+            dPos[i * 3 + 2] = dzHi;
+            dPosLow[i * 3] = dv.x - dxHi;
+            dPosLow[i * 3 + 1] = dv.y - dyHi;
+            dPosLow[i * 3 + 2] = dv.z - dzHi;
 
             const [r, g, b] = bvToRgbColor(bv);
             dCol[i * 3] = r;
@@ -443,6 +499,7 @@ function loadRealStarCatalog3D(parentGroup, radius) {
 
           const deepGeo = new THREE.BufferGeometry();
           deepGeo.setAttribute("position", new THREE.BufferAttribute(dPos, 3));
+          deepGeo.setAttribute("aPosLow", new THREE.BufferAttribute(dPosLow, 3));
           deepGeo.setAttribute("aColor", new THREE.BufferAttribute(dCol, 3));
           deepGeo.setAttribute("aSize", new THREE.BufferAttribute(dSize, 1));
           deepGeo.setAttribute("aAlpha", new THREE.BufferAttribute(dAlpha, 1));
@@ -588,11 +645,12 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     return null;
   }
 
-  // בדיקת 19 הירחים הגלויים של שבתאי במרחב העולם
+  // בדיקת הירחים הגלויים של כוכבי הלכת במרחב העולם (מרחק מיתר בריבוע לדיוק מלא גם בזום 0.1″)
   if (isGroundMode && saturnMoonsList.length && threeCamera) {
     const camPos = threeCamera.position;
     const mPos = new THREE.Vector3();
-    const minMoonDot = Math.cos(Math.max(0.000015, Math.min(0.45, fovDeg * 0.03)) * DEG_TO_RAD);
+    const maxMoonAngRad = Math.max(0.0000006, Math.min(0.45, fovDeg * 0.025)) * DEG_TO_RAD;
+    const maxMoonDistSq = Math.pow(2.0 * Math.sin(maxMoonAngRad * 0.5), 2);
     let bestMoon = null;
     let bestMoonScore = -Infinity;
 
@@ -601,9 +659,12 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
       if (!sm.visibleNow) continue;
       sm.mesh.getWorldPosition(mPos);
       const dirWorld = mPos.sub(camPos).normalize();
-      const dot = rayWorldDir.dot(dirWorld);
-      if (dot >= minMoonDot) {
-        const score = dot - sm.data.mag * 0.000001;
+      const dmx = rayWorldDir.x - dirWorld.x;
+      const dmy = rayWorldDir.y - dirWorld.y;
+      const dmz = rayWorldDir.z - dirWorld.z;
+      const distSq = dmx * dmx + dmy * dmy + dmz * dmz;
+      if (distSq <= maxMoonDistSq) {
+        const score = (1.0 - Math.sqrt(distSq / maxMoonDistSq)) - sm.data.mag * 0.002;
         if (score > bestMoonScore) {
           bestMoonScore = score;
           bestMoon = sm;
@@ -630,9 +691,11 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     if (pickedMinor) return pickedMinor;
   }
 
-  const maxAngleRad = Math.max(0.004, Math.min(1.0, fovDeg * 0.018)) * DEG_TO_RAD;
-  const minDot = Math.cos(maxAngleRad);
-  const dotSpan = Math.max(1e-10, 1.0 - minDot);
+  // רדיוס זיהוי פרופורציונלי לגובה המסך (~16 פיקסלים) לכל עומק זום — מ-85° ועד 0.1″
+  // שימוש במרחק מיתר בריבוע (|a-b|²) במקום cos כדי לשמור על דיוק Float64 מלא גם בזוויות של אלפיות שניית קשת
+  const maxAngleRad = Math.max(0.0000004, Math.min(1.0, fovDeg * 0.018)) * DEG_TO_RAD;
+  const maxChord = 2.0 * Math.sin(maxAngleRad * 0.5);
+  const maxDistSq = maxChord * maxChord;
   const localUp = currentStarLocalUp;
   // שבירה הפוכה לקרן העכבר כדי שפגיעה בכוכבים/DSO/מטאורים מוגבהים ליד האופק תהיה מדויקת לפיקסל
   const skyRayDir = (isGroundMode && typeof unrefractLocalDir === "function")
@@ -645,6 +708,7 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
 
   const gndMaskPick = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
   const atmoExtPick = (typeof showAtmosphere === "undefined" || showAtmosphere) ? 0.85 : 0.0;
+  const rx = skyRayDir.x, ry = skyRayDir.y, rz = skyRayDir.z;
   for (let i = 0; i < realStarCatalogList.length; i++) {
     const s = realStarCatalogList[i];
     if (s.mag > currentStarMagLimit + 0.15) break;
@@ -657,10 +721,11 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
     const effMag = s.mag + (1.0 - smoothAlt) * atmoExtPick;
     if (effMag > currentStarMagLimit + 0.15) continue;
 
-    const dot = skyRayDir.dot(s.dir);
-    if (dot >= minDot) {
+    const ddx = rx - s.dir.x, ddy = ry - s.dir.y, ddz = rz - s.dir.z;
+    const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+    if (distSq <= maxDistSq) {
       // ניקוד זוויתי מנורמל לכל רמת זום: הכוכב שהסמן מצביע עליו מנצח, עם הטיה קלה בלבד לבהירות
-      const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
+      const score = (1.0 - Math.sqrt(distSq / maxDistSq)) - (s.mag * 0.035);
       if (score > bestScore) {
         bestScore = score;
         bestStar = s;
@@ -670,9 +735,11 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
 
   // בדיקת כוכבים מאריחי העומק המקומיים (עד בהירות 12.0)
   if (isGroundMode && typeof findNearestTileStar === "function") {
-    const tileStar = findNearestTileStar(skyRayDir, minDot, localUp, currentStarMagLimit);
+    const tileStar = findNearestTileStar(skyRayDir, maxDistSq, localUp, currentStarMagLimit);
     if (tileStar) {
-      const tScore = ((skyRayDir.dot(tileStar.dir) - minDot) / dotSpan) - (tileStar.mag * 0.035);
+      const ddx = rx - tileStar.dir.x, ddy = ry - tileStar.dir.y, ddz = rz - tileStar.dir.z;
+      const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+      const tScore = (1.0 - Math.sqrt(Math.min(1.0, distSq / maxDistSq))) - (tileStar.mag * 0.035);
       if (!bestStar || tScore > bestScore) {
         bestStar = tileStar;
         bestScore = tScore;
@@ -682,9 +749,11 @@ function findNearestCatalogStar(rayWorldDir, fovDeg) {
 
   // בדיקת כוכבי עומק מ-Gaia DR3 שנטענו בזום (מנצחים אם הם קרובים יותר לסמן)
   if (isGroundMode && typeof findNearestGaiaStar === "function") {
-    const gaiaStar = findNearestGaiaStar(skyRayDir, minDot, localUp, currentStarMagLimit);
+    const gaiaStar = findNearestGaiaStar(skyRayDir, maxDistSq, localUp, currentStarMagLimit);
     if (gaiaStar) {
-      const gScore = ((skyRayDir.dot(gaiaStar.dir) - minDot) / dotSpan) - (gaiaStar.mag * 0.035);
+      const ddx = rx - gaiaStar.dir.x, ddy = ry - gaiaStar.dir.y, ddz = rz - gaiaStar.dir.z;
+      const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+      const gScore = (1.0 - Math.sqrt(Math.min(1.0, distSq / maxDistSq))) - (gaiaStar.mag * 0.035);
       if (!bestStar || gScore > bestScore) {
         bestStar = gaiaStar;
         bestScore = gScore;
@@ -779,6 +848,25 @@ function bindSkyHoverTooltip() {
     hoverMouse.x = ((e.clientX - rect.left) / rect.width) * 2 - 1;
     hoverMouse.y = -((e.clientY - rect.top) / rect.height) * 2 + 1;
     hoverRaycaster.setFromCamera(hoverMouse, threeCamera);
+
+    // במצב מרחב בין-כוכבי 3D (שנות אור) — זיהוי ישיר של כוכבי ה-3D והשמש
+    if (!isGroundMode && typeof isInterstellarMode !== "undefined" && isInterstellarMode) {
+      const iLabel = (typeof getInterstellarHoverLabel === "function")
+        ? getInterstellarHoverLabel(hoverRaycaster.ray)
+        : null;
+      if (iLabel) {
+        tooltip.textContent = iLabel;
+        tooltip.style.display = "block";
+        const tw = tooltip.offsetWidth || 120;
+        const clampedX = Math.max(8, Math.min(window.innerWidth - tw - 20, e.clientX));
+        const clampedY = Math.max(20, Math.min(window.innerHeight - 20, e.clientY));
+        tooltip.style.left = `${clampedX}px`;
+        tooltip.style.top = `${clampedY}px`;
+      } else {
+        tooltip.style.display = "none";
+      }
+      return;
+    }
 
     // כשהקרקע דולקת — לא מציגים תווית ריחוף על עצמים שמתחת לקו האופק (0°)
     if (

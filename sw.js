@@ -1,12 +1,12 @@
 /* =========================================================================
-   sw.js — Service Worker v14 (עצמאות מלאה ומצב אופליין 100% מקומי + אריחי כוכבים)
+   sw.js — Service Worker v21 (עצמאות מלאה ומצב אופליין 100% מקומי + אריחי כוכבים)
    • שומר מראש את כל קבצי המערכת המקומיים + תיקיית libs/ וגופנים (Pre-Cache)
    • Cache-First לטקסטורות מקומיות, נופים ונתוני קטלוגים
    • Network-First עם נפילה למטמון לנתוני TLE (לוויינים), DEM (הרים) ומזג אוויר
    ========================================================================= */
 
-const CORE_CACHE = "solar-sim-core-v14";
-const RUNTIME_CACHE = "solar-sim-runtime-v14";
+const CORE_CACHE = "solar-sim-core-v21";
+const RUNTIME_CACHE = "solar-sim-runtime-v21";
 
 const CORE_ASSETS = [
   "./",
@@ -36,6 +36,7 @@ const CORE_ASSETS = [
   "./sky-stars.js",
   "./star-tiles.js",
   "./gaia-stars.js",
+  "./interstellar-3d.js",
   "./sky-deepsky.js",
   "./planet-moons.js",
   "./minor-bodies.js",

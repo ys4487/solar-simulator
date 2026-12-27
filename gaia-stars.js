@@ -344,6 +344,7 @@ function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
 
   const count = keptStars.length;
   const positions = new Float32Array(count * 3);
+  const posLow = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
   const alphas = new Float32Array(count);
@@ -351,9 +352,16 @@ function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
 
   for (let i = 0; i < count; i++) {
     const st = keptStars[i];
-    positions[i * 3] = st.dir.x * GAIA_SKY_RADIUS;
-    positions[i * 3 + 1] = st.dir.y * GAIA_SKY_RADIUS;
-    positions[i * 3 + 2] = st.dir.z * GAIA_SKY_RADIUS;
+    const gx = st.dir.x * GAIA_SKY_RADIUS;
+    const gy = st.dir.y * GAIA_SKY_RADIUS;
+    const gz = st.dir.z * GAIA_SKY_RADIUS;
+    const gxHi = Math.fround(gx), gyHi = Math.fround(gy), gzHi = Math.fround(gz);
+    positions[i * 3] = gxHi;
+    positions[i * 3 + 1] = gyHi;
+    positions[i * 3 + 2] = gzHi;
+    posLow[i * 3] = gx - gxHi;
+    posLow[i * 3 + 1] = gy - gyHi;
+    posLow[i * 3 + 2] = gz - gzHi;
 
     const [cr, cg, cb] = bvToRgbColor(st.bv);
     colors[i * 3] = cr;
@@ -367,6 +375,7 @@ function addGaiaPatchToScene(rows, centerDir, radiusDeg, tier) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("aPosLow", new THREE.BufferAttribute(posLow, 3));
   geo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
   geo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
   geo.setAttribute("aAlpha", new THREE.BufferAttribute(alphas, 1));
@@ -548,13 +557,13 @@ function updateGaiaDeepStars3D(effectiveDaylight, fovNow, worldUp, magLimitNow) 
     });
 }
 
-function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
+function findNearestGaiaStar(localRayDir, maxDistSq, localUp, magLimit) {
   if (!showGaiaDeepStars || !gaiaStarsGroup3D || !gaiaStarsGroup3D.visible || !gaiaPatches.length) {
     return null;
   }
-  const dotSpan = Math.max(1e-10, 1.0 - minDot);
   const gndMaskPick = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
   const atmoExtPick = (typeof showAtmosphere === "undefined" || showAtmosphere) ? 0.85 : 0.0;
+  const rx = localRayDir.x, ry = localRayDir.y, rz = localRayDir.z;
   let best = null;
   let bestScore = -Infinity;
 
@@ -571,9 +580,10 @@ function findNearestGaiaStar(localRayDir, minDot, localUp, magLimit) {
       const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
       if (s.mag + (1.0 - smoothAlt) * atmoExtPick > magLimit + 0.2) continue;
 
-      const dot = localRayDir.dot(s.dir);
-      if (dot >= minDot) {
-        const score = ((dot - minDot) / dotSpan) - (s.mag * 0.035);
+      const ddx = rx - s.dir.x, ddy = ry - s.dir.y, ddz = rz - s.dir.z;
+      const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+      if (distSq <= maxDistSq) {
+        const score = (1.0 - Math.sqrt(distSq / maxDistSq)) - (s.mag * 0.035);
         if (score > bestScore) {
           bestScore = score;
           best = s;

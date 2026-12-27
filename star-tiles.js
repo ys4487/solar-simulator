@@ -123,6 +123,7 @@ function decodeAndAddStarTile(meta, arrayBuffer) {
   const rSky = starTilesRadius;
 
   const positions = new Float32Array(count * 3);
+  const posLow = new Float32Array(count * 3);
   const colors = new Float32Array(count * 3);
   const sizes = new Float32Array(count);
   const alphas = new Float32Array(count);
@@ -157,9 +158,14 @@ function decodeAndAddStarTile(meta, arrayBuffer) {
     const tz = -ez * STAR_TILES_SIN_EPS - ey * STAR_TILES_COS_EPS;
 
     const p3 = i * 3;
-    positions[p3]     = tx * rSky;
-    positions[p3 + 1] = ty * rSky;
-    positions[p3 + 2] = tz * rSky;
+    const vx = tx * rSky, vy = ty * rSky, vz = tz * rSky;
+    const pxHi = Math.fround(vx), pyHi = Math.fround(vy), pzHi = Math.fround(vz);
+    positions[p3]     = pxHi;
+    positions[p3 + 1] = pyHi;
+    positions[p3 + 2] = pzHi;
+    posLow[p3]        = vx - pxHi;
+    posLow[p3 + 1]    = vy - pyHi;
+    posLow[p3 + 2]    = vz - pzHi;
 
     const [cr, cg, cb] = bvToRgbColor(bv);
     colors[p3]     = cr;
@@ -174,6 +180,7 @@ function decodeAndAddStarTile(meta, arrayBuffer) {
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute("position", new THREE.BufferAttribute(positions, 3));
+  geo.setAttribute("aPosLow", new THREE.BufferAttribute(posLow, 3));
   geo.setAttribute("aColor", new THREE.BufferAttribute(colors, 3));
   geo.setAttribute("aSize", new THREE.BufferAttribute(sizes, 1));
   geo.setAttribute("aAlpha", new THREE.BufferAttribute(alphas, 1));
@@ -187,6 +194,7 @@ function decodeAndAddStarTile(meta, arrayBuffer) {
     meta,
     mesh,
     positions,
+    posLow,
     mags,
     bvs,
     count,
@@ -297,12 +305,11 @@ function updateStarTiles3D(effectiveDaylight, fovNow, worldUp, magLimitNow) {
   }
 }
 
-function findNearestTileStar(localRayDir, minDot, localUp, magLimit) {
+function findNearestTileStar(localRayDir, maxDistSq, localUp, magLimit) {
   if (!starTilesReady || !starTilesGroup3D || !starTilesGroup3D.visible || !starTilesLoadedMap.size) {
     return null;
   }
 
-  const dotSpan = Math.max(1e-10, 1.0 - minDot);
   const gndMaskPick = (typeof showGroundHorizon === "undefined" || showGroundHorizon);
   const atmoExtPick = (typeof showAtmosphere === "undefined" || showAtmosphere) ? 0.85 : 0.0;
   const minSinAlt = (typeof isSkyRefractionActive === "function" && isSkyRefractionActive()) ? -0.0100 : 0.0;
@@ -322,6 +329,7 @@ function findNearestTileStar(localRayDir, minDot, localUp, magLimit) {
     if (dotTile < Math.cos(Math.min(Math.PI, m.boundRad + 0.04))) return;
 
     const pos = tile.positions;
+    const pLo = tile.posLow;
     const mags = tile.mags;
     const n = tile.count;
     for (let i = 0; i < n; i++) {
@@ -329,9 +337,9 @@ function findNearestTileStar(localRayDir, minDot, localUp, magLimit) {
       if (mag > magLimit + 0.20) break; // ממוין לפי בהירות עולה!
 
       const p3 = i * 3;
-      const dx = pos[p3] * invR;
-      const dy = pos[p3 + 1] * invR;
-      const dz = pos[p3 + 2] * invR;
+      const dx = (pos[p3] + pLo[p3]) * invR;
+      const dy = (pos[p3 + 1] + pLo[p3 + 1]) * invR;
+      const dz = (pos[p3 + 2] + pLo[p3 + 2]) * invR;
 
       const sinAlt = dx * ux + dy * uy + dz * uz;
       if (gndMaskPick && sinAlt < minSinAlt) continue;
@@ -339,9 +347,10 @@ function findNearestTileStar(localRayDir, minDot, localUp, magLimit) {
       const smoothAlt = tAlt * tAlt * (3 - 2 * tAlt);
       if (mag + (1.0 - smoothAlt) * atmoExtPick > magLimit + 0.18) continue;
 
-      const dot = dx * rx + dy * ry + dz * rz;
-      if (dot >= minDot) {
-        const score = ((dot - minDot) / dotSpan) - (mag * 0.035);
+      const ddx = rx - dx, ddy = ry - dy, ddz = rz - dz;
+      const distSq = ddx * ddx + ddy * ddy + ddz * ddz;
+      if (distSq <= maxDistSq) {
+        const score = (1.0 - Math.sqrt(distSq / maxDistSq)) - (mag * 0.035);
         if (score > bestScore) {
           bestScore = score;
           bestTile = tile;
@@ -354,9 +363,9 @@ function findNearestTileStar(localRayDir, minDot, localUp, magLimit) {
   if (!bestTile || bestIdx < 0) return null;
 
   const p3 = bestIdx * 3;
-  const tx = bestTile.positions[p3] * invR;
-  const ty = bestTile.positions[p3 + 1] * invR;
-  const tz = bestTile.positions[p3 + 2] * invR;
+  const tx = (bestTile.positions[p3] + bestTile.posLow[p3]) * invR;
+  const ty = (bestTile.positions[p3 + 1] + bestTile.posLow[p3 + 1]) * invR;
+  const tz = (bestTile.positions[p3 + 2] + bestTile.posLow[p3 + 2]) * invR;
   const mag = bestTile.mags[bestIdx];
   const bv = bestTile.bvs[bestIdx];
 

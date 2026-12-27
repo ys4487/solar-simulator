@@ -502,10 +502,12 @@ function enterGroundHorizonMode() {
   groundLockSettled = false;
   lastGroundLockTarget = null;
   lastHorizonCamMs = performance.now();
-  threeCamera.far = 12000;
+  threeCamera.far = 45000;
   threeCamera.updateProjectionMatrix();
   if (threeZodiacGroup) threeZodiacGroup.scale.setScalar(8.35);
   if (threeSunDirLight) threeSunDirLight.intensity = 0.0;
+  if (typeof threeSunFarDotSprite !== "undefined" && threeSunFarDotSprite) threeSunFarDotSprite.visible = false;
+  if (typeof updateSpaceScaleBadgeUI === "function") updateSpaceScaleBadgeUI(null, 0);
 
   applySpaceRealSizes(false);
   applyHorizonCleanSky();
@@ -552,8 +554,12 @@ function exitGroundHorizonMode() {
 
   threeCamera.up.set(0, 1, 0);
   threeCamera.fov = 45;
-  threeCamera.far = isRealScaleSpace ? 45000 : 4000;
-  threeCamera.updateProjectionMatrix();
+  if (typeof applySpaceCameraFarAndLimits === "function") {
+    applySpaceCameraFarAndLimits();
+  } else {
+    threeCamera.far = isRealScaleSpace ? 450000 : 30000;
+    threeCamera.updateProjectionMatrix();
+  }
   if (threeSunDirLight) threeSunDirLight.intensity = 2.0;
   if (threeSunGlowSprite) {
     threeSunGlowSprite.visible = true;
@@ -572,6 +578,7 @@ function exitGroundHorizonMode() {
     realStarsMat.uniforms.uZoomScale.value = 1.0;
     if (realStarsMat.uniforms.uGroundMask) realStarsMat.uniforms.uGroundMask.value = 0.0;
     if (realStarsMat.uniforms.uTwinkle) realStarsMat.uniforms.uTwinkle.value = 0.0;
+    if (realStarsMat.uniforms.uDeepZoomMode) realStarsMat.uniforms.uDeepZoomMode.value = 0.0;
   }
 
   if (threeControls) {
@@ -619,8 +626,12 @@ function exitGroundHorizonMode() {
       }
     }
   });
-  if (threeZodiacGroup) threeZodiacGroup.scale.setScalar(isRealScaleSpace ? 8.35 : 1.0);
-  if (threeZodiacGroup) threeZodiacGroup.position.set(0, 0, 0);
+  if (typeof syncSpaceSkyboxTransform === "function") {
+    syncSpaceSkyboxTransform();
+  } else if (threeZodiacGroup) {
+    threeZodiacGroup.scale.setScalar(isRealScaleSpace ? 650.0 : 45.0);
+    threeZodiacGroup.position.copy(threeCamera.position);
+  }
   threeZodiacStars.forEach(s => s.mesh.scale.setScalar(s.baseScale));
   if (threeZodiacEdgesMat) threeZodiacEdgesMat.opacity = 0.42;
   applySpaceRealSizes(isRealScaleSpace);
@@ -695,9 +706,13 @@ function unrefractDirByUp(appDir, upDir, outVec = null) {
   if (Math.abs(sinAlt) >= 0.999999) return res;
   const appAltDeg = Math.asin(sinAlt) * RAD_TO_DEG;
   if (appAltDeg <= -5.0) return res;
-  let h = appAltDeg;
-  for (let k = 0; k < 4; k++) {
-    h = appAltDeg - getAtmosphericRefractionDeg(h);
+  // פתרון ניוטון-רפסון (6 איטרציות) — דיוק של 1e-13° גם ממש על קו האופק (0°)
+  let h = appAltDeg - getAtmosphericRefractionDeg(appAltDeg);
+  for (let k = 0; k < 6; k++) {
+    const fVal = h + getAtmosphericRefractionDeg(h) - appAltDeg;
+    const epsH = 1e-5;
+    const dfVal = 1.0 + (getAtmosphericRefractionDeg(h + epsH) - getAtmosphericRefractionDeg(h - epsH)) / (2.0 * epsH);
+    h -= fVal / Math.max(0.2, dfVal);
   }
   const hx = appDir.x - upDir.x * sinAlt;
   const hy = appDir.y - upDir.y * sinAlt;
@@ -1560,6 +1575,7 @@ function updateGroundHorizonCamera() {
     threeCamera.up.copy(worldUp);
     threeCamera.lookAt(observerWorldPos.clone().addScaledVector(desiredDir, 100));
   }
+  updateStarsDeepZoomUniforms(refrActive);
   refreshSaturnMoonsVisuals();
   updateGroundReticle(observerWorldPos, displayHalfDeg, moonDisplayHalfDeg);
   if (typeof renderDeepSkyLabelsOverlay === "function") {
@@ -1678,13 +1694,92 @@ const ZOOM_RAIL_MIN_FOV = 0.00003;
 const ZOOM_RAIL_LOG_MAX = Math.log(ZOOM_RAIL_MAX_FOV);
 const ZOOM_RAIL_LOG_SPAN = Math.log(ZOOM_RAIL_MAX_FOV) - Math.log(ZOOM_RAIL_MIN_FOV);
 
+const _dzInvZQuat = new THREE.Quaternion();
+const _dzCamRight = new THREE.Vector3();
+const _dzCamUp = new THREE.Vector3();
+const _dzCamApp = new THREE.Vector3();
+const _dzCamTrue = new THREE.Vector3();
+const _dzEAz = new THREE.Vector3();
+const _dzEAltTrue = new THREE.Vector3();
+const _dzEAltApp = new THREE.Vector3();
+
+// סנכרון מסגרת ייחוס מדויקת (Float64 -> 48-bit Double-Float) לשיידר הכוכבים בזום עמוק (FOV < 0.4°)
+function updateStarsDeepZoomUniforms(refrActive) {
+  if (!realStarsMat || !realStarsMat.uniforms || !realStarsMat.uniforms.uDeepZoomMode) return;
+  const u = realStarsMat.uniforms;
+  const enableDeep = Boolean(
+    isGroundMode &&
+    groundDiveProgress >= 0.99 &&
+    threeCamera &&
+    threeCamera.fov < 0.4 &&
+    threeZodiacGroup
+  );
+  if (!enableDeep) {
+    u.uDeepZoomMode.value = 0.0;
+    return;
+  }
+
+  threeCamera.updateMatrixWorld();
+  const me = threeCamera.matrixWorld.elements;
+  _dzInvZQuat.copy(threeZodiacGroup.quaternion).invert();
+
+  // חילוץ ישיר של בסיס המצלמה המדויק ב-Float64 מתוך matrixWorld והמרה למערכת הכוכבים המקומית
+  _dzCamRight.set(me[0], me[1], me[2]).normalize().applyQuaternion(_dzInvZQuat).normalize();
+  _dzCamUp.set(me[4], me[5], me[6]).normalize().applyQuaternion(_dzInvZQuat).normalize();
+  _dzCamApp.set(-me[8], -me[9], -me[10]).normalize().applyQuaternion(_dzInvZQuat).normalize();
+
+  if (refrActive) {
+    unrefractLocalDir(_dzCamApp, currentStarLocalUp, _dzCamTrue);
+  } else {
+    _dzCamTrue.copy(_dzCamApp);
+  }
+
+  let scaleAz = 1.0;
+  let scaleAlt = 1.0;
+  _dzEAz.crossVectors(currentStarLocalUp, _dzCamTrue);
+  if (_dzEAz.lengthSq() > 1e-8) {
+    _dzEAz.normalize();
+    _dzEAltTrue.crossVectors(_dzCamTrue, _dzEAz).normalize();
+    _dzEAltApp.crossVectors(_dzCamApp, _dzEAz).normalize();
+    if (refrActive) {
+      const trueAltDeg = Math.asin(Math.max(-1, Math.min(1, _dzCamTrue.dot(currentStarLocalUp)))) * RAD_TO_DEG;
+      const appAltDeg = Math.asin(Math.max(-1, Math.min(1, _dzCamApp.dot(currentStarLocalUp)))) * RAD_TO_DEG;
+      const epsH = 0.005;
+      const dR = (getAtmosphericRefractionDeg(trueAltDeg + epsH) - getAtmosphericRefractionDeg(trueAltDeg - epsH)) / (2.0 * epsH);
+      scaleAlt = Math.max(0.2, Math.min(1.5, 1.0 + dR));
+      scaleAz = Math.cos(appAltDeg * DEG_TO_RAD) / Math.max(1e-5, Math.cos(trueAltDeg * DEG_TO_RAD));
+    }
+  } else {
+    _dzEAz.copy(_dzCamRight);
+    _dzEAltTrue.copy(_dzCamUp);
+    _dzEAltApp.copy(_dzCamUp);
+  }
+
+  const rSky = 393.0;
+  const cx = _dzCamTrue.x * rSky;
+  const cy = _dzCamTrue.y * rSky;
+  const cz = _dzCamTrue.z * rSky;
+  const hx = Math.fround(cx), hy = Math.fround(cy), hz = Math.fround(cz);
+
+  u.uRefCenterHi.value.set(hx, hy, hz);
+  u.uRefCenterLo.value.set(cx - hx, cy - hy, cz - hz);
+  u.uRefEAz.value.copy(_dzEAz);
+  u.uRefEAltTrue.value.copy(_dzEAltTrue);
+  u.uRefEAltApp.value.copy(_dzEAltApp);
+  u.uRefCamRight.value.copy(_dzCamRight);
+  u.uRefCamUp.value.copy(_dzCamUp);
+  u.uRefScaleAz.value = scaleAz;
+  u.uRefScaleAlt.value = scaleAlt;
+  u.uDeepZoomMode.value = 1.0;
+}
+
 const ZOOM_RAIL_LANDMARKS = [
-  { fov: 60.0,   label: "עין 60°" },
-  { fov: 6.0,    label: "משקפת 6°" },
-  { fov: 1.0,    label: "טלסקופ 1°" },
-  { fov: 0.1,    label: "עומק 6′" },
-  { fov: 0.005,  label: "פלנטרי 18″" },
-  { fov: 0.0003, label: "קיצוני 1″" }
+  { fov: 60.0,         label: "עין 60° (×1)" },
+  { fov: 6.0,          label: "משקפת 6° (×10)" },
+  { fov: 1.0,          label: "טלסקופ 1° (×60)" },
+  { fov: 0.1,          label: "עומק 6′ (×600)" },
+  { fov: 0.005,        label: "פלנטרי 18″ (×12K)" },
+  { fov: 1.0 / 3600.0, label: "קיצוני 1″ (×216K)" }
 ];
 
 let horizonZoomRailInitialized = false;
@@ -1694,6 +1789,7 @@ let zoomRailHoldRaf = null;
 let zoomRailHoldLastMs = 0;
 let lastZoomRailPctStr = "";
 let lastZoomRailFovStr = "";
+let lastZoomRailZoomXStr = "";
 let lastZoomRailMagStr = "";
 let lastZoomRailResetVis = null;
 let lastZoomRailStageIdx = -1;
@@ -1717,6 +1813,27 @@ function formatZoomRailFov(fovDeg) {
   const arcsec = arcmin * 60.0;
   if (arcsec >= 10) return `${Math.round(arcsec)}″`;
   return `${arcsec.toFixed(1)}″`;
+}
+
+function formatZoomRailMult(fovDeg) {
+  const mult = 60.0 / Math.max(ZOOM_RAIL_MIN_FOV, fovDeg);
+  if (mult < 1.0) return `×${mult.toFixed(1)}`;
+  if (mult < 9.95) {
+    const r = Math.round(mult);
+    return Math.abs(mult - r) < 0.06 ? `×${r}` : `×${mult.toFixed(1)}`;
+  }
+  if (mult < 999.5) return `×${Math.round(mult)}`;
+  if (mult < 999500) {
+    const k = mult / 1000.0;
+    if (k < 9.95) {
+      const rk = Math.round(k);
+      return Math.abs(k - rk) < 0.06 ? `×${rk}K` : `×${k.toFixed(1)}K`;
+    }
+    return `×${Math.round(k)}K`;
+  }
+  const m = mult / 1000000.0;
+  const rm = Math.round(m);
+  return Math.abs(m - rm) < 0.06 ? `×${rm}M` : `×${m.toFixed(1)}M`;
 }
 
 function setHorizonZoomFromRail(targetFovDeg, smoothAuto = false) {
@@ -1755,6 +1872,13 @@ function updateHorizonZoomRailUI(fovNow, magLimitNow, force = false) {
     lastZoomRailFovStr = fovStr;
     const fovEl = document.getElementById("zoomRailFovVal");
     if (fovEl) fovEl.textContent = fovStr;
+  }
+
+  const zoomXStr = formatZoomRailMult(fovNow);
+  if (force || zoomXStr !== lastZoomRailZoomXStr) {
+    lastZoomRailZoomXStr = zoomXStr;
+    const zxEl = document.getElementById("zoomRailZoomXVal");
+    if (zxEl) zxEl.textContent = zoomXStr;
   }
 
   if (typeof magLimitNow === "number" && !isNaN(magLimitNow)) {

@@ -197,6 +197,9 @@
         <button id="btnToggleRealScale" type="button" onclick="toggleRealScaleSpace()" title="מרחקים: תצוגה נוחה" class="hud-icon-btn glass-panel border border-indigo-500/45 text-indigo-300 hover:text-white hover:bg-indigo-950/90 shadow-lg">
           <span>📏</span>
         </button>
+        <button id="btnToggleInterstellar3D" type="button" onclick="toggleInterstellar3DMode()" title="שכונת הכוכבים 3D (שנות אור)" class="hud-icon-btn glass-panel border border-cyan-500/45 text-cyan-300 hover:text-white hover:bg-cyan-950/90 shadow-lg">
+          <span>🌌</span>
+        </button>
         <button id="btnToggleAstroInfoSpace" type="button" onclick="toggleAstroInfoPanel()" title="פרטי עצם" class="hud-icon-btn glass-panel border border-sky-500/45 text-sky-300 hover:text-white hover:bg-sky-950/90 shadow-lg">
           <span>📋</span>
         </button>
@@ -328,6 +331,12 @@
                   </div>
                 </div>
               </details>
+              <div class="rounded-lg bg-cyan-950/35 border border-cyan-500/35 px-2.5 py-2 flex items-center justify-between gap-2">
+                <button type="button" onclick="toggleInterstellar3DMode(true)" class="flex-1 text-right text-[11px] font-bold text-cyan-200 hover:text-white transition cursor-pointer">
+                  🌌 שכונת הכוכבים 3D (טיסה בשנות אור) ←
+                </button>
+                <button type="button" class="help-info-btn" data-help="interstellar3D" title="הסבר">?</button>
+              </div>
             </div>
 
             <!-- ================= תפריט פעולות למצב מבט אופק ================= -->
@@ -676,13 +685,77 @@
 
       <div class="zoom-rail-readout w-full mt-1.5 pt-1.5 border-t border-slate-800/90 flex flex-col items-center gap-0.5 text-center shrink-0">
         <span id="zoomRailFovVal" dir="ltr" class="font-sci-fi text-[10px] font-bold text-amber-300 leading-tight" title="שדה ראייה נוכחי (FOV)">60°</span>
+        <span id="zoomRailZoomXVal" dir="ltr" class="zoom-rail-zoomx font-sci-fi text-[9.5px] font-bold text-emerald-300 leading-tight" title="רמת הגדלה ביחס לעין רגילה (60° = ×1)">×1</span>
         <span id="zoomRailMagVal" dir="ltr" class="zoom-rail-mag font-sci-fi text-[9px] text-sky-300/90 leading-tight" title="עומק בהירות כוכבים מוצג כרגע (mag)">m 4.5</span>
-        <button id="btnZoomRailReset" type="button" title="חזור לשדה ראייה רגיל (60°)" class="hidden mt-0.5 px-1.5 py-0.5 rounded bg-slate-900/90 hover:bg-amber-950/80 border border-amber-500/40 text-amber-300 hover:text-white text-[9px] font-bold leading-none transition cursor-pointer">60°</button>
+        <button id="btnZoomRailReset" type="button" title="חזור לשדה ראייה רגיל (60° • ×1)" class="hidden mt-0.5 px-1.5 py-0.5 rounded bg-slate-900/90 hover:bg-amber-950/80 border border-amber-500/40 text-amber-300 hover:text-white text-[9px] font-bold leading-none transition cursor-pointer">×1</button>
       </div>
 
       <div id="horizonGaiaStatusPill" class="hidden pointer-events-none absolute left-full top-0 ml-2 px-2.5 py-1 rounded-xl glass-panel border border-sky-400/50 text-[10px] font-semibold text-sky-200 shadow-lg whitespace-nowrap flex items-center gap-1.5">
         <span class="w-2 h-2 rounded-full bg-sky-400 animate-ping shrink-0"></span>
         <span id="horizonGaiaStatusText">🔭 טוען כוכבי עומק...</span>
+      </div>
+    </div>
+
+    <!-- פאנל שליטה וניווט למרחב הבין-כוכבי 3D (שנות אור) — גובה דינמי בין הסרגל העליון לתחתון -->
+    <div id="interstellarHudCard" class="hidden absolute top-3 left-3 z-30 w-64 sm:w-72 glass-panel rounded-2xl border border-cyan-500/45 shadow-2xl flex flex-col overflow-hidden text-xs">
+      <div class="px-3 py-2 border-b border-slate-800/90 bg-slate-950/85 flex items-start justify-between gap-2 shrink-0">
+        <div class="min-w-0">
+          <div class="text-xs font-bold text-cyan-300 truncate">🌌 שכונת הכוכבים 3D</div>
+          <div id="interstellarCardSubtitle" class="text-[10px] text-slate-400 truncate">מרחב בין-כוכבי (שנות אור)</div>
+        </div>
+        <div class="flex items-center gap-1 shrink-0">
+          <button id="btnCollapseInterstellarCard" type="button" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-slate-800 text-slate-300 hover:text-white flex items-center justify-center text-[11px] font-bold transition cursor-pointer" title="מזער / הרחב">
+            <span id="iconCollapseInterstellarCard">▴</span>
+          </button>
+          <button id="btnCloseInterstellarCard" type="button" class="w-6 h-6 rounded-lg bg-slate-900 hover:bg-rose-950/80 text-slate-400 hover:text-white flex items-center justify-center text-xs font-bold transition cursor-pointer" title="חזור למערכת השמש">✕</button>
+        </div>
+      </div>
+      <div id="interstellarCardBody" class="flex-1 min-h-0 overflow-y-auto overscroll-contain p-2.5 space-y-2 text-[10px]">
+        <div id="interstellarFallbackHint" class="hidden px-2 py-1.5 rounded-lg bg-amber-950/60 border border-amber-500/40 text-amber-200 leading-snug">
+          💡 הרץ פעם אחת <code dir="ltr" class="font-sci-fi text-white">python build_interstellar_3d.py</code> לטעינת ~20,000 כוכבי 3D וקווי 88 קבוצות.
+        </div>
+
+        <!-- חיפוש כוכבים בתלת-ממד -->
+        <div>
+          <input id="inputInterstellarSearch" type="text" autocomplete="off" placeholder="חפש כוכב (סיריוס, וגה, Orion, HIP...)" class="w-full bg-slate-900/90 text-slate-100 placeholder-slate-500 text-[11px] px-2.5 py-1.5 rounded-lg border border-slate-700 focus:border-cyan-400 focus:outline-none transition select-text" />
+          <div id="interstellarSearchResults" class="hidden mt-1 max-h-40 overflow-y-auto overscroll-contain rounded-lg bg-slate-950 border border-cyan-500/40 shadow-xl divide-y divide-slate-800/70"></div>
+        </div>
+
+        <!-- קפיצה מהירה לכוכבים מפורסמים -->
+        <div class="space-y-1">
+          <div class="text-[9.5px] font-bold text-slate-400">טיסה מהירה לכוכבים מפורסמים:</div>
+          <div class="flex flex-wrap gap-1">
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-amber-950/75 hover:bg-amber-800/80 border border-amber-500/45 text-amber-200 font-bold transition cursor-pointer" data-star="sun">☀️ שמש</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="70890">פרוקסימה (4.2)</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="32349">סיריוס (8.6)</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="91262">וגה (25)</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="69673">ארקטורוס (37)</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="11767">כוכב הצפון (433)</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="17702">כימה (444)</button>
+            <button type="button" class="interstellar-jump-btn px-1.5 py-0.5 rounded bg-slate-900 hover:bg-cyan-950 border border-slate-700 hover:border-cyan-500/50 text-slate-200 transition cursor-pointer" data-star="27989">ביטלג׳וז (548)</button>
+          </div>
+        </div>
+
+        <!-- קנה מידה מהיר -->
+        <div class="space-y-1">
+          <div class="text-[9.5px] font-bold text-slate-400">טווח מבט (רדיוס בשנות אור):</div>
+          <div class="flex items-center gap-1 bg-slate-950/85 p-1 rounded-lg border border-slate-800">
+            <button type="button" class="interstellar-scale-btn flex-1 py-0.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-cyan-900/70 transition cursor-pointer" data-ly="25">25</button>
+            <button type="button" class="interstellar-scale-btn flex-1 py-0.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-cyan-900/70 transition cursor-pointer" data-ly="120">120</button>
+            <button type="button" class="interstellar-scale-btn flex-1 py-0.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-cyan-900/70 transition cursor-pointer" data-ly="600">600</button>
+            <button type="button" class="interstellar-scale-btn flex-1 py-0.5 rounded font-semibold text-slate-300 hover:text-white hover:bg-cyan-900/70 transition cursor-pointer" data-ly="2500">2,500</button>
+          </div>
+        </div>
+
+        <!-- מתגי תצוגה -->
+        <div class="space-y-1 bg-slate-950/75 p-2 rounded-lg border border-slate-800/90 text-slate-200">
+          <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input id="chkInterstellarConst3D" type="checkbox" class="accent-amber-400 cursor-pointer"><span>✨ קווי 88 קבוצות כוכבים בעומק 3D</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input id="chkInterstellarGrid3D" type="checkbox" checked class="accent-cyan-400 cursor-pointer"><span>🎯 טבעות מרחק (ש״א) ועמודי גובה</span></label>
+          <label class="flex items-center gap-1.5 cursor-pointer hover:text-white"><input id="chkInterstellarLabels3D" type="checkbox" checked class="accent-sky-400 cursor-pointer"><span>🏷️ שמות כוכבים קרובים ובהירים</span></label>
+        </div>
+
+        <!-- קריאת מרחק חיה -->
+        <div id="interstellarCamDistReadout" class="px-2 py-1.5 rounded-lg bg-slate-950/85 border border-slate-800 leading-snug text-slate-200">--</div>
       </div>
     </div>
 
@@ -723,6 +796,9 @@
         </div>
       </div>
     </div>
+
+    <!-- תגית קנה מידה ומרחק חיה אחידה למעבר הרציף בין AU למרחב הבין-כוכבי (שנות אור) -->
+    <div id="spaceScaleBadge" class="hidden pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 z-25 max-w-[92vw] glass-panel rounded-full border border-sky-500/40 bg-slate-950/85 px-3 py-1 shadow-xl text-[11px] font-semibold text-slate-200 whitespace-nowrap flex items-center gap-1.5"></div>
 
     <!-- פס שליטה וכיול מהיר במצב AR מצלמה או מצפן חי -->
     <div id="arHudBar" class="hidden absolute top-3 left-1/2 -translate-x-1/2 z-40 max-w-[95vw] glass-panel rounded-2xl border border-sky-500/45 bg-slate-950/85 px-2.5 py-1.5 shadow-2xl flex flex-wrap items-center justify-center gap-1.5 text-[11px]">
@@ -1575,6 +1651,7 @@
   <script src="sky-stars.js"></script>
   <script src="star-tiles.js"></script>
   <script src="gaia-stars.js"></script>
+  <script src="interstellar-3d.js"></script>
   <script src="sky-deepsky.js"></script>
   <script src="planet-moons.js"></script>
   <script src="minor-bodies.js"></script>

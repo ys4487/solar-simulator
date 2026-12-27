@@ -638,6 +638,12 @@ function switchView(viewName) {
   if (typeof setOrbitMenuOpen === "function") setOrbitMenuOpen(false);
   document.getElementById("skySearchPanel")?.classList.add("hidden");
   document.getElementById("obsToolsPanel")?.classList.add("hidden");
+  if (viewName !== "solar") {
+    if (typeof isInterstellarMode !== "undefined" && isInterstellarMode && typeof exitInterstellar3DMode === "function") {
+      exitInterstellar3DMode(true);
+    }
+    if (typeof updateSpaceScaleBadgeUI === "function") updateSpaceScaleBadgeUI(null, 0);
+  }
 
   if (viewName === "solar") {
     exitGroundHorizonMode();
@@ -1623,15 +1629,37 @@ function updateHorizonZoomRailLayout() {
   rail.classList.toggle("zoom-rail-ultra-compact", targetH < 175);
 }
 
+function updateInterstellarCardLayout() {
+  const card = document.getElementById("interstellarHudCard");
+  if (!card || card.classList.contains("hidden")) return;
+  const mainEl = document.querySelector("main");
+  if (!mainEl) return;
+  const mRect = mainEl.getBoundingClientRect();
+  if (mRect.height <= 0) return;
+
+  const isMobileW = window.innerWidth <= 640;
+  const topPad = isMobileW ? 8 : 12;
+  const toggleH = (btnToggleBottomHud && btnToggleBottomHud.offsetHeight > 0) ? btnToggleBottomHud.offsetHeight : 26;
+  const bottomPad = isBottomHudCollapsed
+    ? Math.max(44, 8 + toggleH + 10)
+    : Math.max(82, lastBottomHudTargetBottomPx + toggleH + 10);
+
+  const availH = Math.max(120, Math.floor(mRect.height - topPad - bottomPad));
+  card.style.top = `${topPad}px`;
+  card.style.maxHeight = `${availH}px`;
+}
+
 function updateBottomHudTogglePosition() {
   if (!btnToggleBottomHud || btnToggleBottomHud.classList.contains("hidden")) {
     updateHorizonZoomRailLayout();
+    updateInterstellarCardLayout();
     return;
   }
   if (isBottomHudCollapsed) {
     lastBottomHudTargetBottomPx = 8;
     btnToggleBottomHud.style.bottom = "calc(8px + env(safe-area-inset-bottom, 0px))";
     updateHorizonZoomRailLayout();
+    updateInterstellarCardLayout();
     return;
   }
   const activeBar = (horizonHudBar && !horizonHudBar.classList.contains("hidden"))
@@ -1649,6 +1677,7 @@ function updateBottomHudTogglePosition() {
       btnToggleBottomHud.style.bottom = `calc(${distFromMainBottom}px + env(safe-area-inset-bottom, 0px))`;
       if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
       updateHorizonZoomRailLayout();
+      updateInterstellarCardLayout();
       return;
     }
   }
@@ -1658,6 +1687,7 @@ function updateBottomHudTogglePosition() {
   btnToggleBottomHud.style.bottom = `calc(${basePx}px + env(safe-area-inset-bottom, 0px))`;
   if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
   updateHorizonZoomRailLayout();
+  updateInterstellarCardLayout();
 }
 
 if (typeof ResizeObserver !== "undefined") {
@@ -1852,7 +1882,10 @@ if (btnToggleRibbon && timeRibbonBar) {
     if (iconToggleRibbon) {
       iconToggleRibbon.textContent = isCollapsed ? "▾" : "▴";
     }
-    requestAnimationFrame(updateHorizonZoomRailLayout);
+    requestAnimationFrame(() => {
+      updateHorizonZoomRailLayout();
+      updateInterstellarCardLayout();
+    });
   });
 
   timeRibbonBar.addEventListener("transitionend", (e) => {
@@ -1862,6 +1895,7 @@ if (btnToggleRibbon && timeRibbonBar) {
       if (typeof refitOpenBottomPopups === "function") refitOpenBottomPopups();
       if (typeof syncArBelowHorizonOffset === "function") syncArBelowHorizonOffset();
       updateHorizonZoomRailLayout();
+      updateInterstellarCardLayout();
     }
   });
 }
@@ -2624,6 +2658,8 @@ const OFFLINE_PRECACHE_URLS = [
   "./stars/constellations.bounds.json",
   "./stars/messier.json",
   "./stars/tiles/index.json",
+  "./stars/stars3d.bin",
+  "./stars/stars3d-meta.json",
   "https://cdn.jsdelivr.net/npm/world-atlas@2/countries-110m.json"
 ];
 
@@ -2637,7 +2673,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v14");
+    const cache = await caches.open("solar-sim-runtime-v21");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];
@@ -2719,6 +2755,9 @@ if (typeof initRambamKhUI === "function") {
 }
 if (typeof initZmanimExportUI === "function") {
   initZmanimExportUI();
+}
+if (typeof initInterstellar3DUI === "function") {
+  initInterstellar3DUI();
 }
 
 updateHeaderCityBadge();

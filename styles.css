@@ -566,6 +566,12 @@ body.night-red-mode {
     max-height: calc(100dvh - 13.5rem) !important;
     overflow-y: auto !important;
   }
+  #interstellarHudCard {
+    left: 0.5rem !important;
+    right: 0.5rem !important;
+    width: calc(100vw - 1rem) !important;
+    max-width: calc(100vw - 1rem) !important;
+  }
 
   #fullGuideModal {
     padding: 0.35rem !important;
@@ -592,7 +598,7 @@ body.ar-camera-active #belowHorizonBanner {
 
 /* === פס עומק זום אנכי ודינמי במבט אופק (נמתח לפי הגובה הפנוי) === */
 #horizonZoomRail {
-  width: 3.2rem;
+  width: 3.45rem;
   transition: top 0.32s cubic-bezier(0.22, 1, 0.36, 1),
               height 0.32s cubic-bezier(0.22, 1, 0.36, 1),
               opacity 0.25s ease;
@@ -675,12 +681,27 @@ body.ar-camera-active #belowHorizonBanner {
 @media (max-width: 640px) {
   #horizonZoomRail {
     left: 0.5rem !important;
-    width: 2.75rem;
+    width: 3.0rem;
     padding-left: 0.25rem;
     padding-right: 0.25rem;
   }
   #horizonZoomRail .zoom-rail-btn {
     width: 1.65rem;
     height: 1.65rem;
+  }
+}
+
+/* === התאמה חלקה של כרטיסיית שכונת הכוכבים 3D לגובה הפנוי במסך === */
+#interstellarHudCard {
+  transition: max-height 0.3s cubic-bezier(0.22, 1, 0.36, 1),
+              top 0.3s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+/* === תגית מרחק חיה במעבר AU <-> מרחב בין-כוכבי === */
+@media (max-width: 640px) {
+  #spaceScaleBadge {
+    top: 0.4rem !important;
+    font-size: 10px !important;
+    padding: 0.2rem 0.6rem !important;
   }
 }

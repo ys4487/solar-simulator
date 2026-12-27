@@ -10,6 +10,7 @@ let threeMoonOrbitGroup, threeZodiacGroup;
 let threeAscendingNode, threeDescendingNode;
 let threeSunCorona, threeSunLabel;
 let threeSunGlowSprite = null;
+let threeSunFarDotSprite = null;
 let threeSunEclipseCoronaSprite = null;
 let threeEarthCloudsMesh = null;
 let threeEarthAtmoMesh = null;
@@ -217,6 +218,174 @@ let isHorizonCleanSky = true; // ברירת מחדל: שמיים נקיים (ר�
 let lastRealMoonDistER = 60.268;
 let lastRealMoonDistKm = 384400;
 let isRealScaleSpace = false; // false = תצוגה נוחה, true = מרחקים אמיתיים ב-AU
+
+// פרמטרי Skybox באינסוף למצב חלל + קו תפר למעבר רציף ממצב AU למרחב הבין-כוכבי (שנות אור)
+const SPACE_NORMAL_CAMERA_FAR = 30000;
+const SPACE_NORMAL_MAX_DIST = 1800;
+const SPACE_NORMAL_SKYBOX_SCALE = 45.0;   // רדיוס כיפת הכוכבים: ~17,685 יח׳ (תמיד מאחורי כל מערכת השמש)
+const SPACE_AU_CAMERA_FAR = 750000;
+const SPACE_AU_MAX_DIST = 95000;          // מעבר לקו התפר ב-1,000 AU (72,000 יח׳) כדי ש-OrbitControls לא ייבלם
+const SPACE_AU_SKYBOX_SCALE = 1100.0;     // רדיוס כיפת הכוכבים: ~432,300 יח׳ (~6,004 AU)
+const SPACE_AU_SEAM_AU = 1000.0;          // קו תפר יציאה למרחב בין-כוכבי (1,000 AU ≈ 0.0158 ש״א)
+const SPACE_AU_SEAM_UNITS = SPACE_AU_SEAM_AU * 72.0;
+const SPACE_AU_INNER_LBL_START_AU = 120.0; // דעיכה מוקדמת לתוויות הצפופות (כוכבי לכת, ננסיים וחלליות פנימיות)
+const SPACE_AU_INNER_LBL_END_AU = 320.0;
+const SPACE_AU_OUTER_LBL_START_AU = 340.0; // וויאג׳ר 1+2 והשמש נשארים קריאים עד היציאה
+const SPACE_AU_OUTER_LBL_END_AU = 750.0;
+const SPACE_AU_FADE_START_AU = 340.0;
+const SPACE_AU_FADE_END_AU = 900.0;
+let lastSeamlessHandoffMs = 0;
+let currentAuInnerLblFade = 1.0;
+let currentAuOuterLblFade = 1.0;
+let currentAuOuterFade = 1.0;
+let lastSpaceScaleBadgeMs = 0;
+
+function createCrispStarPinpointTexture() {
+  const c = document.createElement("canvas");
+  c.width = 128;
+  c.height = 128;
+  const ctx = c.getContext("2d");
+  const g = ctx.createRadialGradient(64, 64, 0, 64, 64, 62);
+  g.addColorStop(0.0, "rgba(255, 255, 255, 1.0)");
+  g.addColorStop(0.14, "rgba(255, 252, 232, 0.98)");
+  g.addColorStop(0.28, "rgba(255, 228, 150, 0.72)");
+  g.addColorStop(0.48, "rgba(251, 191, 36, 0.18)");
+  g.addColorStop(0.75, "rgba(245, 158, 11, 0.03)");
+  g.addColorStop(1.0, "rgba(0, 0, 0, 0.0)");
+  ctx.fillStyle = g;
+  ctx.fillRect(0, 0, 128, 128);
+  const tex = new THREE.CanvasTexture(c);
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function applySpaceCameraFarAndLimits() {
+  if (threeCamera && !isGroundMode) {
+    threeCamera.far = isRealScaleSpace ? SPACE_AU_CAMERA_FAR : SPACE_NORMAL_CAMERA_FAR;
+    threeCamera.updateProjectionMatrix();
+  }
+  if (threeControls && !isGroundMode) {
+    threeControls.maxDistance = isRealScaleSpace ? SPACE_AU_MAX_DIST : SPACE_NORMAL_MAX_DIST;
+    if (!isRealScaleSpace) threeControls.zoomSpeed = 1.0;
+  }
+}
+
+function applyAuSolarSystemFade(orbitFadeVal, innerLabelFadeVal = orbitFadeVal, outerLabelFadeVal = orbitFadeVal) {
+  const fOrb = Math.max(0.0, Math.min(1.0, orbitFadeVal));
+  const fIn = Math.max(0.0, Math.min(1.0, innerLabelFadeVal));
+  const fOut = Math.max(0.0, Math.min(1.0, outerLabelFadeVal));
+  if (
+    Math.abs(fOrb - currentAuOuterFade) < 0.004 &&
+    Math.abs(fIn - currentAuInnerLblFade) < 0.004 &&
+    Math.abs(fOut - currentAuOuterLblFade) < 0.004 &&
+    fOrb !== 1.0 && fOrb !== 0.0 && fIn !== 1.0 && fIn !== 0.0
+  ) return;
+
+  currentAuOuterFade = fOrb;
+  currentAuInnerLblFade = fIn;
+  currentAuOuterLblFade = fOut;
+
+  const setMatFade = (mat, defaultOp, mult) => {
+    if (!mat) return;
+    if (typeof mat.userData !== "object" || mat.userData === null) mat.userData = {};
+    if (typeof mat.userData._baseOp !== "number") {
+      mat.userData._baseOp = typeof mat.opacity === "number" ? mat.opacity : defaultOp;
+    }
+    mat.opacity = mat.userData._baseOp * mult;
+  };
+
+  for (let i = 0; i < threeOrbitLines.length; i++) {
+    const obj = threeOrbitLines[i];
+    if (obj && obj.material) setMatFade(obj.material, 0.45, fOrb);
+  }
+  for (let i = 0; i < threePlanets.length; i++) {
+    const pObj = threePlanets[i];
+    if (pObj.label && pObj.label.material) setMatFade(pObj.label.material, 1.0, fIn);
+  }
+  if (threeSunLabel && threeSunLabel.material) {
+    setMatFade(threeSunLabel.material, 1.0, fOut);
+  }
+  if (typeof minorBodiesList !== "undefined" && minorBodiesList.length) {
+    for (let i = 0; i < minorBodiesList.length; i++) {
+      const it = minorBodiesList[i];
+      if (it.orbitLine && it.orbitLine.material) setMatFade(it.orbitLine.material, 0.4, fOrb);
+      if (it.label && it.label.material) setMatFade(it.label.material, 1.0, fIn);
+    }
+  }
+  if (typeof spacecraftList !== "undefined" && spacecraftList.length) {
+    for (let i = 0; i < spacecraftList.length; i++) {
+      const it = spacecraftList[i];
+      const scId = String(it.data?.id || it.sc?.id || it.id || it.pickObj?.id || it.pickObj?.name || "").toLowerCase();
+      const isFarSpacecraft = scId.includes("voyager") || scId.includes("וויאג") || (it.group && it.group.position.length() > 7200);
+      const scLblFade = isFarSpacecraft ? fOut : fIn;
+      if (it.orbitLine && it.orbitLine.material) setMatFade(it.orbitLine.material, 0.55, fOrb);
+      if (it.label && it.label.material) setMatFade(it.label.material, 1.0, scLblFade);
+      if (it.glowSprite && it.glowSprite.material) setMatFade(it.glowSprite.material, 0.9, isFarSpacecraft ? fOut : fOrb);
+    }
+  }
+}
+
+function applyAuSolarSystemFadeByDist(camDistAU) {
+  const fIn = Math.max(0.0, Math.min(1.0, 1.0 - (camDistAU - SPACE_AU_INNER_LBL_START_AU) / (SPACE_AU_INNER_LBL_END_AU - SPACE_AU_INNER_LBL_START_AU)));
+  const fOut = Math.max(0.0, Math.min(1.0, 1.0 - (camDistAU - SPACE_AU_OUTER_LBL_START_AU) / (SPACE_AU_OUTER_LBL_END_AU - SPACE_AU_OUTER_LBL_START_AU)));
+  const fOrb = Math.max(0.0, Math.min(1.0, 1.0 - (camDistAU - SPACE_AU_FADE_START_AU) / (SPACE_AU_FADE_END_AU - SPACE_AU_FADE_START_AU)));
+  applyAuSolarSystemFade(fOrb, fIn, fOut);
+  return fOrb;
+}
+
+function updateSpaceScaleBadgeUI(mode, distVal, unitHint = "") {
+  const el = document.getElementById("spaceScaleBadge");
+  if (!el) return;
+  if (!mode || activeView !== "solar" || isGroundMode) {
+    el.classList.add("hidden");
+    return;
+  }
+  const nowMs = performance.now();
+  if (nowMs - lastSpaceScaleBadgeMs < 80) return;
+  lastSpaceScaleBadgeMs = nowMs;
+
+  if (mode === "au") {
+    let distStr;
+    if (distVal < 0.01) {
+      const km = Math.round(distVal * 149597870.7);
+      distStr = `${km.toLocaleString()} ק״מ`;
+    } else if (distVal < 10) {
+      distStr = `${distVal.toFixed(2)} AU`;
+    } else if (distVal < 100) {
+      distStr = `${distVal.toFixed(1)} AU`;
+    } else {
+      distStr = `${Math.round(distVal).toLocaleString()} AU`;
+    }
+    const hintHtml = unitHint ? `<span class="text-cyan-300/95 font-normal mr-1.5 hidden sm:inline">• ${unitHint}</span>` : "";
+    el.innerHTML = `<span class="text-indigo-300">📏</span> <span>מרחק מהשמש:</span> <strong dir="ltr" class="font-sci-fi text-amber-300">${distStr}</strong>${hintHtml}`;
+    el.classList.remove("hidden");
+  } else if (mode === "interstellar") {
+    let distStr;
+    if (distVal < 0.05) {
+      const au = Math.round(distVal * 63241.077);
+      distStr = `${au.toLocaleString()} AU`;
+    } else if (distVal < 10) {
+      distStr = `${distVal.toFixed(2)} ש״א`;
+    } else if (distVal < 100) {
+      distStr = `${distVal.toFixed(1)} ש״א`;
+    } else {
+      distStr = `${Math.round(distVal).toLocaleString()} ש״א`;
+    }
+    const hintHtml = unitHint ? `<span class="text-amber-200/95 font-normal mr-1.5 hidden sm:inline">• ${unitHint}</span>` : "";
+    el.innerHTML = `<span class="text-cyan-300">🌌</span> <span>מרחק מהשמש:</span> <strong dir="ltr" class="font-sci-fi text-cyan-200">${distStr}</strong>${hintHtml}`;
+    el.classList.remove("hidden");
+  }
+}
+
+function syncSpaceSkyboxTransform() {
+  if (!threeZodiacGroup || !threeCamera || isGroundMode) return;
+  const skyScale = isRealScaleSpace ? SPACE_AU_SKYBOX_SCALE : SPACE_NORMAL_SKYBOX_SCALE;
+  if (threeZodiacGroup.scale.x !== skyScale) {
+    threeZodiacGroup.scale.setScalar(skyScale);
+  }
+  threeZodiacGroup.position.copy(threeCamera.position);
+  threeZodiacGroup.updateMatrixWorld();
+}
 let isThreeInitialized = false;
 let raycaster, mouse;
 let focusedTarget = null;
@@ -653,7 +822,7 @@ function initSunLensFlareSprites() {
 
 function updateSunLensFlare3D() {
   if (!threeSunLensFlareSprites.length || !threeCamera || !threeRenderer) return;
-  if (isGroundMode || activeView !== "solar") {
+  if (isGroundMode || activeView !== "solar" || (typeof isInterstellarMode !== "undefined" && isInterstellarMode)) {
     for (let i = 0; i < threeSunLensFlareSprites.length; i++) threeSunLensFlareSprites[i].visible = false;
     return;
   }
@@ -831,8 +1000,8 @@ function initSolarSystem3D() {
   // 1. Scene
   threeScene = new THREE.Scene();
 
-  // 2. Camera (near קטן מאוד עבור זום לגדלים אמיתיים ב-AU)
-  threeCamera = new THREE.PerspectiveCamera(45, width / height, 0.0005, 4000);
+  // 2. Camera (near קטן מאוד עבור זום לגדלים אמיתיים ב-AU, far רחב ל-Skybox באינסוף)
+  threeCamera = new THREE.PerspectiveCamera(45, width / height, 0.0005, SPACE_NORMAL_CAMERA_FAR);
   threeCamera.position.copy(cameraTargetPos);
 
   // 3. Renderer (logarithmicDepthBuffer מונע הבהובים בזום עמוק)
@@ -847,16 +1016,17 @@ function initSolarSystem3D() {
   threeControls.enableDamping = true;
   threeControls.dampingFactor = 0.05;
   threeControls.minDistance = 6;
-  threeControls.maxDistance = 1500;
+  threeControls.maxDistance = SPACE_NORMAL_MAX_DIST;
   threeControls.maxPolarAngle = Math.PI;
   threeControls.enablePan = true;
   threeControls.screenSpacePanning = true;
   threeControls.touches.TWO = THREE.TOUCH.DOLLY_PAN;
 
-  // מפסיק משיכה אוטומטית למרכז ברגע שהמשתמש מזיז ידנית
+  // מפסיק משיכה אוטומטית למרכז או טיסה בין-כוכבית ברגע שהמשתמש מזיז או גולל ידנית
   threeControls.addEventListener("start", () => {
     isLerpingTarget = false;
     isZoomingToTarget = false;
+    if (typeof cancelInterstellarFlight === "function") cancelInterstellarFlight();
   });
 
   // משחרר נעילה על כוכב כשגוררים עם 2 אצבעות (מובייל) או כפתור ימני (מחשב)
@@ -974,6 +1144,19 @@ function initSolarSystem3D() {
 
   threeSunCorona = createSunCoronaRig();
   threeScene.add(threeSunCorona);
+
+  // נקודת כוכב חדה לשמש מרחוק במצב AU (זהה לנקודת השמש במרחב הבין-כוכבי למעבר חלק ללא קפיצה)
+  threeSunFarDotSprite = new THREE.Sprite(
+    new THREE.SpriteMaterial({
+      map: createCrispStarPinpointTexture(),
+      transparent: true,
+      opacity: 0.0,
+      depthWrite: false,
+      blending: THREE.AdditiveBlending
+    })
+  );
+  threeSunFarDotSprite.visible = false;
+  threeScene.add(threeSunFarDotSprite);
   initSunLensFlareSprites();
 
   // 7. Planets, Orbits & NASA Textures
@@ -1963,6 +2146,8 @@ function initSolarSystem3D() {
   if (typeof initMinorBodies3D === "function") initMinorBodies3D();
   if (typeof initSpacecraft3D === "function") initSpacecraft3D();
 
+  applySpaceCameraFarAndLimits();
+  syncSpaceSkyboxTransform();
   applyHorizonCleanSky();
   bindSkyHoverTooltip();
   isThreeInitialized = true;
@@ -1988,6 +2173,12 @@ function onPlanetPointerUp(event) {
   mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
 
   raycaster.setFromCamera(mouse, threeCamera);
+  if (typeof isInterstellarMode !== "undefined" && isInterstellarMode) {
+    if (typeof handleInterstellarPointerClick === "function") {
+      handleInterstellarPointerClick(raycaster.ray);
+    }
+    return;
+  }
   const interactiveMeshes = [threeSunMesh];
   threePlanets.forEach(p => {
     interactiveMeshes.push(p.mesh);
@@ -2020,6 +2211,15 @@ function onPlanetPointerUp(event) {
 
 function onSpaceDoubleClick(event) {
   if (isGroundMode || !threeCamera || !threeControls) return;
+  if (typeof isInterstellarMode !== "undefined" && isInterstellarMode) {
+    const rectI = threeRenderer.domElement.getBoundingClientRect();
+    mouse.x = ((event.clientX - rectI.left) / rectI.width) * 2 - 1;
+    mouse.y = -((event.clientY - rectI.top) / rectI.height) * 2 + 1;
+    raycaster.setFromCamera(mouse, threeCamera);
+    if (typeof handleInterstellarPointerClick === "function" && handleInterstellarPointerClick(raycaster.ray)) return;
+    if (typeof focusInterstellarStarByIndex === "function") focusInterstellarStarByIndex(-1, 1.0);
+    return;
+  }
   const rect = threeRenderer.domElement.getBoundingClientRect();
   mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
   mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
@@ -2037,6 +2237,9 @@ function onSpaceDoubleClick(event) {
 }
 
 function focusOnObject(obj) {
+  if (typeof isInterstellarMode !== "undefined" && isInterstellarMode && typeof exitInterstellar3DMode === "function") {
+    exitInterstellar3DMode(false);
+  }
   focusedTarget = obj;
   isZoomingToTarget = true;
   const btnReset = document.getElementById("btnResetCamera");
@@ -2045,6 +2248,9 @@ function focusOnObject(obj) {
 }
 
 function resetCameraToOverview() {
+  if (typeof isInterstellarMode !== "undefined" && isInterstellarMode && typeof exitInterstellar3DMode === "function") {
+    exitInterstellar3DMode(false);
+  }
   focusedTarget = null;
   controlsTargetPos.set(0, 0, 0);
   isLerpingTarget = true;
@@ -2122,6 +2328,12 @@ function updateUnifiedLabelSizes() {
 function animate3D() {
   requestAnimationFrame(animate3D);
   if ((activeView === "solar" || activeView === "horizon") && threeControls) {
+    if (!isGroundMode && typeof isInterstellarMode !== "undefined" && isInterstellarMode) {
+      if (typeof updateInterstellar3DFrame === "function") updateInterstellar3DFrame();
+      threeRenderer.render(threeScene, threeCamera);
+      return;
+    }
+
     updatePlanetaryPositions3D();
 
     if (isGroundMode) {
@@ -2151,7 +2363,7 @@ function animate3D() {
           }
         }
 
-        threeControls.maxDistance = isRealScaleSpace ? 14000 : 1500;
+        threeControls.maxDistance = isRealScaleSpace ? SPACE_AU_MAX_DIST : SPACE_NORMAL_MAX_DIST;
         const rawMinDist = focusedTarget.userData.isSpacecraft ? (isRealScaleSpace ? 0.015 : 4.5) : (focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0);
         threeControls.minDistance = isRealScaleSpace ? Math.max(0.0012, rawMinDist) : rawMinDist;
 
@@ -2169,6 +2381,7 @@ function animate3D() {
           }
         }
       } else {
+        threeControls.maxDistance = isRealScaleSpace ? SPACE_AU_MAX_DIST : SPACE_NORMAL_MAX_DIST;
         threeControls.minDistance = isRealScaleSpace ? 0.005 : 6;
         if (isLerpingTarget) {
           threeControls.target.lerp(controlsTargetPos, 0.048);
@@ -2178,25 +2391,85 @@ function animate3D() {
         }
       }
 
-      // במצב AU אמיתי: שמירה על נקודות אור קריאות מרחוק שנעלמות בזום קרוב
+      threeControls.update();
+
+      // במצב AU אמיתי: נקודות אור, דעיכת מסלולים מרחוק, האצת זום ומעבר רציף למרחב הבין-כוכבי (שנות אור)
       if (isRealScaleSpace) {
         const camPos = threeCamera.position;
+        const camDistSun = camPos.length();
+        const camDistAU = camDistSun / 72.0;
+
+        // טעינה מוקדמת שקטה של מאגר ה-3D כשמתרחקים מעבר ל-220 AU כדי שהמעבר ב-1,000 AU יהיה מיידי (0ms)
+        if (camDistAU > 220 && typeof loadInterstellarDataIfNeeded === "function") {
+          loadInterstellarDataIfNeeded();
+        }
+
+        // האצה הדרגתית של קצב הגלילה מעבר ל-120 AU כדי לחצות חלק את החלל הריק אל קו התפר
+        if (threeControls) {
+          const boostT = Math.max(0, Math.min(1, (camDistAU - 120) / 380));
+          threeControls.zoomSpeed = 1.0 + boostT * 1.25;
+        }
+
+        // דעיכה מדורגת: תוויות פנימיות/ננסיים (120–320 AU), וויאג׳ר+שמש (340–750 AU) ומסלולים (340–900 AU)
+        const auFade = applyAuSolarSystemFadeByDist(camDistAU);
+
+        // נקודת כוכב חדה לשמש מרחוק (> 18 AU) — מתמזגת 1:1 עם נקודת השמש במרחב הבין-כוכבי
+        if (threeSunFarDotSprite && threeSunFarDotSprite.material) {
+          const sunDotAlpha = Math.max(0, Math.min(1, (camDistAU - 18.0) / 42.0));
+          threeSunFarDotSprite.visible = sunDotAlpha > 0.01;
+          if (threeSunFarDotSprite.visible) {
+            const sunDotSize = camDistSun * 0.022;
+            threeSunFarDotSprite.scale.set(sunDotSize, sunDotSize, 1);
+            threeSunFarDotSprite.material.opacity = sunDotAlpha * 0.96;
+          }
+        }
+
         threePlanets.forEach(pObj => {
           const d = camPos.distanceTo(pObj.group.position);
           const realR = (pObj.data.radiusKm || 3000) * SPACE_UNITS_PER_KM;
 
           if (pObj.skyGlow) {
-            const showDot = d > realR * 25;
+            const showDot = d > realR * 25 && auFade > 0.01;
             pObj.skyGlow.visible = showDot;
             if (showDot) {
               const dotSize = d * 0.016 * (pObj.data.glowSize || 1.0);
               pObj.skyGlow.scale.set(dotSize, dotSize, 1);
-              pObj.skyGlow.material.opacity = 0.85;
+              pObj.skyGlow.material.opacity = 0.85 * auFade;
             }
           }
         });
+
+        // תגית מרחק חיה בראש המסך (ק״מ / AU) + רמז כניסה למרחב הבין-כוכבי
+        const auHint = camDistAU > 300 ? "המשך להרחיק למרחב הבין-כוכבי 🌌" : "";
+        updateSpaceScaleBadgeUI("au", camDistAU, auHint);
+
+        // קו תפר שקוף AU → מרחב בין-כוכבי ב-1,000 AU (ללא קפיצה וללא היפוך חוזר)
+        const nowHandMs = performance.now();
+        if (
+          camDistSun >= SPACE_AU_SEAM_UNITS &&
+          !isZoomingToTarget &&
+          !isLerpingTarget &&
+          (nowHandMs - lastSeamlessHandoffMs) > 420 &&
+          typeof enterInterstellarFromAUSeamless === "function"
+        ) {
+          lastSeamlessHandoffMs = nowHandMs;
+          const handDir = camPos.clone().normalize();
+          const startLy = Math.max(0.0172, camDistAU / 63241.077);
+          focusedTarget = null;
+          enterInterstellarFromAUSeamless(handDir, startLy);
+          threeRenderer.render(threeScene, threeCamera);
+          return;
+        }
+      } else {
+        if (threeSunFarDotSprite) threeSunFarDotSprite.visible = false;
+        if (currentAuOuterFade < 0.999 || currentAuInnerLblFade < 0.999 || currentAuOuterLblFade < 0.999) {
+          applyAuSolarSystemFade(1.0, 1.0, 1.0);
+        }
+        updateSpaceScaleBadgeUI(null, 0);
       }
-      threeControls.update();
+
+      // Skybox אמיתי באינסוף: כיפת הכוכבים ושביל החלב עוקבים אחרי המצלמה כדי שאף חללית או גוף לא יפרצו החוצה
+      syncSpaceSkyboxTransform();
       updateEarthZoomLabels();
       if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel();
     }
@@ -2777,8 +3050,9 @@ function applySpaceRealSizes(enable) {
   });
 }
 
-function toggleRealScaleSpace() {
-  isRealScaleSpace = !isRealScaleSpace;
+function setRealScaleSpaceMode(enable) {
+  const next = Boolean(enable);
+  isRealScaleSpace = next;
 
   threePlanets.forEach(pObj => {
     if (pObj.orbitGroup) {
@@ -2787,15 +3061,10 @@ function toggleRealScaleSpace() {
     }
   });
 
-  if (threeZodiacGroup && !isGroundMode) threeZodiacGroup.scale.setScalar(isRealScaleSpace ? 8.35 : 1.0);
-
-  if (threeCamera) {
-    threeCamera.far = isRealScaleSpace ? 45000 : 4000;
-    threeCamera.updateProjectionMatrix();
-  }
-  if (threeControls) {
-    threeControls.maxDistance = isRealScaleSpace ? 14000 : 1500;
-  }
+  applyAuSolarSystemFade(1.0, 1.0, 1.0);
+  if (!isRealScaleSpace && threeSunFarDotSprite) threeSunFarDotSprite.visible = false;
+  applySpaceCameraFarAndLimits();
+  syncSpaceSkyboxTransform();
 
   const btn = document.getElementById("btnToggleRealScale");
   if (btn) {
@@ -2807,6 +3076,14 @@ function toggleRealScaleSpace() {
   applyHorizonCleanSky();
   lastOrbitBuildJd = null;
   updatePlanetaryPositions3D();
+  if (!isRealScaleSpace) updateSpaceScaleBadgeUI(null, 0);
+}
+
+function toggleRealScaleSpace() {
+  if (typeof isInterstellarMode !== "undefined" && isInterstellarMode && typeof exitInterstellar3DMode === "function") {
+    exitInterstellar3DMode(false);
+  }
+  setRealScaleSpaceMode(!isRealScaleSpace);
 }
 
 function toggleHorizonCleanSky() {
