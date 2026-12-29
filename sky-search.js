@@ -118,6 +118,15 @@ function computeNextRiseUtcForEntry(entry) {
   const utcNow = new Date((jd - 2440587.5) * 86400000.0);
   const observer = new Astronomy.Observer(loc.lat, loc.lon, Math.max(0, Number(loc.elevation) || 0));
 
+  // 0. לוויינים (חיפוש מעבר קרוב באמצעות מנוע SGP4)
+  if (entry.isSatellite && entry.satNorad && typeof findNextSatellitePass === "function") {
+    const pass = findNextSatellitePass(entry.satNorad);
+    if (pass && pass.peakUtcMs) {
+      return { status: "rises", date: new Date(pass.peakUtcMs), isSatPeak: true };
+    }
+    return { status: "unknown" };
+  }
+
   // 1. השמש, הירח וכוכבי הלכת (חיפוש מדויק דרך Astronomy.SearchRiseSet)
   if (entry.astroBody) {
     try {
@@ -221,21 +230,29 @@ function collectSkySearchCatalog(queryRaw, catFilter) {
     planetEntries.forEach(e => { if (matches(e.search)) results.push(e); });
   }
 
-  // 1ב. לוויינים ותחנת החלל הבינלאומית (ISS, האבל, טיאנגונג)
-  if ((catFilter === "all" || catFilter === "planets") && typeof satellitesRuntime !== "undefined" && satellitesRuntime.length) {
-    satellitesRuntime.forEach((st, idx) => {
+  // 1ב. לוויינים ותחנות חלל (כל הקבוצות הפעילות מ-satellites-engine.js)
+  if ((catFilter === "all" || catFilter === "satellites") && typeof satellitesRuntime !== "undefined" && satellitesRuntime.length) {
+    let satMatchesCount = 0;
+    for (let idx = 0; idx < satellitesRuntime.length; idx++) {
+      const st = satellitesRuntime[idx];
       const sd = st.data;
-      const searchStr = `לוויין תחנת החלל ${sd.heb} ${sd.shortHeb} ${sd.eng} ${sd.norad} iss hubble tiangong`.toLowerCase();
+      if (!hasQuery && catFilter === "all" && !sd.isStation && (!st.visibleInHorizon || sd.mag > 3.2)) continue;
+      if (!hasQuery && catFilter === "satellites" && satMatchesCount >= 60) break;
+      const grpName = (typeof SATELLITE_GROUPS_META !== "undefined" && SATELLITE_GROUPS_META[sd.group]) ? SATELLITE_GROUPS_META[sd.group].label : "";
+      const searchStr = `לוויין לוויינים תחנת החלל ${sd.heb} ${sd.shortHeb} ${sd.eng} ${sd.norad} ${sd.group} ${grpName}`.toLowerCase();
       if (matches(searchStr)) {
+        satMatchesCount++;
+        const altLabel = st.pickObj.altKm > 10000 ? `${Math.round(st.pickObj.altKm).toLocaleString()} ק״מ` : `${Math.round(st.pickObj.altKm)} ק״מ`;
         results.push({
-          id: `sat_${sd.id}`, cat: "planets", icon: "🛰️",
-          title: sd.heb, sub: `${sd.eng} • גובה ${Math.round(st.pickObj.altKm)} ק״מ`,
+          id: `sat_${sd.norad}`, cat: "satellites", icon: "🛰️",
+          title: sd.heb, sub: `NORAD ${sd.norad} • גובה ${altLabel}`,
           search: searchStr,
           kind: "selected", pickObj: st.pickObj, localDir: st.pickObj.dir,
-          isSatellite: true, order: 15 + idx
+          isSatellite: true, satNorad: sd.norad,
+          order: sd.isStation ? (12 + idx * 0.01) : (st.visibleInHorizon ? 30 : 120) + (sd.mag || 4)
         });
       }
-    });
+    }
   }
 
   // 2. כוכבי לכת ננסיים, אסטרואידים ושביטים
@@ -403,7 +420,7 @@ function showBelowHorizonBanner(entry, altAz) {
 
   msgEl.textContent = `${entry.icon} ${entry.title} נמצא כרגע מתחת לאופק (גובה ${altAz.altDeg.toFixed(1)}° • כיוון ${dirName} ${Math.round(altAz.azDeg)}°)${riseSuffix}`;
 
-  belowHorizonBannerState = { entry, nextRiseUtcDate: jumpDate };
+  belowHorizonBannerState = { entry, nextRiseUtcDate: jumpDate, isSatPeak: Boolean(riseInfo.isSatPeak) };
   if (btnJump) {
     btnJump.classList.toggle("hidden", !jumpDate);
   }
@@ -447,8 +464,9 @@ function updateBelowHorizonBannerLive() {
 function jumpToBannerObjectRise() {
   if (!belowHorizonBannerState || !belowHorizonBannerState.nextRiseUtcDate) return;
   const targetEntry = belowHorizonBannerState.entry;
-  // קופץ ל-22 דקות אחרי הזריחה כדי שהעצם יהיה בגובה נקי וברור מעל האופק (~4°-5°)
-  const targetUtc = new Date(belowHorizonBannerState.nextRiseUtcDate.getTime() + 22 * 60000);
+  // לוויין קופץ ישירות לשיא המעבר (0 דק׳ הסטה); כוכב/כוכב לכת קופץ 22 דקות אחרי הזריחה (~4°-5°)
+  const offsetMin = belowHorizonBannerState.isSatPeak ? 0 : 22;
+  const targetUtc = new Date(belowHorizonBannerState.nextRiseUtcDate.getTime() + offsetMin * 60000);
 
   // חישוב זמן מקומי ע״פ אזור הזמן של העיר הפעילה
   let tz = getLocationTimezone(activeLocationKey, targetUtc);
@@ -691,9 +709,3 @@ function initSkySearchUI() {
     }
   });
 }
-
-
-
-
-
-

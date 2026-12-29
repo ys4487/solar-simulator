@@ -492,11 +492,21 @@ function updateAstroInfoPanel(force = false) {
       extraRows.push(["ציוני דרך", sc.milestones, false]);
       extraRows.push(["אודות המשימה", sc.note, false]);
     } else if (s.isSatellite && s.satData) {
-      subtitle = `${s.satData.eng} (NORAD #${s.satData.norad})`;
-      typeLabel = "לוויין מלאכותי במסלול נמוך (LEO)";
+      const sd = s.satData;
+      subtitle = `${sd.eng} (NORAD #${sd.norad})`;
+      typeLabel = typeof getSatOrbitRegimeLabel === "function" ? getSatOrbitRegimeLabel(s.altKm) : "לוויין מלאכותי (LEO)";
       magVal = s.mag;
+      const grpLbl = (typeof SATELLITE_GROUPS_META !== "undefined" && SATELLITE_GROUPS_META[sd.group]) ? SATELLITE_GROUPS_META[sd.group].label : "";
+      if (grpLbl) extraRows.push(["קטגוריית לוויין", grpLbl, false]);
+      if (typeof getSatelliteModelTypeLabel === "function") {
+        extraRows.push(["סוג מבנה (דגם 3D בזום)", getSatelliteModelTypeLabel(sd.modelType), false]);
+      }
       extraRows.push(["גובה מעל פני הקרקע", `${Math.round(s.altKm).toLocaleString()} ק״מ`, false]);
       extraRows.push(["מרחק אלכסוני מהצופה", `${Math.round(s.rangeKm).toLocaleString()} ק״מ`, false]);
+      if (sd.spanM && s.rangeKm > 50) {
+        const angArcsec = (2 * Math.atan((sd.spanM * 0.5) / (s.rangeKm * 1000)) * RAD_TO_DEG) * 3600;
+        extraRows.push(["גודל זוויתי אמיתי", angArcsec >= 1 ? `${angArcsec.toFixed(1)}"` : `${angArcsec.toFixed(2)}"`, true]);
+      }
       extraRows.push(["מהירות מסלולית", `${s.speedKmS.toFixed(2)} ק״מ לשנייה (~${Math.round(s.speedKmS * 3600).toLocaleString()} קמ״ש)`, false]);
       extraRows.push(["נקודה קרקעית כרגע", `${s.latDeg.toFixed(2)}°, ${s.lonDeg.toFixed(2)}°`, true]);
       extraRows.push(["מצב הארה", s.isSunlit ? "☀️ מואר באור שמש (גלוי)" : "🌑 בצל כדור הארץ (מוחשך)", false]);

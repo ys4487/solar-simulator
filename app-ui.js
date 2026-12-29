@@ -1386,8 +1386,6 @@ const VIEW_LAYER_PREFS = {
     zodiacGrid: false,
     otherConstellations: false,
     milkyWay: true,
-    satellites: true,
-    satelliteOrbits: false,
     minorDwarf: true,
     minorAsteroid: true,
     minorComet: true
@@ -1396,8 +1394,6 @@ const VIEW_LAYER_PREFS = {
     zodiacGrid: false,
     otherConstellations: false,
     milkyWay: true,
-    satellites: true,
-    satelliteOrbits: false,
     minorDwarf: true,
     minorAsteroid: true,
     minorComet: true
@@ -1409,8 +1405,6 @@ const SHARED_LAYER_CHECKBOX_MAP = {
     zodiacGrid: "chkSpaceZodiacGrid",
     otherConstellations: "chkSpaceOtherConstellations",
     milkyWay: "chkSpaceMilkyWay",
-    satellites: "chkSpaceSatellites",
-    satelliteOrbits: "chkSpaceSatelliteOrbits",
     minorDwarf: "chkSpaceMinorDwarfs",
     minorAsteroid: "chkSpaceMinorAsteroids",
     minorComet: "chkSpaceMinorComets"
@@ -1419,8 +1413,6 @@ const SHARED_LAYER_CHECKBOX_MAP = {
     zodiacGrid: "chkHorizonZodiacGrid",
     otherConstellations: "chkHorizonOtherConstellations",
     milkyWay: "chkHorizonMilkyWay",
-    satellites: "chkHorizonSatellites",
-    satelliteOrbits: "chkHorizonSatelliteOrbits",
     minorDwarf: "chkHorizonMinorDwarfs",
     minorAsteroid: "chkHorizonMinorAsteroids",
     minorComet: "chkHorizonMinorComets"
@@ -1470,11 +1462,8 @@ function applySharedLayerPrefsForMode(mode) {
 function syncSpaceAllOrbitsState(checked) {
   const on = Boolean(checked);
   VIEW_LAYER_PREFS.space.zodiacGrid = on;
-  VIEW_LAYER_PREFS.space.satelliteOrbits = on;
   const cbZ = document.getElementById("chkSpaceZodiacGrid");
   if (cbZ) cbZ.checked = on;
-  const cbSat = document.getElementById("chkSpaceSatelliteOrbits");
-  if (cbSat) cbSat.checked = on;
   const cbScOrb = document.getElementById("chkSpaceSpacecraftOrbits");
   if (cbScOrb) cbScOrb.checked = on;
   ["chkMinorOrbitDwarfs", "chkMinorOrbitAsteroids", "chkMinorOrbitComets"].forEach(id => {
@@ -2673,7 +2662,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v21");
+    const cache = await caches.open("solar-sim-runtime-v24");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];
@@ -2731,6 +2720,9 @@ if (typeof initStellariumToolsUI === "function") {
 }
 if (typeof initHorizonLandscapesUI === "function") {
   initHorizonLandscapesUI();
+}
+if (typeof initSatellitesUI === "function") {
+  initSatellitesUI();
 }
 if (typeof initSkyAdvancedUI === "function") {
   initSkyAdvancedUI();

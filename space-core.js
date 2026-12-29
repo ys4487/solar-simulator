@@ -210,7 +210,6 @@ function setAllOrbitLayersVisible(visible) {
   });
   applyOrbitLayersVisibility();
   if (typeof setMinorOrbitsVisible === "function") setMinorOrbitsVisible(visible);
-  if (typeof setSatelliteOrbitsVisible === "function") setSatelliteOrbitsVisible(visible);
   if (typeof setSpacecraftOrbitsVisible === "function") setSpacecraftOrbitsVisible(visible);
   if (typeof syncSpaceAllOrbitsState === "function") syncSpaceAllOrbitsState(visible);
 }
@@ -2959,8 +2958,8 @@ function updatePlanetaryPositions3D() {
       earthObjForMinor ? earthObjForMinor.group.position : null
     );
   }
-  if (typeof updateSatellites3D === "function") {
-    updateSatellites3D(utcDate);
+  if (!isGroundMode && typeof hideSatellitesForSpaceMode === "function") {
+    hideSatellitesForSpaceMode();
   }
   if (typeof updateSpacecraft3D === "function") {
     const earthObjForSc = threePlanets.find(p => p.data.isEarth);

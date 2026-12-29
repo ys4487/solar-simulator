@@ -294,11 +294,6 @@
                     <button type="button" class="help-info-btn" data-help="milkyWay" title="הסבר">?</button>
                   </div>
                   <div class="menu-item-row pt-1 border-t border-slate-800/70">
-                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-cyan-200"><input id="chkSpaceSatellites" type="checkbox" checked class="accent-cyan-400 cursor-pointer"><span>🛰️ תחנת החלל (ISS) ולוויינים</span></label>
-                    <button type="button" class="help-info-btn" data-help="satellites" title="הסבר">?</button>
-                  </div>
-                  <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300"><input id="chkSpaceSatelliteOrbits" type="checkbox" class="accent-cyan-400 cursor-pointer"><span>קווי מסלול ללוויינים סביב כדוה״א</span></label>
-                  <div class="menu-item-row pt-1 border-t border-slate-800/70">
                     <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-amber-200"><input id="chkSpaceSpacecraft" type="checkbox" checked class="accent-amber-400 cursor-pointer"><span>🚀 חלליות במערכת השמש (וויאג׳ר, JWST...)</span></label>
                     <button type="button" class="help-info-btn" data-help="spacecraft" title="הסבר">?</button>
                   </div>
@@ -458,10 +453,24 @@
 
                   <div class="pt-1.5 border-t border-slate-800/70 space-y-1.5">
                     <div class="menu-item-row">
-                      <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-cyan-200"><input id="chkHorizonSatellites" type="checkbox" checked class="accent-cyan-400 cursor-pointer"><span>🛰️ תחנת החלל (ISS) ולוויינים</span></label>
+                      <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-cyan-200 font-semibold"><input id="chkHorizonSatellites" type="checkbox" checked class="accent-cyan-400 cursor-pointer"><span>🛰️ לוויינים ותחנות חלל (SGP4)</span></label>
                       <button type="button" class="help-info-btn" data-help="satellites" title="הסבר">?</button>
                     </div>
-                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300"><input id="chkHorizonSatelliteOrbits" type="checkbox" class="accent-cyan-400 cursor-pointer"><span>קשת מעבר בשמיים ללוויינים</span></label>
+                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300"><input id="chkHorizonSatelliteOrbits" type="checkbox" class="accent-cyan-400 cursor-pointer"><span>קשת מעבר בשמיים (±6 דק׳)</span></label>
+                    <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-slate-300"><input id="chkHorizonSatelliteLabels" type="checkbox" class="accent-cyan-400 cursor-pointer"><span>תוויות שמות לוויינים בשמיים</span></label>
+                    <div class="rounded-lg bg-slate-900/75 border border-slate-800/90 p-2 space-y-1.5 text-[10px]">
+                      <div class="grid grid-cols-2 gap-x-2 gap-y-1">
+                        <label class="flex items-center gap-1 cursor-pointer text-sky-200 hover:text-white"><input id="chkSatGrp_bright" type="checkbox" checked class="accent-sky-400 cursor-pointer"><span>⭐ בהירים ותחנות</span></label>
+                        <label class="flex items-center gap-1 cursor-pointer text-blue-300 hover:text-white"><input id="chkSatGrp_weather" type="checkbox" class="accent-blue-400 cursor-pointer"><span>🌦️ מזג אוויר</span></label>
+                        <label class="flex items-center gap-1 cursor-pointer text-amber-300 hover:text-white"><input id="chkSatGrp_gps" type="checkbox" class="accent-amber-400 cursor-pointer"><span>📡 ניווט GPS</span></label>
+                        <label class="flex items-center gap-1 cursor-pointer text-purple-300 hover:text-white"><input id="chkSatGrp_geo" type="checkbox" class="accent-purple-400 cursor-pointer"><span>🛰️ GEO (עמוס)</span></label>
+                        <label class="col-span-2 flex items-center gap-1 cursor-pointer text-slate-200 hover:text-white"><input id="chkSatGrp_starlink" type="checkbox" class="accent-cyan-400 cursor-pointer"><span>✨ סטארלינק (Starlink — כ-520 לוויינים)</span></label>
+                      </div>
+                      <div class="flex items-center justify-between gap-1 pt-1 border-t border-slate-800/80 text-[9.5px] text-slate-400">
+                        <span id="satellitesStatusLine" class="truncate">🛰️ טוען לוויינים...</span>
+                        <button id="btnRefreshSatelliteTles" type="button" class="px-1.5 py-0.5 rounded bg-slate-800 hover:bg-sky-900/80 border border-slate-700 text-sky-300 hover:text-white font-semibold shrink-0 cursor-pointer" title="רענן נתוני מסלול TLE מ-CelesTrak">🔄 רענן</button>
+                      </div>
+                    </div>
                     <div class="menu-item-row">
                       <label class="flex items-center gap-1.5 cursor-pointer hover:text-white text-purple-300"><input id="chkHorizonMinorDwarfs" type="checkbox" checked class="accent-purple-400 cursor-pointer"><span>כוכבי לכת ננסיים (פלוטו, קרס...)</span></label>
                       <button type="button" class="help-info-btn" data-help="minorDwarfs" title="הסבר">?</button>
@@ -629,6 +638,7 @@
                 <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="moons">ירחים</button>
                 <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="minor">שביטים וננסיים</button>
                 <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="dso">שמיים עמוקים</button>
+                <button type="button" class="sky-search-cat-btn px-2 py-0.5 rounded-md border bg-slate-900/90 text-slate-300 border-slate-700 hover:text-white font-semibold transition cursor-pointer" data-cat="satellites">🛰️ לוויינים</button>
               </div>
             </div>
             <div id="skySearchResults" class="flex-1 min-h-0 overflow-y-auto overscroll-contain divide-y divide-slate-800/60"></div>
@@ -1661,6 +1671,7 @@
   <script src="sky-search.js"></script>
   <script src="stellarium-tools.js"></script>
   <script src="horizon-landscapes.js"></script>
+  <script src="satellites-engine.js"></script>
   <script src="sky-advanced.js"></script>
 
   <!-- 4. תצוגות D3, לוח עברי וממשק משתמש -->

@@ -812,11 +812,19 @@ function updateGroundReticle(observerWorldPos, sunHalfDeg, moonHalfDeg) {
         targetDir = mPos.sub(observerWorldPos).normalize();
         angRadiusDeg = groundSelectedStar.angRadiusDeg || 0.01;
       } else {
-        targetDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
-        if (!groundSelectedStar.isSatellite && lastHorizonBasis.valid) {
-          refractWorldDir(targetDir, lastHorizonBasis.worldUp, targetDir);
+        if (groundSelectedStar.isSatellite && groundSelectedStar.worldDir && groundSelectedStar.worldDir.lengthSq() > 0.5) {
+          targetDir = groundSelectedStar.worldDir.clone().normalize();
+        } else {
+          targetDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
+          if (!groundSelectedStar.isSatellite && lastHorizonBasis.valid) {
+            refractWorldDir(targetDir, lastHorizonBasis.worldUp, targetDir);
+          }
         }
-        if (groundSelectedStar.isDSO && groundSelectedStar.dsoData) angRadiusDeg = groundSelectedStar.dsoData.angRadiusDeg;
+        if (groundSelectedStar.isSatellite && typeof getSatelliteDisplayAngRadiusDeg === "function") {
+          angRadiusDeg = getSatelliteDisplayAngRadiusDeg(groundSelectedStar);
+        } else if (groundSelectedStar.isDSO && groundSelectedStar.dsoData) {
+          angRadiusDeg = groundSelectedStar.dsoData.angRadiusDeg;
+        }
       }
     }
   } else if (groundTrackedTarget) {
@@ -904,6 +912,9 @@ function getIdealGroundZoomFov() {
       const worldR = (groundSelectedStar.moonData.radR || 0.005) * (groundSelectedStar.parentBaseR || 5.6) * (groundSelectedStar.parentScale || 1);
       const angDiamDeg = 2 * Math.atan2(worldR, dist) * RAD_TO_DEG;
       return Math.max(0.00004, Math.min(0.015, angDiamDeg * 3.8));
+    }
+    if (groundSelectedStar.isSatellite && typeof getIdealSatelliteZoomFov === "function") {
+      return getIdealSatelliteZoomFov(groundSelectedStar);
     }
     if (groundSelectedStar.isDSO && groundSelectedStar.dsoData) {
       return Math.max(0.18, Math.min(10.0, groundSelectedStar.dsoData.angRadiusDeg * 4.5));
@@ -1268,6 +1279,7 @@ function updateGroundHorizonCamera() {
   }
   const basisMat = new THREE.Matrix4().makeBasis(worldEast, worldUp, worldNorth.clone().negate());
   groundHorizonGroup.quaternion.setFromRotationMatrix(basisMat);
+  groundHorizonGroup.updateMatrixWorld();
 
   // עדכון מיקום כוכב הצפון (Polaris) לפי קואורדינטות J2000 אמיתיות (+ שבירה אטמוספרית)
   if (groundPolarisGroup) {
@@ -1308,6 +1320,7 @@ function updateGroundHorizonCamera() {
   }
   if (groundSkyDomeMesh) groundSkyDomeMesh.visible = atmoOn && !arActive;
 
+  let horizonEffectiveDaylight = atmoOn ? Math.min(1, Math.max(0, (sunTrueAltDeg + 14) / 16)) : 0.0;
   if (groundSkyMat) {
     const invRigQuat = groundHorizonGroup.quaternion.clone().invert();
     const sunLocalDir = appSunDirWorld.clone().applyQuaternion(invRigQuat).normalize();
@@ -1414,6 +1427,7 @@ function updateGroundHorizonCamera() {
       const sunAltDeg = sunAltRad * RAD_TO_DEG;
       const rawDaylight = atmoOn ? Math.min(1, Math.max(0, (sunAltDeg + 14) / 16)) : 0.0;
       const effectiveDaylight = rawDaylight * (1.0 - Math.pow(eclipseDark, 1.7) * 0.42);
+      horizonEffectiveDaylight = effectiveDaylight;
 
       const fovNow = threeCamera ? threeCamera.fov : 60;
       const zoomSteps = Math.max(0, Math.log2(60 / Math.max(0.005, fovNow)));
@@ -1455,6 +1469,13 @@ function updateGroundHorizonCamera() {
     }
   }
 
+  // סנכרון הלוויינים לאחר חישוב בסיס האופק ואור היום (0 פיגור פריימים מול נעילת המצלמה + דעיכה פיזיקלית ביום!)
+  if (typeof updateSatellites3D === "function") {
+    const satTz = getLocationTimezone(activeLocationKey, activeDate);
+    const { jd: satJd } = getUtcJulianData(activeDate, activeMinuteOfDay, satTz);
+    updateSatellites3D(new Date((satJd - 2440587.5) * 86400000.0), horizonEffectiveDaylight);
+  }
+
   // זיהוי אוטומטי של החלפת עצם נבחר כדי שהמצלמה תמיד תגלוש אליו באיטיות ללא קפיצה
   const activeLockTarget = isGroundLockActive ? (groundTrackedTarget || groundSelectedStar) : null;
   if (activeLockTarget !== lastGroundLockTarget) {
@@ -1476,6 +1497,8 @@ function updateGroundHorizonCamera() {
       if (threeZodiacGroup) {
         groundSelectedStar.dir.copy(desiredDir).applyQuaternion(threeZodiacGroup.quaternion.clone().invert()).normalize();
       }
+    } else if (groundSelectedStar.isSatellite && groundSelectedStar.worldDir && groundSelectedStar.worldDir.lengthSq() > 0.5) {
+      desiredDir = groundSelectedStar.worldDir.clone().normalize();
     } else if (threeZodiacGroup) {
       desiredDir = groundSelectedStar.dir.clone().applyQuaternion(threeZodiacGroup.quaternion).normalize();
       if (!groundSelectedStar.isSatellite) {
@@ -1576,6 +1599,7 @@ function updateGroundHorizonCamera() {
     threeCamera.lookAt(observerWorldPos.clone().addScaledVector(desiredDir, 100));
   }
   updateStarsDeepZoomUniforms(refrActive);
+  if (typeof updateSatellitesDeepZoomUniforms === "function") updateSatellitesDeepZoomUniforms();
   refreshSaturnMoonsVisuals();
   updateGroundReticle(observerWorldPos, displayHalfDeg, moonDisplayHalfDeg);
   if (typeof renderDeepSkyLabelsOverlay === "function") {

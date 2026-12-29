@@ -206,6 +206,7 @@
         <a href="#earthGlobe" class="toc-link toc-sub">🌍 גלובוס כדוה״א, דמדומים, צל ליקויים וערים</a>
         <a href="#dateLineChazonIsh" class="toc-link toc-sub">🌐 קו התאריך — שיטת החזון איש</a>
         <a href="#dateLineTukachinsky" class="toc-link toc-sub">🌐 קו התאריך — שיטת הרב טוקצ׳ינסקי</a>
+        <a href="#interstellar3D" class="toc-link toc-sub">🌌 שכונת הכוכבים 3D (שנות אור)</a>
         <a href="#globalCrescentMap" class="toc-link toc-sub">🌒 מפת ראיית הלבנה העולמית על הגלובוס</a>
 
         <div class="text-[11px] font-bold text-amber-300 px-2 pt-2">פרק 3 — מבט אופק 3D וכיפת השמיים</div>
@@ -460,7 +461,7 @@ JD_eff = JD - (distance_AU · 499.004784 / 86400)   (תיקון זמן-אור)</
             <strong>למה צריך שני מצבי קנה מידה?</strong> במציאות החלל כמעט ריק לחלוטין — המרחק מהשמש לנפטון גדול פי 30 מהמרחק לכדור הארץ, והכוכבים עצמם זעירים ביחס למרחקים ביניהם. לכן בברירת המחדל המערכת עובדת ב<strong>תצוגה נוחה (דחוסה)</strong> שבה רואים בבירור את כל כוכבי הלכת בו-זמנית.
           </p>
           <p class="text-xs text-slate-300 leading-relaxed">
-            <strong>מה קורה כשלוחצים על 📏:</strong> המערכת עוברת ל<strong>קנה מידה אמיתי אחיד ביחידות אסטרונומיות (AU)</strong> — גם המרחקים וגם הגדלים הפיזיים של השמש, כוכבי הלכת והירחים מחושבים באותו יחס מדויק! במצב זה ניתן לחוש באמת עד כמה נפטון, פלוטו וחלליות וויאג׳ר רחוקים, וכשמתמקדים בכוכב לכת המצלמה מתקרבת אל פני השטח האמיתיים שלו (ומרחוק מוצגת „נקודת אור” קריאה כדי שלא ייעלם לעין).
+            <strong>מה קורה כשלוחצים על 📏:</strong> המערכת עוברת ל<strong>קנה מידה אמיתי אחיד ביחידות אסטרונומיות (AU)</strong> — גם המרחקים וגם הגדלים הפיזיים של השמש, כוכבי הלכת והירחים מחושבים באותו יחס מדויק! כיפת הכוכבים ושביל החלב עוקבים אחרי המצלמה כרקע באינסוף (Skybox) כך שגם החלליות והננסיים הרחוקים ביותר (וויאג׳ר 1 ו-2, אריס ופלוטו) נשארים מוקפים בחלל ריק אמיתי. בהתרחקות רציפה מעבר למסלול וויאג׳ר 1 (<code>1,000 AU</code>), התוויות והמסלולים דועכים בהדרגה והמערכת עוברת אוטומטית וללא קפיצה אל <a href="#interstellar3D" class="text-cyan-300 underline hover:text-white">שכונת הכוכבים 3D (שנות אור)</a> — והתקרבות חזרה אל נקודת השמש פותחת שוב את מערכת השמש האמיתית!
           </p>
           <details class="deep-math formula-box">
             <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
@@ -610,13 +611,13 @@ M = E - e · sin(E)   (משוואת קפלר לפתרון אנומליה אקס�
             <span class="badge-chip">מצב חלל ← כפתור 🌌 בסרגל התחתון / תפריט פעולות</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה זה עושה:</strong> מוציא אותך ממערכת השמש אל תוך המרחב התלת-ממדי האמיתי של כוכבי השבת סביב השמש — לפי <strong>מדידות הפרלקסה המדויקות (Stellarium / Gaia DR3)</strong>. כל כוכב ממוקם במרחקו האמיתי בשנות אור (כולל כל הכוכבים הבהירים וכל שכני השמש עד 120 שנות אור), ובהירותו משתנה פיזיקלית לפי מרחק המצלמה ממנו!
+            <strong>מה זה עושה:</strong> מוציא אותך ממערכת השמש אל תוך המרחב התלת-ממדי האמיתי של <strong>18,727 כוכבי שבת</strong> סביב השמש (מתוכם <strong>4,536 שכנים קרובים בתוך 120 שנות אור</strong>) — לפי <strong>מדידות הפרלקסה המדויקות (Stellarium / Gaia DR3)</strong>. כל כוכב ממוקם במרחקו האמיתי בשנות אור, ובהירותו משתנה פיזיקלית לפי מרחק המצלמה ממנו (בקרבת השמש השמיים זהים 1:1 למצב AU, וכוכבים חלשים מתבהרים רק כשמתקרבים אליהם מתחת ל-<code>4 ש״א</code>).
           </p>
           <ul class="list-disc list-inside text-xs text-slate-300 space-y-1 leading-relaxed">
-            <li><strong>✨ קווי 88 קבוצות כוכבים בעומק 3D:</strong> ממבט השמש הקבוצות נראות בצורתן המוכרת; ברגע שמסובבים את המצלמה הצידה, אוריון, העגלה הגדולה ושאר הקבוצות „מתפרקות” לעומק של מאות ואלפי שנות אור.</li>
-            <li><strong>🔄 מעבר רציף ושקוף ממצב AU (התרחקות והתקרבות ללא קפיצה):</strong> במצב <strong>AU</strong> ניתן להמשיך להרחיק את המצלמה מעבר למסלול וויאג׳ר 1 — המסלולים דועכים בהדרגה ובעומק <code>1,000 AU</code> עוברים אוטומטית אל המרחב הבין-כוכבי דרך טבעות <code>0.1</code> ו-<code>1 ש״א</code> (ענן אורט) ועד <code>2,500 ש״א</code>; התקרבות חזרה אל נקודת השמש פותחת שוב את מערכת השמש האמיתית ב-AU!</li>
-            <li><strong>🎯 טבעות מרחק ועמודי גובה:</strong> טבעות ייחוס דינמיות (<code>0.1</code> עד <code>2,500</code> שנות אור) ועמודים אנכיים למישור המילקה להמחשה ברורה של המיקום התלת-ממדי.</li>
-            <li><strong>🚀 טיסה ופרטי אסטרופיזיקה:</strong> לחיצה על כל כוכב (או בחירה מהחיפוש וכפתורי הקפיצה המהירה) מטיסה את המצלמה אליו ומציגה ב„פרטי עצם” את המרחק בשנות אור ובפארסק, הבהירות המוחלטת (<code>M_V</code>), עוצמת ההארה ביחס לשמש (<code>L/L☉</code>) והמהירות הרדיאלית.</li>
+            <li><strong>🔄 מעבר רציף ושקוף ממצב AU (ללא קפיצה):</strong> במצב <strong>AU</strong> ניתן להמשיך להרחיק את המצלמה מעבר למסלול וויאג׳ר 1 — התוויות והמסלולים דועכים בהדרגה ובעומק <code>1,000 AU</code> עוברים אוטומטית אל המרחב הבין-כוכבי דרך טבעות <code>0.1</code> ו-<code>1 ש״א</code> (ענן אורט) ועד <code>2,500 ש״א</code>; התקרבות חזרה אל נקודת השמש פותחת שוב את מערכת השמש האמיתית ב-AU! כניסה ידנית דרך כפתור <strong>🌌</strong> ממקמת אותך במרחק <code>1.00 ש״א</code> מהשמש.</li>
+            <li><strong>✨ קווי 88 קבוצות כוכבים בעומק 3D:</strong> כבויים בברירת מחדל לשמיים נקיים וניתנים להדלקה בלחיצה בכרטיס השליטה — ממבט השמש הקבוצות נראות בצורתן המוכרת, וברגע שמסובבים את המצלמה הצידה אוריון, העגלה הגדולה ושאר הקבוצות „מתפרקות” לעומק של מאות ואלפי שנות אור.</li>
+            <li><strong>🎯 טבעות מרחק, עמודי גובה ותוויות הדרגתיות:</strong> טבעות ייחוס דינמיות (<code>0.1</code> עד <code>2,500</code> שנות אור), עמודים אנכיים למישור המילקה ותוויות כוכבים הנכנסים בהדרגה ככל שמתרחקים מעבר ל-<code>2 ש״א</code> מהשמש.</li>
+            <li><strong>🚀 טיסה חלקה ופרטי אסטרופיזיקה:</strong> לחיצה על כל כוכב (או בחירה מהחיפוש ומכפתורי הקפיצה המהירה) מטיסה אליו את המצלמה בקצב חלק (וניתנת לעצירה בכל רגע בגרירה או בגלגלת) ומציגה ב„פרטי עצם” את המרחק בשנות אור, פארסק ו-<code>AU</code>, הבהירות המוחלטת (<code>M_V</code>), עוצמת ההארה ביחס לשמש (<code>L/L☉</code>) והמהירות הרדיאלית.</li>
           </ul>
         </article>
 
@@ -657,11 +658,11 @@ M = E - e · sin(E)   (משוואת קפלר לפתרון אנומליה אקס�
             <span class="badge-chip">מצב תצוגה: מבט אופק</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה זה:</strong> ממקם אותך בדיוק על קו הרוחב וקו האורך של העיר הפעילה, עם רוחות השמיים (צפון, מזרח, דרום, מערב) ומבט חלק לכל כיוון. ככל שמעמיקים את הזום (מ-<code>60°</code> ועד <code>0.02°</code>!) נחשפים אוטומטית כוכבים חלשים יותר, דיסקות כוכבי הלכת גדלות לפי גודלן הזוויתי האמיתי, ירחי צדק ושבתאי מתגלים וצילומי הערפיליות מתחדדים.
+            <strong>מה זה:</strong> ממקם אותך בדיוק על קו הרוחב וקו האורך של העיר הפעילה, עם רוחות השמיים (צפון, מזרח, דרום, מערב) ומבט חלק לכל כיוון. ככל שמעמיקים את הזום (מ-<code>85°</code> ועד <code>0.1″</code> — הגדלה של עד <strong>×2M</strong>!) נחשפים אוטומטית מעל 2.3 מיליון כוכבים מקומיים ועוד כוכבי עומק מ-Gaia DR3, דיסקות כוכבי הלכת גדלות לפי גודלן הזוויתי האמיתי, ירחי צדק, שבתאי ומאדים מתגלים וצילומי הערפיליות מתחדדים (עם הקרנת 48-ביט ייעודית המונעת רעידות וסטיות מהריבוע גם בזום פלנטרי קיצוני).
           </p>
           <ul class="list-disc list-inside text-xs text-slate-300 space-y-1">
             <li><strong>גרירה:</strong> סיבוב המבט 360° והרמה עד הזניט (מעל הראש — יש גם כפתור קיצור <strong>⬆️</strong>).</li>
-            <li><strong>גלגלת / צביטה ופס עומק הזום (בצד שמאל):</strong> זום לוגריתמי רציף (<code>85°</code> עד <code>0.1″</code>) הניתן לשליטה גם בגרירה על המסילה האנכית, בכפתורי <code>+ / −</code> ובשנתות קפיצה מהירה (עין / משקפת / טלסקופ / עומק / פלנטרי). הפס נמתח אוטומטית לפי הגובה הפנוי במסך, מציג בזמן אמת את שדה הראייה (<code>FOV</code>), את רמת ההגדלה (<code>×1</code> עד <code>×2M</code>) ואת עומק הבהירות (<code>mag</code>), וכולל אינדיקטור טעינה לכוכבי <strong>Gaia DR3</strong>.</li>
+            <li><strong>גלגלת / צביטה ופס עומק הזום (בצד שמאל):</strong> זום לוגריתמי רציף (<code>85°</code> עד <code>0.1″</code>) הניתן לשליטה גם בגרירה על המסילה האנכית, בכפתורי <code>+ / −</code> ובשנתות קפיצה מהירה (עין <code>×1</code> / משקפת <code>×10</code> / טלסקופ <code>×60</code> / עומק <code>×600</code> / פלנטרי <code>×12K</code> / קיצוני <code>×216K</code>). שדה הראייה (<code>FOV</code>) מתחיל ב-<code>60°</code> ויורד ככל שמקרבים, ועובר אוטומטית ממעלות (<code>°</code>) לדקות קשת (<code>′</code> — 60 במעלה) ולשניות קשת (<code>″</code> — 3,600 במעלה) לצד רמת ההגדלה (<code>×1</code> עד <code>×2M</code>), עומק הבהירות (<code>mag</code>) ואינדיקטור טעינה לכוכבי <strong>Gaia DR3</strong>.</li>
             <li><strong>לחיצה על כל כוכב / כוכב לכת / ערפילית:</strong> בוחרת אותו, ממקדת כוונת סימון ונעילה עוקבת (השמיים מסתובבים אבל העצם נשאר במרכז) ומעדכנת את פאנל „פרטי עצם”.</li>
             <li><strong>כפתור 🔭 (או מקש <span class="kbd">/</span>):</strong> ממרכז קודם את המצלמה על העצם הנבחר ורק לאחר מכן מבצע זום חלק אליו; לחיצה חוזרת (או <span class="kbd">\</span>) מחזירה לשדה רחב.</li>
             <li><strong>סינון סנוור ודמדומים אוטומטי בזום עמוק (שמש וירח):</strong> בעת התקרבות בזום אל השמש או אל הירח, סנוור האטמוספירה וצבע הדמדומים הכתום דועכים בהדרגה באופן טבעי — כדי לחשוף את כדור השמש עצמו או להבחין בבירור בסהר הדק של הלבנה החדשה בשקיעה.</li>
@@ -816,8 +817,8 @@ h_apparent = h_true + R / 60°</div>
         <!-- Gaia DR3 -->
         <article id="gaia" class="topic-card space-y-2.5">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-lg font-bold text-sky-200">🔭 כוכבי עומק בזום (Gaia DR3)</h3>
-            <span class="badge-chip">תפריט פעולות (אופק) ← דורש אינטרנט</span>
+            <h3 class="text-lg font-bold text-sky-200">🔭 כוכבי עומק בזום (אריחים מקומיים + Gaia DR3)</h3>
+            <span class="badge-chip">אופליין עד mag 12.0 • רשת ל-12–16</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
             <strong>מה זה:</strong> המערכת פועלת בשלוש שכבות חלקות: בשדה רחב מוצג קטלוג הבסיס המקומי (<code>stars.8.json</code>), בזום בינוני נטענים תוך מילישניות <strong>384 אריחי כוכבים בינאריים מקומיים (מעל 2 מיליון כוכבים עד בהירות 12.0, עובד 100% אופליין!)</strong>, ובזום טלסקופי עמוק (שדה ראייה מתחת ל-<code>2.2°</code>) נשלפת שאילתה ממוקדת ומהירה משרת <strong>Harvard CfA VizieR (קטלוג ESA Gaia DR3)</strong> המוסיפה כוכבים חלשים עד <strong>דרגת בהירות 16</strong> כולל צבעם האמיתי (<code>BP-RP</code>) וזיהוי בלחיצה.
@@ -827,14 +828,14 @@ h_apparent = h_true + R / 60°</div>
         <!-- תחנת החלל ולוויינים SGP4 -->
         <article id="satellites" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
-            <h3 class="text-lg font-bold text-cyan-200">🛰️ תחנת החלל הבינלאומית (ISS) ולוויינים (SGP4)</h3>
-            <span class="badge-chip">תפריט פעולות (חלל ואופק) + 🌠 הלילה</span>
+            <h3 class="text-lg font-bold text-cyan-200">🛰️ לוויינים ותחנות חלל במבט האופק (SGP4)</h3>
+            <span class="badge-chip">תפריט פעולות (אופק) + 🔍 חיפוש + 🌠 מעברים</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
-            <strong>מה זה:</strong> מעקב חי בזמן אמת אחר <strong>תחנת החלל הבינלאומית (ISS)</strong>, <strong>טלסקופ החלל האבל (Hubble)</strong> ותחנת החלל הסינית <strong>טיאנגונג (Tiangong)</strong> — הן כנקודות וקווי מסלול מעל גלובוס כדור הארץ והן ככוכבים נעים החוצים את השמיים במבט האופק.
+            <strong>מה זה:</strong> מנוע מעקב חי במבט האופק (בסגנון סטלריום) אחר מאות לוויינים המחולקים ל-<strong>5 קבוצות לבחירה</strong>: <strong>⭐ בהירים ותחנות חלל</strong> (~160–185 לוויינים בברירת מחדל: ISS, טיאנגונג, האבל, Terra, Sentinel, משגרי R/B ועוד), <strong>🌦️ מזג אוויר (NOAA)</strong>, <strong>📡 ניווט (GPS)</strong>, <strong>🛰️ גיאוסטציונריים (GEO — כולל עמוס 3/4/17)</strong> ו-<strong>✨ סטארלינק</strong>. נתוני ה-TLE נשלפים מ-CelesTrak ונשמרים אוטומטית במטמון מקומי ל-3 שעות (כולל מאגר גיבוי מובנה לעבודה אופליין).
           </p>
           <p class="text-xs text-slate-300 leading-relaxed">
-            <strong>האם הלוויין נראה בעין?</strong> לוויין נראה בלילה רק כאשר <strong>אצלך על הקרקע חשוך, אך בגובה 420 ק״מ הלוויין עצמו עדיין מואר באור השמש</strong>. המערכת מחשבת את חרוט הצל של כדור הארץ ומסמנת בבירור האם הלוויין מואר כרגע באור שמש (גלוי) או שקוע בצל כדור הארץ (מוחשך). בלחיצה על <strong>🌠 (כוכבים הניתנים לצפייה הלילה)</strong> יש כפתור ייעודי הקופץ ישירות למעבר הקרוב של ה-ISS מעל עירך!
+            <strong>מודלים 3D בזום עמוק ומאתר מעברים רב-לווייני:</strong> לוויין נראה בלילה רק כאשר <strong>אצלך על הקרקע חשוך אך הלוויין בגובה עדיין מואר בשמש</strong> — המערכת מדמה גם את חרוט הצל של כדור הארץ וגם דעיכה פיזיקלית הדרגתית באור יום ובדמדומים (כך שבצהריים הלוויינים נעלמים מאחורי השמיים הכחולים כמו כוכבים, ומתגלים מיד בכיבוי האטמוספירה <span class="kbd">A</span> או בזמן ליקוי חמה מלא). בזום טלסקופי עמוק (כפתור <strong>🔭</strong> או מקש <span class="kbd">/</span>) על כל לוויין נבחר, נקודת האור מתחלפת ב<strong>מודל תלת-ממדי מפורט המואר מאור השמש</strong> (דגמים ייעודיים ל-ISS, האבל וטיאנגונג + 3 דגמים לפי סוג הלוויין). בנוסף, בחלון <strong>🌠 (כוכבים לצפייה הלילה)</strong> פועל מאתר מעברים הסורק את כל הלוויינים הפעילים (עם סינון <em>כל הבהירים / תחנות</em>) ומקפיץ בלחיצה לשיא המעבר!
           </p>
           <details class="deep-math formula-box">
             <summary class="flex items-center justify-between text-xs font-bold text-sky-300">
@@ -1699,7 +1700,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
         <article id="offlineMode" class="topic-card space-y-3">
           <div class="flex flex-wrap items-center justify-between gap-2">
             <h3 class="text-lg font-bold text-emerald-300">📶 עצמאות מלאה, עבודה אופליין, מטמון קבוע והתקנת PWA</h3>
-            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v21</span>
+            <span class="badge-chip">לוח בקרה ← כרטיס מיקום + Service Worker v24</span>
           </div>
           <p class="text-sm text-slate-300 leading-relaxed">
             הסימולטור בנוי לפעול כאפליקציה עצמאית (<strong>PWA</strong>) שניתן להתקין על מסך הבית בטלפון או במחשב, ולהריץ אותה במלואה גם ללא חיבור אינטרנט — בשטח, בתצפית מדברית או בחו״ל.
@@ -1708,7 +1709,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
             <li><strong>⚡ 151 ערים וקהילות מובנות (אופליין):</strong> תיבת חיפוש הערים בלוח הבקרה מחפשת תחילה במאגר מובנה של 151 ערים וקהילות בארץ ובעולם (כולל קואורדינטות וגבהים אמיתיים, אפילו גובה שלילי בים המלח ובטבריה) ב-0ms ללא רשת, ומשלימה ברשת רק כשיש חיבור.</li>
             <li><strong>⛰️ מטמון קבוע לפרופילי הרים (DEM) ול-TLE:</strong> כל פרופיל הרים טופוגרפי וגובה עיר שנטענו פעם אחת נשמרים אוטומטית ב-<code>localStorage</code>; נתוני הלוויינים (ISS / CelesTrak) והספריות נשמרים אוטומטית במטמון ה-Service Worker (<code>sw.js</code>).</li>
             <li><strong>💾 כפתור „שמור לאופליין”:</strong> בתחתית כרטיס בחירת המיקום בלוח הבקרה נמצא מד חיבור חי וכפתור <code>💾 שמור לאופליין</code> המוריד ושומר בלחיצה אחת את כל הספריות והטקסטורות במטמון הדפדפן.</li>
-            <li><strong>📁 הפעלה מקומית 100% ללא CDN:</strong> כל הספריות (<code>libs/</code>), 20 טקסטורות כוכבי הלכת והירח (<code>textures/</code>), 5 נופי האופק ב-HD (<code>landscapes/</code>), 674 צילומי השמיים העמוקים ב-WebP (<code>textures/nebulae/</code>), אריחי כוכבי העומק הבינאריים עד בהירות 12.0 (<code>stars/tiles/</code>) והגדרות הגופנים (<code>fonts/</code>) מוטמעים ישירות במערכת ופועלים מקומית מיד לפני כל פנייה לרשת!</li>
+            <li><strong>📁 הפעלה מקומית 100% ללא CDN:</strong> כל הספריות (<code>libs/</code>), 20 טקסטורות כוכבי הלכת והירח (<code>textures/</code>), 5 נופי האופק ב-HD (<code>landscapes/</code>), 674 צילומי השמיים העמוקים ב-WebP (<code>textures/nebulae/</code>), 384 אריחי כוכבי העומק הבינאריים עד בהירות 12.0 (<code>stars/tiles/</code>), מאגר שכונת הכוכבים התלת-ממדית (<code>stars/stars3d.bin</code>) והגדרות הגופנים (<code>fonts/</code>) מוטמעים ישירות במערכת ופועלים מקומית מיד לפני כל פנייה לרשת!</li>
           </ul>
         </article>
 
@@ -1732,7 +1733,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
                 <tr><td class="p-2 font-bold">מצב AR, מצפן חי ו-Push-To</td><td class="p-2">מצלמה אחורית + מצפן מוחלק ומכויל + סמן כיוון הכותל</td><td class="p-2">תלוי חיישני המכשיר (+ כיול ידני)</td><td class="p-2 text-emerald-300">כן — 100% אופליין על המכשיר</td></tr>
                 <tr><td class="p-2 font-bold">אסטרואידים ושביטים</td><td class="p-2">אינטגרציית N-Body + פותר קפלר</td><td class="p-2">גבוהה (כולל אפופיס 2029)</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">תחנת החלל (ISS) ולוויינים</td><td class="p-2">SGP4 עם TLE עדכני + חרוט צל כדור הארץ</td><td class="p-2">~קילומטרים בודדים</td><td class="p-2 text-emerald-300">כן — TLE שמור במטמון sw.js + גיבוי מובנה</td></tr>
-                <tr><td class="p-2 font-bold">כוכבי שבת, DSO ונופים</td><td class="p-2">Hipparcos + 5 נופי WebP ו-674 צילומי DSO מקומיים + Gaia DR3 בזום</td><td class="p-2">עד בהירות 16 בזום</td><td class="p-2 text-emerald-300">נופים ו-674 צילומי DSO 100% מקומיים; Hipparcos במטמון; Gaia DR3 ברשת</td></tr>
+                <tr><td class="p-2 font-bold">כוכבי שבת, 3D, DSO ונופים</td><td class="p-2">2.32M כוכבים ב-384 אריחי .bin מקומיים (עד mag 12.0) + 18,727 כוכבי 3D (שנות אור) + 674 צילומי DSO ו-5 נופי HD + Gaia DR3 בזום עמוק</td><td class="p-2">עד בהירות 16 בזום (דיוק 48-ביט)</td><td class="p-2 text-emerald-300">2.32M כוכבים, כוכבי ה-3D, הנופים ו-674 צילומי DSO 100% מקומיים; Gaia DR3 (12–16) ברשת</td></tr>
                 <tr><td class="p-2 font-bold">ראיית הלבנה והלכות קידוש החודש</td><td class="p-2">Odeh (2004), Yallop (1997), הרמב״ם (פ״א–י״ט: ראייה, עדים, התכסות ו-4 הדחיות) + מפת 3D</td><td class="p-2">טופוצנטרי + גאוצנטרי + מולד בהר״ד מדויק</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">ליקויים ותופעות</td><td class="p-2">סריקה דינמית (1600–2400) + חתך הזהב</td><td class="p-2">~דקה (מגעים C1–C4 / P1–P4)</td><td class="p-2 text-emerald-300">כן</td></tr>
                 <tr><td class="p-2 font-bold">לוח עברי, פרשות ותקופות</td><td class="p-2">Hebcal מקומי (libs/) + נוסחאות שמואל, רב אדא ואסטרונומי</td><td class="p-2">מדויקת</td><td class="p-2 text-emerald-300">כן — 100% מקומי אופליין</td></tr>
@@ -1824,7 +1825,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
           <div class="space-y-1.5">
             <h4 class="text-xs font-bold text-emerald-300">2. טקסטורות, קטלוגים אסטרונומיים וצילומי שמיים</h4>
             <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
-              <li><a href="https://stellarium.org/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Stellarium</a> (<span class="text-amber-300">GPL-2.0</span>) — מאגר צילומי השמיים העמוקים (DSO), איורי 88 קבוצות הכוכבים וטקסטורות כוכבי לכת וירח (4K).</li>
+              <li><a href="https://stellarium.org/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Stellarium</a> (<span class="text-amber-300">GPL-2.0</span>) — קטלוגי הכוכבים והפרלקסה (<code>stars-3.0 / hip_gaia3</code> לאריחי העומק ולשכונת הכוכבים 3D), מאגר צילומי השמיים העמוקים (DSO), איורי 88 קבוצות הכוכבים וטקסטורות כוכבי לכת וירח (4K).</li>
               <li><a href="https://github.com/mrdoob/three.js" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Three.js Examples</a>, <a href="https://github.com/jeromeetienne/threex.planets" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">threex.planets</a> ו-<a href="https://visibleearth.nasa.gov/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">NASA Visible Earth</a> — טקסטורות כדור הארץ, אורות ערים בלילה, מפת אוקיינוסים, עננים ומפות פני השטח של כוכבי הלכת.</li>
               <li><a href="https://github.com/ofrohn/d3-celestial" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">d3-celestial (Olaf Frohn)</a> (<span class="text-slate-400">BSD-3</span>) — קטלוג כוכבי Hipparcos, קווי וגבולות 88 קבוצות ה-IAU וקטלוג מסייה.</li>
               <li><a href="https://github.com/topojson/world-atlas" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">world-atlas / Natural Earth</a> (<span class="text-slate-400">ISC / Public Domain</span>) — קווי גבולות מדינות העולם על גלובוס ה-3D.</li>
@@ -1836,7 +1837,7 @@ Tropical_year  ≈ 365.242190 ימים</div>
             <h4 class="text-xs font-bold text-amber-300">3. שירותי נתונים בזמן אמת (APIs) וגופנים</h4>
             <ul class="list-disc list-inside text-xs text-slate-300 space-y-1.5 leading-relaxed">
               <li><a href="https://open-meteo.com/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Open-Meteo.com</a> (<span class="text-amber-300">CC BY 4.0</span>) — פרופילי גובה טופוגרפיים (DEM) לחישוב הנץ ושקיעה מעל הרים, נתוני טמפרטורה ולחץ אטמוספרי חיים לתיקון שבירה, והשלמת חיפוש ערים בעולם.</li>
-              <li><a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">ESA Gaia DR3</a> &amp; <a href="https://vizier.cds.unistra.fr/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">CDS VizieR</a> — שליפת כוכבי עומק אמיתיים בזום טלסקופי עמוק (עד בהירות 16).</li>
+              <li><a href="https://www.cosmos.esa.int/gaia" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">ESA Gaia DR3</a> &amp; <a href="https://vizier.cfa.harvard.edu/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Harvard CfA VizieR</a> — שליפת כוכבי עומק אמיתיים בזום טלסקופי עמוק (בהירות 12–16).</li>
               <li><a href="https://celestrak.org/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">CelesTrak</a> &amp; <a href="https://wheretheiss.at/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">WhereTheISS.at</a> — נתוני מסלול TLE עדכניים לתחנת החלל הבינלאומית (ISS), האבל וטיאנגונג.</li>
               <li><a href="https://fonts.google.com/" target="_blank" rel="noopener" class="text-sky-300 font-bold hover:underline">Google Fonts</a> (<span class="text-slate-400">SIL OFL</span>) — גופן <strong>Assistant</strong> (טקסט עברי וספרות טבלאיות חדות).</li>
             </ul>

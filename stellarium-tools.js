@@ -842,33 +842,74 @@ function renderWhatsUpTonightList() {
   const topList = visibleItems.slice(0, 22);
 
   listEl.innerHTML = "";
-  // כרטיס מעבר קרוב של תחנת החלל הבינלאומית (ISS) בראש "מה לראות הלילה"
-  if (typeof findNextSatellitePass === "function") {
-    const issPass = findNextSatellitePass("iss");
-    if (issPass) {
-      const tz = getLocationTimezone(activeLocationKey, new Date(issPass.peakUtcMs));
-      const ld = new Date(issPass.peakUtcMs + tz * 3600000);
-      const hm = `${String(ld.getUTCHours()).padStart(2, "0")}:${String(ld.getUTCMinutes()).padStart(2, "0")}`;
-      const dStr = `${String(ld.getUTCDate()).padStart(2, "0")}/${String(ld.getUTCMonth() + 1).padStart(2, "0")}`;
-      const issBtn = document.createElement("button");
-      issBtn.type = "button";
-      issBtn.className = "w-full text-right px-2.5 py-2 bg-sky-950/60 hover:bg-sky-900/75 border-b border-sky-500/35 transition flex items-center justify-between gap-2 cursor-pointer";
-      issBtn.innerHTML = `
-        <div class="flex items-center gap-2 min-w-0">
-          <span class="text-sm shrink-0">🛰️</span>
+
+  // מקטע מעברי לוויינים קרובים לכל הלוויינים הפעילים (24/48 שעות) עם סינון מהיר
+  if (typeof findUpcomingSatellitePasses === "function") {
+    if (typeof window._tonightSatPassFilter === "undefined") window._tonightSatPassFilter = "all";
+    const satWrap = document.createElement("div");
+    satWrap.className = "bg-slate-950/75 border-b border-sky-500/35";
+
+    const satHdr = document.createElement("div");
+    satHdr.className = "px-2.5 py-1.5 flex items-center justify-between gap-1.5 border-b border-slate-800/80";
+    satHdr.innerHTML = `
+      <span class="text-[10.5px] font-bold text-cyan-300 truncate">🛰️ מעברי לוויינים קרובים</span>
+      <div class="flex items-center gap-1 text-[9.5px] shrink-0">
+        <button type="button" data-satf="all" class="tonight-satf-btn px-1.5 py-0.5 rounded border transition cursor-pointer ${window._tonightSatPassFilter === "all" ? "bg-cyan-700/80 border-cyan-400 text-white font-bold" : "bg-slate-900 border-slate-700 text-slate-300"}">⭐ כל הבהירים</button>
+        <button type="button" data-satf="stations" class="tonight-satf-btn px-1.5 py-0.5 rounded border transition cursor-pointer ${window._tonightSatPassFilter === "stations" ? "bg-cyan-700/80 border-cyan-400 text-white font-bold" : "bg-slate-900 border-slate-700 text-slate-300"}">🏠 תחנות</button>
+      </div>
+    `;
+    satHdr.querySelectorAll(".tonight-satf-btn").forEach(b => {
+      b.addEventListener("click", (e) => {
+        e.stopPropagation();
+        window._tonightSatPassFilter = b.dataset.satf || "all";
+        renderWhatsUpTonightList();
+      });
+    });
+    satWrap.appendChild(satHdr);
+
+    const passes = findUpcomingSatellitePasses(window._tonightSatPassFilter, 8);
+    if (!passes.length) {
+      const emp = document.createElement("div");
+      emp.className = "px-2.5 py-2 text-[10px] text-slate-400 text-center";
+      emp.textContent = "לא נמצאו מעברים גבוהים (>15°) בטווח הקרוב.";
+      satWrap.appendChild(emp);
+    } else {
+      const satList = document.createElement("div");
+      satList.className = "divide-y divide-slate-800/60 max-h-48 overflow-y-auto overscroll-contain";
+      passes.forEach(pass => {
+        const tz = getLocationTimezone(activeLocationKey, new Date(pass.peakUtcMs));
+        const ld = new Date(pass.peakUtcMs + tz * 3600000);
+        const hm = `${String(ld.getUTCHours()).padStart(2, "0")}:${String(ld.getUTCMinutes()).padStart(2, "0")}`;
+        const dStr = `${String(ld.getUTCDate()).padStart(2, "0")}/${String(ld.getUTCMonth() + 1).padStart(2, "0")}`;
+        const statusTag = pass.isVisibleNightPass
+          ? `<span class="text-emerald-300 font-semibold">✨ מואר בלילה</span>`
+          : (pass.isNight ? `<span class="text-slate-400">🌑 בצל</span>` : `<span class="text-amber-300/85">☀️ ביום</span>`);
+
+        const rowBtn = document.createElement("button");
+        rowBtn.type = "button";
+        rowBtn.className = "w-full text-right px-2.5 py-1.5 hover:bg-sky-950/75 transition flex items-center justify-between gap-2 cursor-pointer";
+        rowBtn.innerHTML = `
           <div class="min-w-0 flex flex-col">
-            <span class="text-xs font-bold text-sky-300 truncate">מעבר קרוב של תחנת החלל (ISS)</span>
-            <span class="text-[10px] text-slate-300 truncate">${dStr} בשעה ${hm} • שיא גובה ${Math.round(issPass.maxElDeg)}°${issPass.isVisibleNightPass ? " (מואר בלילה!)" : ""}</span>
+            <span class="text-[11px] font-bold ${pass.item.data.isStation ? "text-sky-300" : "text-slate-100"} truncate">🛰️ ${pass.item.data.heb}</span>
+            <span class="text-[9.5px] text-slate-300 truncate">${dStr} • ${hm} • שיא ${Math.round(pass.maxElDeg)}° • ${statusTag}</span>
           </div>
-        </div>
-        <span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-sky-500/25 border border-sky-400/50 text-sky-200 whitespace-nowrap">⏰ קפוץ</span>
-      `;
-      issBtn.addEventListener("click", () => jumpToNextSatellitePass("iss"));
-      listEl.appendChild(issBtn);
+          <span class="shrink-0 text-[9.5px] font-bold px-1.5 py-0.5 rounded bg-sky-500/20 border border-sky-400/45 text-sky-200 whitespace-nowrap">⏰ קפוץ</span>
+        `;
+        rowBtn.addEventListener("click", () => {
+          if (typeof jumpToSatellitePass === "function") jumpToSatellitePass(pass);
+        });
+        satList.appendChild(rowBtn);
+      });
+      satWrap.appendChild(satList);
     }
+    listEl.appendChild(satWrap);
   }
+
   if (!topList.length) {
-    listEl.innerHTML = `<div class="py-5 text-center text-[11px] text-slate-400">אין כרגע עצמים בולטים גבוהים מעל האופק (נסה להעביר לשעת לילה).</div>`;
+    const emptyMsg = document.createElement("div");
+    emptyMsg.className = "py-4 text-center text-[11px] text-slate-400";
+    emptyMsg.textContent = "אין כרגע כוכבי לכת או DSO גבוהים מעל האופק (נסה להעביר לשעת לילה).";
+    listEl.appendChild(emptyMsg);
     return;
   }
 
