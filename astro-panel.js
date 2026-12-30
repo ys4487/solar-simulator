@@ -492,6 +492,7 @@ function updateAstroInfoPanel(force = false) {
       extraRows.push(["ציוני דרך", sc.milestones, false]);
       extraRows.push(["אודות המשימה", sc.note, false]);
     } else if (s.isSatellite && s.satData) {
+      if (typeof ensureSatelliteLiveState === "function") ensureSatelliteLiveState(s, true);
       const sd = s.satData;
       subtitle = `${sd.eng} (NORAD #${sd.norad})`;
       typeLabel = typeof getSatOrbitRegimeLabel === "function" ? getSatOrbitRegimeLabel(s.altKm) : "לוויין מלאכותי (LEO)";
@@ -567,8 +568,13 @@ function updateAstroInfoPanel(force = false) {
     decDateD = spEqd.lat;
 
     const hor = Astronomy.Horizon(tAstro, observer, raDateH, decDateD, horRefrArg);
-    azDeg = hor.azimuth;
-    altDeg = hor.altitude;
+    if (s.isSatellite && typeof s.azDeg === "number" && typeof s.elDeg === "number") {
+      azDeg = s.azDeg;
+      altDeg = horRefrArg && typeof s.appElDeg === "number" ? s.appElDeg : s.elDeg;
+    } else {
+      azDeg = hor.azimuth;
+      altDeg = hor.altitude;
+    }
 
     if (typeof s.bv === "number") {
       const infoBv = bvToTempAndClass(s.bv);
@@ -774,9 +780,10 @@ function updateAstroInfoPanel(force = false) {
     if (activeSelStar.isSatellite && activeSelStar.satData) {
       chartSpec = {
         kind: "satellite",
-        id: `sat_${activeSelStar.satData.id}`,
+        id: `sat_${activeSelStar.satData.norad || activeSelStar.satData.id}`,
         label: activeSelStar.satData.shortHeb || activeSelStar.satData.heb,
         satId: activeSelStar.satData.id,
+        satNorad: activeSelStar.satData.norad,
         observer,
         activeTz,
         horRefrArg
@@ -894,12 +901,14 @@ function computeAstroAltSeries(spec, dateObj) {
 
   // חלון ממוקד ±90 דקות ללוויינים במסלול נמוך (הקפה כל ~92 דקות)
   if (spec.kind === "satellite" && typeof satellitesRuntime !== "undefined" && typeof satellite !== "undefined") {
-    const satItem = satellitesRuntime.find(it => it.data && it.data.id === spec.satId);
+    const satItem = (spec.satNorad && typeof satellitesByNorad !== "undefined" && satellitesByNorad.get(spec.satNorad))
+      || satellitesRuntime.find(it => it.data && it.data.id === spec.satId);
     if (!satItem || !satItem.satrec) return null;
     const centerMin = Math.round(activeMinuteOfDay / 10) * 10;
     const minStart = centerMin - 90;
     const minEnd = centerMin + 90;
-    const cacheKey = `${spec.id}_${activeLocationKey}_${y}-${m}-${d}_${centerMin}`;
+    const tleVer = typeof satellitesTleVersion !== "undefined" ? satellitesTleVersion : 1;
+    const cacheKey = `${spec.id}_${activeLocationKey}_${y}-${m}-${d}_${centerMin}_${tleVer}`;
     const hit = astroAltSeriesCache.get(cacheKey);
     if (hit) return hit;
 
@@ -910,11 +919,13 @@ function computeAstroAltSeries(spec, dateObj) {
     };
     const pts = [];
     for (let min = minStart; min <= minEnd; min += 1) {
-      const utcD = new Date(localMidnightUtcMs + min * 60000);
-      const pv = satellite.propagate(satItem.satrec, utcD);
+      const utcMsPt = localMidnightUtcMs + min * 60000;
+      const utcD = new Date(utcMsPt);
+      const pv = (typeof propagateSatExact === "function") ? propagateSatExact(satItem.satrec, utcMsPt) : satellite.propagate(satItem.satrec, utcD);
       let alt = -90;
       if (pv && pv.position && typeof pv.position !== "boolean") {
-        const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, satellite.gstime(utcD)));
+        const gmstPt = (typeof getSatGstimeExact === "function") ? getSatGstimeExact(utcMsPt) : satellite.gstime(utcD);
+        const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, gmstPt));
         alt = look.elevation * RAD_TO_DEG;
       }
       const tS = Astronomy.MakeTime(utcD);

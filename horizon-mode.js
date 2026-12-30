@@ -1469,11 +1469,12 @@ function updateGroundHorizonCamera() {
     }
   }
 
-  // סנכרון הלוויינים לאחר חישוב בסיס האופק ואור היום (0 פיגור פריימים מול נעילת המצלמה + דעיכה פיזיקלית ביום!)
+  // סנכרון הלוויינים לאחר חישוב בסיס האופק, אור היום וסף הבהירות (0 פיגור פריימים + סינון זום כסטלריום!)
   if (typeof updateSatellites3D === "function") {
     const satTz = getLocationTimezone(activeLocationKey, activeDate);
     const { jd: satJd } = getUtcJulianData(activeDate, activeMinuteOfDay, satTz);
-    updateSatellites3D(new Date((satJd - 2440587.5) * 86400000.0), horizonEffectiveDaylight);
+    const satMagLim = (typeof currentStarMagLimit === "number" && isFinite(currentStarMagLimit)) ? currentStarMagLimit : 5.5;
+    updateSatellites3D(new Date((satJd - 2440587.5) * 86400000.0), horizonEffectiveDaylight, satMagLim);
   }
 
   // זיהוי אוטומטי של החלפת עצם נבחר כדי שהמצלמה תמיד תגלוש אליו באיטיות ללא קפיצה

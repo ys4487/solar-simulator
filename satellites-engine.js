@@ -1,11 +1,13 @@
 /* =========================================================================
-   satellites-engine.js — מנוע לוויינים מתקדם למבט האופק (SGP4 • בסגנון סטלריום)
-   • פועל אך ורק במבט האופק (הוסר לחלוטין ממבט החלל וגלובוס כדור הארץ)
-   • 5 קבוצות לבחירה: בהירים ותחנות חלל (~160 בברירת מחדל), מזג אוויר, GPS,
-     גיאוסטציונריים (GEO • עמוס) וסטארלינק — עם מטמון TLE קבוע לעבודה אופליין
-   • רינדור מהיר ב-THREE.Points + קשתות מעבר מאוחדות + 6 מודלים תלת-ממדיים
-     מפורטים בזום עמוק (ISS, האבל, טיאנגונג, לוויין מדע, לוויין תקשורת ומשגר R/B)
-   • מאתר מעברים רב-לווייני (24/48 שעות) עבור חלון "מה לראות הלילה" (🌠)
+   satellites-engine.js — מנוע לוויינים מתקדם למבט האופק (SGP4 • תואם סטלריום)
+   • פועל אך ורק במבט האופק (ללא תצוגה במבט החלל / גלובוס)
+   • קטלוג CelesTrak מלא (כולל כל אלפי לווייני סטארלינק, GEO, GPS, מזג אוויר
+     ובהירים/תחנות חלל) + שליפת כל מספר NORAD לפי דרישה בחיפוש
+   • סינון בהירות פיזיקלי אמיתי (גודל בסיס stdMag + מרחק אלכסוני + זווית פאזה
+     למברטיאנית + הכחדה אטמוספרית + הסתרה בצל כדוה״א) מול סף הזום currentStarMagLimit
+     — מונע הצפת שמיים וחושף לוויינים חלשים בהדרגה בזום בדיוק כמו סטלריום!
+   • פרופגציה דו-שכבתית (Active/Background Batching) ל-60fps חלק גם עם 10,000+ לוויינים
+   • הקרנת 48-ביט RTE + 6 מודלים תלת-ממדיים מפורטים בזום עמוק + מטמון Cache API לאופליין
    ========================================================================= */
 
 let showSatellitesLayer = true;
@@ -21,16 +23,19 @@ let satellitesInitialized = false;
 let satellitesUiInitialized = false;
 let satellitesTleVersion = 1;
 
-const SAT_MAX_POINTS = 1400;
-const SAT_TLE_CACHE_KEY = "solarSimSatTleCacheV2";
-const SAT_TLE_TTL_MS = 3 * 3600 * 1000; // רענון אוטומטי מ-CelesTrak כל 3 שעות + שמירה לאופליין
+const SAT_MAX_POINTS = 2600;       // מקסימום נקודות מעל האופק בו-זמנית (גם מתוך 10,000+ סטארלינק, רק ~450 מעל האופק)
+const SAT_MAX_RUNTIME = 16000;     // קיבולת מלאה לכל הקטלוג של CelesTrak ללא חיתוך
+const SAT_TLE_CACHE_NAME = "solar-sim-sat-tle-v1";
+const SAT_TLE_CACHE_KEY = "solarSimSatTleCacheV3";
+const SAT_TLE_TTL_MS = 3 * 3600 * 1000; // רענון אוטומטי מ-CelesTrak כל 3 שעות + שמירה מלאה לאופליין
 
 const SATELLITE_GROUPS_META = {
-  bright:   { label: "בהירים ותחנות חלל", color: 0x38bdf8, defaultOn: true,  cap: 185 },
-  weather:  { label: "מזג אוויר (NOAA)",   color: 0x60a5fa, defaultOn: false, cap: 75  },
-  gps:      { label: "ניווט (GPS)",        color: 0xfbbf24, defaultOn: false, cap: 40  },
-  geo:      { label: "גיאוסטציונריים (GEO)", color: 0xc084fc, defaultOn: false, cap: 150 },
-  starlink: { label: "סטארלינק (Starlink)", color: 0xe2e8f0, defaultOn: false, cap: 520 }
+  bright:   { label: "בהירים ותחנות חלל", color: 0x38bdf8, defaultOn: true,  cap: 650   },
+  weather:  { label: "מזג אוויר (NOAA)",   color: 0x60a5fa, defaultOn: false, cap: 250   },
+  gps:      { label: "ניווט (GPS)",        color: 0xfbbf24, defaultOn: false, cap: 120   },
+  geo:      { label: "גיאוסטציונריים (GEO)", color: 0xc084fc, defaultOn: false, cap: 1200  },
+  starlink: { label: "סטארלינק (Starlink)", color: 0xe2e8f0, defaultOn: false, cap: 14000 },
+  custom:   { label: "שליפת NORAD אישית",  color: 0x2dd4bf, defaultOn: true,  cap: 200   }
 };
 
 const satelliteGroupState = {
@@ -38,7 +43,8 @@ const satelliteGroupState = {
   weather: false,
   gps: false,
   geo: false,
-  starlink: false
+  starlink: false,
+  custom: true
 };
 
 const satelliteGroupFetched = new Set();
@@ -48,25 +54,31 @@ let satLastArcBuildMs = 0;
 let satLastArcKey = "";
 let satPassCache = new Map();
 
-// שמות עבריים ומאפיינים פיזיים (גודל במטרים, בהירות בסיס ודגם 3D) ללוויינים מפורסמים
+// ניהול פרופגציה דו-שכבתית (60fps עם 10,000+ לוויינים)
+let satActiveIndices = [];
+let satBgCursor = 0;
+let satLastFullSweepKey = "";
+let satLastPropUtcMs = 0;
+
+// שמות עבריים ובהירות תקנית (stdMag במרחק 1,000 ק״מ ובפאזת 90° — תואם נוסחת סטלריום/מולצ׳ן)
 const SATELLITES_KNOWN_META = {
-  "25544": { id: "iss", heb: "תחנת החלל הבינלאומית (ISS)", shortHeb: "ISS", mag: -3.2, spanM: 109.0, modelType: "iss", color: 0x38bdf8, isStation: true },
-  "48274": { id: "css", heb: "תחנת החלל טיאנגונג", shortHeb: "טיאנגונג", mag: -1.8, spanM: 55.0, modelType: "css", color: 0x34d399, isStation: true },
-  "20580": { id: "hst", heb: "טלסקופ החלל האבל", shortHeb: "האבל", mag: 1.5, spanM: 13.2, modelType: "hst", color: 0xfbbf24, isStation: true },
-  "25994": { heb: "לוויין המחקר טרה (Terra)", shortHeb: "Terra", mag: 2.2, spanM: 6.8, modelType: "solar_sat" },
-  "27424": { heb: "לוויין המחקר אקווה (Aqua)", shortHeb: "Aqua", mag: 2.3, spanM: 6.5, modelType: "solar_sat" },
-  "27386": { heb: "אנביסאט (Envisat)", shortHeb: "Envisat", mag: 1.8, spanM: 10.5, modelType: "solar_sat" },
-  "16908": { heb: "אג׳יסאי (Ajisai)", shortHeb: "Ajisai", mag: 1.9, spanM: 2.2, modelType: "solar_sat" },
-  "37849": { heb: "סואומי NPP", shortHeb: "Suomi NPP", mag: 2.5, spanM: 5.8, modelType: "solar_sat" },
-  "39084": { heb: "לנדסאט 8 (Landsat 8)", shortHeb: "Landsat 8", mag: 2.6, spanM: 5.6, modelType: "solar_sat" },
-  "49260": { heb: "לנדסאט 9 (Landsat 9)", shortHeb: "Landsat 9", mag: 2.6, spanM: 5.6, modelType: "solar_sat" },
-  "40697": { heb: "סנטינל 2A (Sentinel-2A)", shortHeb: "Sentinel-2A", mag: 2.4, spanM: 5.2, modelType: "solar_sat" },
-  "42063": { heb: "סנטינל 2B (Sentinel-2B)", shortHeb: "Sentinel-2B", mag: 2.4, spanM: 5.2, modelType: "solar_sat" },
-  "33053": { heb: "טלסקופ הגמא פרמי (Fermi)", shortHeb: "Fermi", mag: 2.9, spanM: 4.5, modelType: "solar_sat" },
-  "32794": { heb: "לוויין תקשורת עמוס 3 (Amos-3)", shortHeb: "עמוס 3", mag: 8.5, spanM: 22.0, modelType: "comm_dish" },
-  "39237": { heb: "לוויין תקשורת עמוס 4 (Amos-4)", shortHeb: "עמוס 4", mag: 8.4, spanM: 24.0, modelType: "comm_dish" },
-  "44476": { heb: "לוויין תקשורת עמוס 17 (Amos-17)", shortHeb: "עמוס 17", mag: 8.2, spanM: 26.0, modelType: "comm_dish" },
-  "54048": { heb: "הוטבירד 13F (Hotbird)", shortHeb: "Hotbird 13F", mag: 8.3, spanM: 28.0, modelType: "comm_dish" }
+  "25544": { id: "iss", heb: "תחנת החלל הבינלאומית (ISS)", shortHeb: "ISS", stdMag: -1.3, spanM: 109.0, modelType: "iss", color: 0x38bdf8, isStation: true },
+  "48274": { id: "css", heb: "תחנת החלל טיאנגונג", shortHeb: "טיאנגונג", stdMag: -0.2, spanM: 55.0, modelType: "css", color: 0x34d399, isStation: true },
+  "20580": { id: "hst", heb: "טלסקופ החלל האבל", shortHeb: "האבל", stdMag: 2.2, spanM: 13.2, modelType: "hst", color: 0xfbbf24, isStation: true },
+  "25994": { heb: "לוויין המחקר טרה (Terra)", shortHeb: "Terra", stdMag: 3.3, spanM: 6.8, modelType: "solar_sat" },
+  "27424": { heb: "לוויין המחקר אקווה (Aqua)", shortHeb: "Aqua", stdMag: 3.4, spanM: 6.5, modelType: "solar_sat" },
+  "27386": { heb: "אנביסאט (Envisat)", shortHeb: "Envisat", stdMag: 2.6, spanM: 10.5, modelType: "solar_sat" },
+  "16908": { heb: "אג׳יסאי (Ajisai)", shortHeb: "Ajisai", stdMag: 2.3, spanM: 2.2, modelType: "solar_sat" },
+  "37849": { heb: "סואומי NPP", shortHeb: "Suomi NPP", stdMag: 3.6, spanM: 5.8, modelType: "solar_sat" },
+  "39084": { heb: "לנדסאט 8 (Landsat 8)", shortHeb: "Landsat 8", stdMag: 3.7, spanM: 5.6, modelType: "solar_sat" },
+  "49260": { heb: "לנדסאט 9 (Landsat 9)", shortHeb: "Landsat 9", stdMag: 3.7, spanM: 5.6, modelType: "solar_sat" },
+  "40697": { heb: "סנטינל 2A (Sentinel-2A)", shortHeb: "Sentinel-2A", stdMag: 3.5, spanM: 5.2, modelType: "solar_sat" },
+  "42063": { heb: "סנטינל 2B (Sentinel-2B)", shortHeb: "Sentinel-2B", stdMag: 3.5, spanM: 5.2, modelType: "solar_sat" },
+  "33053": { heb: "טלסקופ הגמא פרמי (Fermi)", shortHeb: "Fermi", stdMag: 4.1, spanM: 4.5, modelType: "solar_sat" },
+  "32794": { heb: "לוויין תקשורת עמוס 3 (Amos-3)", shortHeb: "עמוס 3", stdMag: 4.2, spanM: 22.0, modelType: "comm_dish" },
+  "39237": { heb: "לוויין תקשורת עמוס 4 (Amos-4)", shortHeb: "עמוס 4", stdMag: 4.1, spanM: 24.0, modelType: "comm_dish" },
+  "44476": { heb: "לוויין תקשורת עמוס 17 (Amos-17)", shortHeb: "עמוס 17", stdMag: 4.0, spanM: 26.0, modelType: "comm_dish" },
+  "54048": { heb: "הוטבירד 13F (Hotbird)", shortHeb: "Hotbird 13F", stdMag: 4.0, spanM: 28.0, modelType: "comm_dish" }
 };
 
 const SATELLITES_FALLBACK_CATALOG = [
@@ -114,7 +126,7 @@ const SATELLITES_FALLBACK_CATALOG = [
 ];
 
 /* =========================================================================
-   1. סיווג לוויינים, טקסטורות פרוצדורליות ו-6 מודלים תלת-ממדיים לזום עמוק
+   1. סיווג לוויינים, בהירות תקנית (stdMag), גובה מסלול ממוצע ומודלים 3D
    ========================================================================= */
 const SAT_MODEL_SUN_UNIFORM = { value: new THREE.Vector3(0.5, 0.7, 0.5).normalize() };
 const SAT_MODEL_LIT_UNIFORM = { value: 1.0 };
@@ -123,47 +135,56 @@ let sat3dModelHolder = null;
 let sat3dActiveModelType = null;
 let sat3dTexCache = null;
 
-function classifySatelliteMeta(norad, rawName, groupKey) {
+function estimateAltKmFromSatrec(satrec) {
+  if (!satrec || typeof satrec.no !== "number" || satrec.no <= 0) return 550;
+  // satrec.no היא מהירות זוויתית ממוצעת ברדיאנים לדקה; חוק קפלר השלישי -> חצי ציר גדול a
+  const nRadSec = satrec.no / 60.0;
+  const aKm = Math.cbrt(398600.4418 / (nRadSec * nRadSec));
+  if (!isFinite(aKm)) return 550;
+  return Math.max(150, aKm - 6371.0);
+}
+
+function classifySatelliteMeta(norad, rawName, groupKey, meanAltKm = 550) {
   const cleanName = String(rawName || `SAT ${norad}`).replace(/^0\s+/, "").trim();
   const up = cleanName.toUpperCase();
   const known = SATELLITES_KNOWN_META[norad] || null;
 
   let modelType = known ? known.modelType : "solar_sat";
   let spanM = known ? known.spanM : 6.0;
-  let mag = known ? known.mag : 3.4;
+  let stdMag = known ? known.stdMag : 4.6;
   let isStation = Boolean(known && known.isStation);
 
   if (!known) {
     if (up.includes("R/B") || up.includes("CENTAUR") || up.includes("FREGAT") || up.includes("BREEZE") || up.includes("SL-16") || up.includes("SL-8") || up.includes("CZ-")) {
       modelType = "rocket_body";
       spanM = 10.5;
-      mag = 2.6;
-    } else if (groupKey === "geo" || up.includes("AMOS") || up.includes("INTELSAT") || up.includes("EUTELSAT") || up.includes("HOTBIRD") || up.includes("ASTRA") || up.includes("ARABSAT") || up.includes("NILESAT") || up.includes("METEOSAT") || up.includes("GOES") || up.includes("HIMAWARI")) {
+      stdMag = 3.2;
+    } else if (groupKey === "geo" || meanAltKm > 30000 || up.includes("AMOS") || up.includes("INTELSAT") || up.includes("EUTELSAT") || up.includes("HOTBIRD") || up.includes("ASTRA") || up.includes("ARABSAT") || up.includes("NILESAT") || up.includes("METEOSAT") || up.includes("GOES") || up.includes("HIMAWARI")) {
       modelType = "comm_dish";
       spanM = 24.0;
-      mag = 8.4;
-    } else if (groupKey === "gps" || up.includes("GPS ") || up.includes("NAVSTAR") || up.includes("GALILEO") || up.includes("GLONASS")) {
+      stdMag = 4.2; // במרחק ~37,500 ק״מ נותן בהירות נראית ~12.0 mag (נחשף בזום טלסקופי)
+    } else if (groupKey === "gps" || (meanAltKm > 15000 && meanAltKm < 26000) || up.includes("GPS ") || up.includes("NAVSTAR") || up.includes("GALILEO") || up.includes("GLONASS")) {
       modelType = "comm_dish";
       spanM = 5.4;
-      mag = 7.3;
+      stdMag = 5.2; // במרחק ~21,000 ק״מ נותן בהירות נראית ~11.8 mag (נחשף בזום טלסקופי)
     } else if (groupKey === "starlink" || up.includes("STARLINK")) {
       modelType = "solar_sat";
       spanM = 10.8;
-      mag = 4.3;
+      stdMag = 6.0; // במעבר מעל הראש (~550 ק״מ, מואר) -> ~4.4–5.0 mag; נמוך באופק -> ~8–9 mag
     } else if (groupKey === "weather" || up.includes("NOAA") || up.includes("METOP")) {
       modelType = up.includes("NOAA 1") ? "comm_dish" : "solar_sat";
       spanM = 5.5;
-      mag = 2.9;
+      stdMag = 4.2;
     } else if (up.includes("ISS") || up.includes("ZARYA")) {
-      modelType = "iss"; spanM = 109.0; mag = -3.2; isStation = true;
+      modelType = "iss"; spanM = 109.0; stdMag = -1.3; isStation = true;
     } else if (up.includes("TIANHE") || up.includes("TIANGONG") || up.includes("CSS")) {
-      modelType = "css"; spanM = 55.0; mag = -1.8; isStation = true;
+      modelType = "css"; spanM = 55.0; stdMag = -0.2; isStation = true;
     } else if (up.includes("HUBBLE") || up === "HST") {
-      modelType = "hst"; spanM = 13.2; mag = 1.5; isStation = true;
+      modelType = "hst"; spanM = 13.2; stdMag = 2.2; isStation = true;
     } else {
       modelType = "solar_sat";
       spanM = 6.2;
-      mag = groupKey === "bright" ? 2.7 : 4.2;
+      stdMag = groupKey === "bright" ? 3.8 : 5.2;
     }
   }
 
@@ -175,7 +196,13 @@ function classifySatelliteMeta(norad, rawName, groupKey) {
   const shortHeb = (known && known.shortHeb) ? known.shortHeb : (cleanName.length > 16 ? cleanName.slice(0, 15) + "…" : cleanName);
   const id = (known && known.id) ? known.id : `n${norad}`;
 
-  return { id, norad, heb, shortHeb, eng: cleanName, group: groupKey, mag, spanM, modelType, color: colorHex, isStation };
+  // בהירות נראית מקורבת בזניט (לצרכי מיון בחיפוש ובמאתר מעברים)
+  const approxZenithMag = stdMag + 5.0 * Math.log10(Math.max(250, meanAltKm) / 1000.0);
+
+  return {
+    id, norad, heb, shortHeb, eng: cleanName, group: groupKey,
+    stdMag, mag: approxZenithMag, spanM, modelType, color: colorHex, isStation
+  };
 }
 
 function getSatelliteModelTypeLabel(modelType) {
@@ -476,82 +503,101 @@ function buildSatellite3DModel(modelType) {
 }
 
 /* =========================================================================
-   2. ניהול מטמון TLE (אופליין + CelesTrak חי) ובניית הקטלוג הפעיל
+   2. ניהול מטמון TLE (Cache API לקבצים גדולים + localStorage + CelesTrak חי)
    ========================================================================= */
-function readSatTleStorage() {
+async function readSatTleGroupCache(groupKey) {
+  if (typeof caches !== "undefined") {
+    try {
+      const cache = await caches.open(SAT_TLE_CACHE_NAME);
+      const res = await cache.match(`https://sat-tle.local/${groupKey}`);
+      if (res) {
+        const ts = parseInt(res.headers.get("X-Cached-At") || "0", 10) || 0;
+        const text = await res.text();
+        if (text && text.length > 40) return { ts, text };
+      }
+    } catch (e) {}
+  }
   try {
     const parsed = JSON.parse(localStorage.getItem(SAT_TLE_CACHE_KEY) || "null");
-    if (parsed && typeof parsed === "object" && parsed.groups) return parsed;
+    if (parsed && parsed.groups && parsed.groups[groupKey] && parsed.groups[groupKey].text) {
+      return parsed.groups[groupKey];
+    }
   } catch (e) {}
-  return { groups: {} };
+  return null;
 }
 
-function writeSatTleGroupToStorage(groupKey, rawText) {
-  try {
-    const store = readSatTleStorage();
-    store.groups[groupKey] = { ts: Date.now(), text: rawText };
-    localStorage.setItem(SAT_TLE_CACHE_KEY, JSON.stringify(store));
-  } catch (e) {}
+async function writeSatTleGroupCache(groupKey, rawText) {
+  const nowTs = Date.now();
+  if (typeof caches !== "undefined") {
+    try {
+      const cache = await caches.open(SAT_TLE_CACHE_NAME);
+      const resp = new Response(rawText, {
+        headers: {
+          "Content-Type": "text/plain; charset=utf-8",
+          "X-Cached-At": String(nowTs)
+        }
+      });
+      await cache.put(`https://sat-tle.local/${groupKey}`, resp);
+      return;
+    } catch (e) {}
+  }
+  if (rawText && rawText.length < 400000) {
+    try {
+      const store = JSON.parse(localStorage.getItem(SAT_TLE_CACHE_KEY) || "null") || { groups: {} };
+      if (!store.groups) store.groups = {};
+      store.groups[groupKey] = { ts: nowTs, text: rawText };
+      localStorage.setItem(SAT_TLE_CACHE_KEY, JSON.stringify(store));
+    } catch (e) {}
+  }
 }
 
-function parseTleTextToRecords(rawText, groupKey, maxCap = 200) {
+function parseTleTextToRecords(rawText, groupKey, maxCap = 14000) {
   const lines = String(rawText || "").split(/\r?\n/).map(s => s.trim()).filter(Boolean);
   const parsed = [];
+  const seen = new Set();
   for (let i = 0; i < lines.length - 1; i++) {
     if (lines[i].startsWith("1 ") && lines[i + 1].startsWith("2 ")) {
+      const norad = lines[i].substring(2, 7).trim();
+      if (!norad || seen.has(norad)) { i++; continue; }
+      seen.add(norad);
       const nameLine = (i > 0 && !lines[i - 1].startsWith("1 ") && !lines[i - 1].startsWith("2 "))
         ? lines[i - 1]
-        : `SAT ${lines[i].substring(2, 7).trim()}`;
-      const norad = lines[i].substring(2, 7).trim();
+        : `SAT ${norad}`;
       parsed.push({ norad, name: nameLine, l1: lines[i], l2: lines[i + 1], group: groupKey });
       i++;
+      if (parsed.length >= maxCap) break;
     }
   }
-  if (parsed.length <= maxCap) return parsed;
-
-  const pinned = [];
-  const rest = [];
-  for (let i = 0; i < parsed.length; i++) {
-    const r = parsed[i];
-    const up = r.name.toUpperCase();
-    if (SATELLITES_KNOWN_META[r.norad] || up.includes("AMOS") || up.includes("HOTBIRD") || up.includes("ISS") || up.includes("TIANHE") || up.includes("HUBBLE")) {
-      pinned.push(r);
-    } else {
-      rest.push(r);
-    }
-  }
-  const out = pinned.slice(0, maxCap);
-  const rem = maxCap - out.length;
-  if (rem > 0 && rest.length > 0) {
-    const step = rest.length / rem;
-    for (let k = 0; k < rem; k++) {
-      out.push(rest[Math.min(rest.length - 1, Math.floor(k * step))]);
-    }
-  }
-  return out;
+  return parsed;
 }
 
-function upsertSatelliteRuntime(norad, nameStr, l1, l2, groupKey, tleSourceLabel) {
-  if (typeof satellite === "undefined") return;
+function upsertSatelliteRuntime(norad, nameStr, l1, l2, groupKey, tleSourceLabel, isFallback = false) {
+  if (typeof satellite === "undefined") return null;
   let satrec = null;
   try {
     satrec = satellite.twoline2satrec(l1, l2);
-  } catch (e) { return; }
-  if (!satrec || satrec.error) return;
+  } catch (e) { return null; }
+  if (!satrec || satrec.error) return null;
 
+  const meanAltKm = estimateAltKmFromSatrec(satrec);
   const existing = satellitesByNorad.get(norad);
   if (existing) {
+    if (isFallback && !existing.isFallback) return existing;
     existing.satrec = satrec;
     existing.tleSource = tleSourceLabel;
+    existing.isFallback = Boolean(isFallback);
     existing.pickObj.tleSource = tleSourceLabel;
-    if (groupKey === "bright" && existing.data.group !== "bright") {
+    existing.lastPropUtcMs = -1;
+    existing.lastPropLocKey = "";
+    existing.hasLiveRaDec = false;
+    if (groupKey === "bright" && existing.data.group !== "bright" && existing.data.group !== "custom") {
       existing.data.group = "bright";
     }
-    return;
+    return existing;
   }
 
-  if (satellitesRuntime.length >= SAT_MAX_POINTS) return;
-  const cfg = classifySatelliteMeta(norad, nameStr, groupKey);
+  if (satellitesRuntime.length >= SAT_MAX_RUNTIME) return null;
+  const cfg = classifySatelliteMeta(norad, nameStr, groupKey, meanAltKm);
   const pickObj = {
     dir: new THREE.Vector3(0, 1, 0),
     worldDir: new THREE.Vector3(0, 1, 0),
@@ -561,12 +607,12 @@ function upsertSatelliteRuntime(norad, nameStr, l1, l2, groupKey, tleSourceLabel
     raDeg: 0, decDeg: 0,
     isSatellite: true,
     satData: cfg,
-    altKm: 420,
-    rangeKm: 800,
-    speedKmS: 7.66,
+    altKm: meanAltKm,
+    rangeKm: meanAltKm,
+    speedKmS: Math.sqrt(398600.4418 / Math.max(6500, 6371.0 + meanAltKm)),
     latDeg: 0, lonDeg: 0,
-    azDeg: 0, elDeg: -90,
-    isSunlit: true,
+    azDeg: 0, elDeg: -90, appElDeg: -90,
+    isSunlit: false,
     tleSource: tleSourceLabel
   };
 
@@ -574,15 +620,46 @@ function upsertSatelliteRuntime(norad, nameStr, l1, l2, groupKey, tleSourceLabel
     data: cfg,
     satrec,
     tleSource: tleSourceLabel,
+    isFallback: Boolean(isFallback),
     pickObj,
     visibleInHorizon: false,
     skyVisibility: 0.0,
+    inActiveSet: false,
+    lastPropUtcMs: -1,
+    lastPropLocKey: "",
+    hasLiveRaDec: false,
     lx: 0, ly: -500, lz: 0,
     appElDeg: -90,
     azDeg: 0
   };
   satellitesRuntime.push(rt);
   satellitesByNorad.set(norad, rt);
+  return rt;
+}
+
+// מנקה את כל לווייני הגיבוי הפיקטיביים של קבוצה ברגע שנטענו נתוני CelesTrak אמיתיים!
+function purgeFallbackForGroup(groupKey) {
+  let removed = 0;
+  const kept = [];
+  satellitesByNorad.clear();
+  for (let i = 0; i < satellitesRuntime.length; i++) {
+    const rt = satellitesRuntime[i];
+    if (rt.isFallback && rt.data.group === groupKey) {
+      removed++;
+      if (typeof groundSelectedStar !== "undefined" && groundSelectedStar === rt.pickObj) {
+        groundSelectedStar = null;
+        if (typeof isGroundLockActive !== "undefined") isGroundLockActive = false;
+      }
+      continue;
+    }
+    kept.push(rt);
+    satellitesByNorad.set(rt.data.norad, rt);
+  }
+  if (removed > 0) {
+    satellitesRuntime = kept;
+    satActiveIndices = [];
+    satLastFullSweepKey = "";
+  }
 }
 
 function pruneDisabledGroupSatellites() {
@@ -590,7 +667,7 @@ function pruneDisabledGroupSatellites() {
   satellitesByNorad.clear();
   for (let i = 0; i < satellitesRuntime.length; i++) {
     const rt = satellitesRuntime[i];
-    if (satelliteGroupState[rt.data.group]) {
+    if (rt.data.group === "custom" || satelliteGroupState[rt.data.group]) {
       kept.push(rt);
       satellitesByNorad.set(rt.data.norad, rt);
     } else if (typeof groundSelectedStar !== "undefined" && groundSelectedStar === rt.pickObj) {
@@ -599,6 +676,8 @@ function pruneDisabledGroupSatellites() {
     }
   }
   satellitesRuntime = kept;
+  satActiveIndices = [];
+  satLastFullSweepKey = "";
   satellitesTleVersion++;
   satPassCache.clear();
   satLastArcKey = "";
@@ -609,48 +688,51 @@ function loadFallbackGroup(groupKey) {
   for (let i = 0; i < SATELLITES_FALLBACK_CATALOG.length; i++) {
     const f = SATELLITES_FALLBACK_CATALOG[i];
     if (f.group === groupKey) {
-      upsertSatelliteRuntime(f.norad, f.eng, f.l1, f.l2, groupKey, "אפמריס מובנה (אופליין)");
+      upsertSatelliteRuntime(f.norad, f.eng, f.l1, f.l2, groupKey, "אפמריס מובנה (אופליין)", true);
     }
   }
 }
 
-function trimTleTextForStorage(rawText, groupKey, maxCap) {
-  const recs = parseTleTextToRecords(rawText, groupKey, maxCap);
-  return recs.map(r => `${r.name}\n${r.l1}\n${r.l2}`).join("\n");
-}
-
-function fetchSatelliteGroupTles(groupKey, forceRefresh = false) {
-  if (typeof satellite === "undefined") return Promise.resolve();
-  if (satelliteGroupFetching.has(groupKey)) return Promise.resolve();
+async function fetchSatelliteGroupTles(groupKey, forceRefresh = false) {
+  if (typeof satellite === "undefined") return;
+  if (satelliteGroupFetching.has(groupKey)) return;
 
   const meta = SATELLITE_GROUPS_META[groupKey];
-  if (!meta) return Promise.resolve();
+  if (!meta) return;
 
-  const store = readSatTleStorage();
-  const cached = store.groups[groupKey];
+  let loadedFromCache = false;
+  const cached = await readSatTleGroupCache(groupKey);
   if (cached && cached.text) {
     const ageMs = Date.now() - (cached.ts || 0);
     const recs = parseTleTextToRecords(cached.text, groupKey, meta.cap);
-    const srcLbl = ageMs < SAT_TLE_TTL_MS ? "CelesTrak (מטמון עדכני)" : "CelesTrak (מטמון אופליין)";
-    recs.forEach(r => upsertSatelliteRuntime(r.norad, r.name, r.l1, r.l2, groupKey, srcLbl));
-    if (cached.ts > satLastTleUpdateMs) satLastTleUpdateMs = cached.ts;
-    satellitesTleVersion++;
-    satPassCache.clear();
-    updateSatellitesStatusUi();
-    if (!forceRefresh && ageMs < SAT_TLE_TTL_MS) {
-      satelliteGroupFetched.add(groupKey);
-      return Promise.resolve();
+    if (recs.length > 0) {
+      purgeFallbackForGroup(groupKey);
+      const srcLbl = ageMs < SAT_TLE_TTL_MS ? "CelesTrak (מטמון עדכני)" : "CelesTrak (מטמון אופליין)";
+      for (let i = 0; i < recs.length; i++) {
+        const r = recs[i];
+        upsertSatelliteRuntime(r.norad, r.name, r.l1, r.l2, groupKey, srcLbl, false);
+      }
+      loadedFromCache = true;
+      if (cached.ts > satLastTleUpdateMs) satLastTleUpdateMs = cached.ts;
+      satellitesTleVersion++;
+      satLastFullSweepKey = "";
+      satPassCache.clear();
+      updateSatellitesStatusUi();
+      if (!forceRefresh && ageMs < SAT_TLE_TTL_MS) {
+        satelliteGroupFetched.add(groupKey);
+        return;
+      }
     }
   }
 
   if (navigator.onLine === false) {
-    loadFallbackGroup(groupKey);
+    if (!loadedFromCache) loadFallbackGroup(groupKey);
     updateSatellitesStatusUi();
-    return Promise.resolve();
+    return;
   }
 
   satelliteGroupFetching.add(groupKey);
-  updateSatellitesStatusUi("⏳ מעדכן TLE...");
+  updateSatellitesStatusUi("⏳ טוען TLE מ-CelesTrak...");
 
   let urls = [];
   if (groupKey === "bright") {
@@ -670,43 +752,84 @@ function fetchSatelliteGroupTles(groupKey, forceRefresh = false) {
     urls = ["https://celestrak.org/NORAD/elements/gp.php?GROUP=starlink&FORMAT=tle"];
   }
 
-  return Promise.allSettled(
-    urls.map(u => fetch(u).then(r => r.ok ? r.text() : ""))
-  )
-    .then(results => {
-      const combined = results
-        .map(r => (r.status === "fulfilled" && r.value) ? r.value : "")
-        .filter(Boolean)
-        .join("\n");
+  try {
+    const results = await Promise.allSettled(
+      urls.map(u => fetch(u).then(r => r.ok ? r.text() : ""))
+    );
+    const combined = results
+      .map(r => (r.status === "fulfilled" && r.value) ? r.value : "")
+      .filter(Boolean)
+      .join("\n");
 
-      const recs = parseTleTextToRecords(combined, groupKey, meta.cap);
-      if (recs.length > 0) {
-        recs.forEach(r => upsertSatelliteRuntime(r.norad, r.name, r.l1, r.l2, groupKey, "חי (CelesTrak)"));
-        writeSatTleGroupToStorage(groupKey, trimTleTextForStorage(combined, groupKey, meta.cap));
-        satLastTleUpdateMs = Date.now();
-        satelliteGroupFetched.add(groupKey);
-        satellitesTleVersion++;
-        satPassCache.clear();
-        satLastArcKey = "";
-      } else if (groupKey === "bright") {
-        return fetch("https://api.wheretheiss.at/v1/satellites/25544/tles")
-          .then(r => r.ok ? r.json() : null)
-          .then(j => {
-            if (j && j.line1 && j.line2) {
-              upsertSatelliteRuntime("25544", "ISS (ZARYA)", j.line1, j.line2, "bright", "חי (WTIA)");
-              satLastTleUpdateMs = Date.now();
-              satellitesTleVersion++;
-              satPassCache.clear();
-            }
-          })
-          .catch(() => {});
+    const recs = parseTleTextToRecords(combined, groupKey, meta.cap);
+    if (recs.length > 0) {
+      purgeFallbackForGroup(groupKey);
+      for (let i = 0; i < recs.length; i++) {
+        const r = recs[i];
+        upsertSatelliteRuntime(r.norad, r.name, r.l1, r.l2, groupKey, "חי (CelesTrak)", false);
       }
-    })
-    .catch(() => {})
-    .finally(() => {
-      satelliteGroupFetching.delete(groupKey);
+      await writeSatTleGroupCache(groupKey, combined);
+      satLastTleUpdateMs = Date.now();
+      satelliteGroupFetched.add(groupKey);
+      satellitesTleVersion++;
+      satLastFullSweepKey = "";
+      satPassCache.clear();
+      satLastArcKey = "";
+    } else if (groupKey === "bright" && !loadedFromCache) {
+      loadFallbackGroup(groupKey);
+      try {
+        const rIss = await fetch("https://api.wheretheiss.at/v1/satellites/25544/tles");
+        const j = rIss.ok ? await rIss.json() : null;
+        if (j && j.line1 && j.line2) {
+          upsertSatelliteRuntime("25544", "ISS (ZARYA)", j.line1, j.line2, "bright", "חי (WTIA)", false);
+          satLastTleUpdateMs = Date.now();
+          satellitesTleVersion++;
+          satLastFullSweepKey = "";
+          satPassCache.clear();
+        }
+      } catch (e) {}
+    } else if (!loadedFromCache) {
+      loadFallbackGroup(groupKey);
+    }
+  } catch (e) {
+    if (!loadedFromCache) loadFallbackGroup(groupKey);
+  } finally {
+    satelliteGroupFetching.delete(groupKey);
+    updateSatellitesStatusUi();
+  }
+}
+
+// שליפה ישירה של כל לוויין בעולם לפי מספר NORAD (מתוך תיבת החיפוש 🔍)
+async function fetchSatelliteByNorad(noradRaw) {
+  const cleanNorad = String(noradRaw || "").replace(/\D/g, "").trim();
+  if (!cleanNorad || typeof satellite === "undefined") return null;
+
+  const existing = satellitesByNorad.get(cleanNorad);
+  if (existing && !existing.isFallback) {
+    ensureSatelliteLiveState(existing.pickObj);
+    return existing;
+  }
+
+  try {
+    const url = `https://celestrak.org/NORAD/elements/gp.php?CATNR=${encodeURIComponent(cleanNorad)}&FORMAT=tle`;
+    const res = await fetch(url);
+    if (!res.ok) return null;
+    const txt = await res.text();
+    const recs = parseTleTextToRecords(txt, "custom", 2);
+    if (!recs.length) return null;
+    const r = recs[0];
+    const rt = upsertSatelliteRuntime(r.norad, r.name, r.l1, r.l2, "custom", "חי (CelesTrak NORAD)", false);
+    if (rt) {
+      satellitesTleVersion++;
+      satLastFullSweepKey = "";
+      satPassCache.clear();
+      ensureSatelliteLiveState(rt.pickObj);
       updateSatellitesStatusUi();
-    });
+    }
+    return rt;
+  } catch (e) {
+    return null;
+  }
 }
 
 function updateSatellitesStatusUi(overrideText = null) {
@@ -727,7 +850,7 @@ function updateSatellitesStatusUi(overrideText = null) {
       agePart = hrs < 48 ? `עודכן לפני ${hrs} ש׳` : `עודכן לפני ${Math.round(hrs / 24)} ימים`;
     }
   }
-  el.textContent = `🛰️ ${count.toLocaleString()} לוויינים פעילים • ${agePart}`;
+  el.textContent = `🛰️ ${count.toLocaleString()} לוויינים • ${agePart}`;
 }
 
 function setSatellitesVisible(v) {
@@ -755,13 +878,12 @@ function setSatelliteLabelsVisible(v) {
 }
 
 function setSatelliteGroupEnabled(groupKey, enabled) {
-  if (!(groupKey in satelliteGroupState)) return;
+  if (!(groupKey in satelliteGroupState) || groupKey === "custom") return;
   satelliteGroupState[groupKey] = Boolean(enabled);
   const cb = document.getElementById(`chkSatGrp_${groupKey}`);
   if (cb) cb.checked = satelliteGroupState[groupKey];
 
   if (satelliteGroupState[groupKey]) {
-    loadFallbackGroup(groupKey);
     fetchSatelliteGroupTles(groupKey, false);
   } else {
     pruneDisabledGroupSatellites();
@@ -772,7 +894,7 @@ function setSatelliteGroupEnabled(groupKey, enabled) {
 
 function refreshAllActiveSatelliteTles() {
   Object.keys(satelliteGroupState).forEach(gk => {
-    if (satelliteGroupState[gk]) {
+    if (gk !== "custom" && satelliteGroupState[gk]) {
       fetchSatelliteGroupTles(gk, true);
     }
   });
@@ -786,8 +908,7 @@ function initSatellites3D() {
   satellitesInitialized = true;
 
   Object.keys(satelliteGroupState).forEach(gk => {
-    if (satelliteGroupState[gk]) {
-      loadFallbackGroup(gk);
+    if (gk !== "custom" && satelliteGroupState[gk]) {
       fetchSatelliteGroupTles(gk, false);
     }
   });
@@ -861,12 +982,12 @@ function ensureSatellitesHorizonGroup() {
             return;
           }
           gl_Position = projectionMatrix * vec4(vx, vy, -vz, 1.0);
-          gl_PointSize = (aAlpha > 0.01) ? clamp(aSize * uPixelRatio, 2.2, 22.0) : 0.0;
+          gl_PointSize = (aAlpha > 0.01) ? clamp(aSize * uPixelRatio, 1.8, 22.0) : 0.0;
           #include <logdepthbuf_vertex>
           return;
         }
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
-        gl_PointSize = (aAlpha > 0.01) ? clamp(aSize * uPixelRatio, 2.2, 22.0) : 0.0;
+        gl_PointSize = (aAlpha > 0.01) ? clamp(aSize * uPixelRatio, 1.8, 22.0) : 0.0;
         #include <logdepthbuf_vertex>
       }
     `,
@@ -928,6 +1049,25 @@ function isSatSunlitEci(posEci, sunUnit) {
   return perp2 > (6378.137 * 6378.137);
 }
 
+// חישוב בהירות נראית פיזיקלית של לוויין (נוסחת סטלריום/מולצ׳ן: stdMag + מרחק + פאזת שמש + הכחדה אטמוספרית)
+function computeSatelliteApparentMag(stdMag, rangeKm, posEci, obsEciX, obsEciY, obsEciZ, sunEci, elDeg, isSunlit, atmoOn) {
+  if (!isSunlit) return 99.0;
+  const dx = obsEciX - posEci.x;
+  const dy = obsEciY - posEci.y;
+  const dz = obsEciZ - posEci.z;
+  const dLen = Math.hypot(dx, dy, dz) || 1.0;
+  const cosPa = Math.max(-1.0, Math.min(1.0, (sunEci.x * dx + sunEci.y * dy + sunEci.z * dz) / dLen));
+  const pa = Math.acos(cosPa);
+  const phi = Math.max(0.015, Math.sin(pa) + (Math.PI - pa) * Math.cos(pa));
+  let ext = 0.0;
+  if (atmoOn && elDeg < 60.0) {
+    const sinEl = Math.sin(Math.max(1.0, elDeg) * DEG_TO_RAD);
+    const airmass = 1.0 / Math.max(0.08, sinEl + 0.025 * Math.exp(-11.0 * sinEl));
+    ext = 0.14 * Math.max(0.0, airmass - 1.0);
+  }
+  return stdMag + 5.0 * Math.log10(Math.max(100.0, rangeKm) / 1000.0) - 2.5 * Math.log10(phi) + ext;
+}
+
 function getSatelliteDisplayAngRadiusDeg(pickObj) {
   if (!pickObj || !pickObj.satData) return 0.002;
   const spanM = pickObj.satData.spanM || 6.0;
@@ -942,7 +1082,7 @@ function getIdealSatelliteZoomFov(pickObj) {
 }
 
 /* =========================================================================
-   4. לולאת עדכון חיה במבט האופק בלבד (60fps)
+   4. לולאת עדכון חיה במבט האופק בלבד (דו-שכבתית 60fps + סינון בהירות כסטלריום)
    ========================================================================= */
 const _satColorTmp = new THREE.Color();
 const _satEqAxisX = new THREE.Vector3(1, 0, 0);
@@ -959,8 +1099,7 @@ const _satLocalAhead = new THREE.Vector3();
 const _satLocalUp = new THREE.Vector3(0, 1, 0);
 const _satLookMat = new THREE.Matrix4();
 
-// אימות חד-פעמי של דיוק תת-מילישנייה ב-satellite.js (עוקף קטיעת שניות שלמות ב-Date אם קיימת בגרסה המקומית!)
-let _satSgp4EpochMode = 0; // 0 = טרם נבדק, 1 = jdsatepoch, 2 = jdsatepoch + jdsatepochF, -1 = fallback propagate
+let _satSgp4EpochMode = 0;
 function detectSatSgp4EpochMode(satrec, refUtcMs) {
   if (_satSgp4EpochMode !== 0) return _satSgp4EpochMode;
   if (typeof satellite === "undefined" || typeof satellite.sgp4 !== "function" || typeof satrec.jdsatepoch !== "number") {
@@ -972,24 +1111,13 @@ function detectSatSgp4EpochMode(satrec, refUtcMs) {
     const refPv = satellite.propagate(satrec, new Date(wholeMs));
     if (!refPv || !refPv.position) { _satSgp4EpochMode = -1; return _satSgp4EpochMode; }
     const jd0 = (wholeMs / 86400000.0) + 2440587.5;
-
-    const pv1 = satellite.sgp4(satrec, (jd0 - satrec.jdsatepoch) * 1440.0);
-    const err1 = (pv1 && pv1.position)
-      ? Math.hypot(pv1.position.x - refPv.position.x, pv1.position.y - refPv.position.y, pv1.position.z - refPv.position.z)
+    const hasFProp = typeof satrec.jdsatepochF === "number";
+    const epSum = hasFProp ? (satrec.jdsatepoch + satrec.jdsatepochF) : satrec.jdsatepoch;
+    const pvCheck = satellite.sgp4(satrec, (jd0 - epSum) * 1440.0);
+    const err = (pvCheck && pvCheck.position)
+      ? Math.hypot(pvCheck.position.x - refPv.position.x, pvCheck.position.y - refPv.position.y, pvCheck.position.z - refPv.position.z)
       : 1e9;
-
-    const hasF = typeof satrec.jdsatepochF === "number" && satrec.jdsatepochF !== 0;
-    let err2 = 1e9;
-    if (hasF) {
-      const pv2 = satellite.sgp4(satrec, (jd0 - (satrec.jdsatepoch + satrec.jdsatepochF)) * 1440.0);
-      if (pv2 && pv2.position) {
-        err2 = Math.hypot(pv2.position.x - refPv.position.x, pv2.position.y - refPv.position.y, pv2.position.z - refPv.position.z);
-      }
-    }
-
-    if (err1 < 0.05 && err1 <= err2) _satSgp4EpochMode = 1;
-    else if (err2 < 0.05) _satSgp4EpochMode = 2;
-    else _satSgp4EpochMode = -1;
+    _satSgp4EpochMode = err < 0.05 ? (hasFProp ? 2 : 1) : -1;
   } catch (e) {
     _satSgp4EpochMode = -1;
   }
@@ -1000,7 +1128,7 @@ function propagateSatExact(satrec, utcMs) {
   const mode = detectSatSgp4EpochMode(satrec, utcMs);
   if (mode === 1 || mode === 2) {
     const jdNow = (utcMs / 86400000.0) + 2440587.5;
-    const ep = mode === 2 ? (satrec.jdsatepoch + (satrec.jdsatepochF || 0)) : satrec.jdsatepoch;
+    const ep = (typeof satrec.jdsatepochF === "number") ? (satrec.jdsatepoch + satrec.jdsatepochF) : satrec.jdsatepoch;
     const pv = satellite.sgp4(satrec, (jdNow - ep) * 1440.0);
     if (pv && pv.position && !isNaN(pv.position.x)) return pv;
   }
@@ -1014,7 +1142,91 @@ function getSatGstimeExact(utcMs) {
   return satellite.gstime(new Date(utcMs));
 }
 
-// סנכרון מסגרת ייחוס מדויקת (48-ביט Double-Float) לשיידר נקודות הלוויינים בזום עמוק
+// חישוב מיידי לפי דרישה עבור לוויין בודד (עבור החיפוש 🔍 ופרטי עצם — גם כשהלוויין מתחת לאופק!)
+function ensureSatelliteLiveState(pickObj, requireRaDec = false) {
+  if (!pickObj || !pickObj.isSatellite || !pickObj.satData || typeof satellite === "undefined") return null;
+  const item = satellitesByNorad.get(pickObj.satData.norad);
+  if (!item || !item.satrec) return null;
+
+  const activeTz = getLocationTimezone(activeLocationKey, activeDate);
+  const { jd } = getUtcJulianData(activeDate, activeMinuteOfDay, activeTz);
+  const utcMs = (jd - 2440587.5) * 86400000.0;
+  const sameCity = (item.lastPropLocKey === activeLocationKey);
+  const raDecReady = !requireRaDec || item.hasLiveRaDec;
+  if (sameCity && raDecReady && Math.abs(utcMs - item.lastPropUtcMs) < 900 && item.lastPropUtcMs > 0) {
+    return pickObj;
+  }
+
+  const loc = LOCATIONS[activeLocationKey] || LOCATIONS.jerusalem;
+  const obsGd = {
+    longitude: loc.lon * DEG_TO_RAD,
+    latitude: loc.lat * DEG_TO_RAD,
+    height: Math.max(0, Number(loc.elevation) || 0) / 1000.0
+  };
+  const gmst = getSatGstimeExact(utcMs);
+  const pv = propagateSatExact(item.satrec, utcMs);
+  if (!pv || !pv.position || isNaN(pv.position.x)) return pickObj;
+
+  const posEci = pv.position;
+  const velEci = pv.velocity || { x: 0, y: 0, z: 0 };
+  const posEcf = satellite.eciToEcf(posEci, gmst);
+  const look = satellite.ecfToLookAngles(obsGd, posEcf);
+  const gd = satellite.eciToGeodetic(posEci, gmst);
+  const elDeg = look.elevation * RAD_TO_DEG;
+  const appElDeg = elDeg + (typeof getAtmosphericRefractionDeg === "function" ? getAtmosphericRefractionDeg(elDeg) : 0);
+  const azDeg = ((look.azimuth * RAD_TO_DEG) % 360 + 360) % 360;
+  const sunEci = getSunEciUnitVec(new Date(utcMs));
+  const sunlit = isSatSunlitEci(posEci, sunEci);
+  const atmoOn = (typeof showAtmosphere === "undefined") ? true : showAtmosphere;
+
+  const obsR = 6378.137 + obsGd.height;
+  const obsLst = gmst + obsGd.longitude;
+  const obsCosLat = Math.cos(obsGd.latitude);
+  const obsEciX = obsR * obsCosLat * Math.cos(obsLst);
+  const obsEciY = obsR * obsCosLat * Math.sin(obsLst);
+  const obsEciZ = obsR * Math.sin(obsGd.latitude);
+
+  pickObj.azDeg = azDeg;
+  pickObj.elDeg = elDeg;
+  pickObj.appElDeg = appElDeg;
+  pickObj.altKm = gd.height;
+  pickObj.rangeKm = look.rangeSat;
+  pickObj.speedKmS = Math.hypot(velEci.x, velEci.y, velEci.z);
+  pickObj.latDeg = satellite.degreesLat(gd.latitude);
+  pickObj.lonDeg = satellite.degreesLong(gd.longitude);
+  pickObj.isSunlit = sunlit;
+  pickObj.mag = sunlit
+    ? computeSatelliteApparentMag(item.data.stdMag, look.rangeSat, posEci, obsEciX, obsEciY, obsEciZ, sunEci, elDeg, true, atmoOn)
+    : (item.data.stdMag + 6.5);
+  item.appElDeg = appElDeg;
+  item.azDeg = azDeg;
+  item.lastPropUtcMs = utcMs;
+  item.lastPropLocKey = activeLocationKey;
+
+  if (typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid && threeZodiacGroup) {
+    const { worldNorth, worldEast, worldUp } = lastHorizonBasis;
+    const elR = appElDeg * DEG_TO_RAD;
+    const azR = azDeg * DEG_TO_RAD;
+    _satTmpH.copy(worldNorth).multiplyScalar(Math.cos(azR)).addScaledVector(worldEast, Math.sin(azR));
+    _satTmpW.copy(_satTmpH).multiplyScalar(Math.cos(elR)).addScaledVector(worldUp, Math.sin(elR)).normalize();
+    if (!pickObj.worldDir) pickObj.worldDir = new THREE.Vector3();
+    pickObj.worldDir.copy(_satTmpW);
+    _satTmpInvZ.copy(threeZodiacGroup.quaternion).invert();
+    pickObj.dir.copy(_satTmpW).applyQuaternion(_satTmpInvZ).normalize();
+
+    // חישוב RA/Dec J2000 אמיתי (גם כשהלוויין מתחת לאופק!) עבור פאנל "פרטי עצם"
+    const trueElR = elDeg * DEG_TO_RAD;
+    _satTmpW.copy(_satTmpH).multiplyScalar(Math.cos(trueElR)).addScaledVector(worldUp, Math.sin(trueElR)).normalize();
+    _satTmpTargetDir.copy(_satTmpW).applyQuaternion(_satTmpInvZ).normalize();
+    const eps = 23.4392911 * DEG_TO_RAD;
+    _satTmpTargetDir.applyAxisAngle(_satEqAxisX, eps).normalize();
+    pickObj.decDeg = Math.asin(Math.max(-1, Math.min(1, _satTmpTargetDir.y))) * RAD_TO_DEG;
+    pickObj.raDeg = ((Math.atan2(-_satTmpTargetDir.z, _satTmpTargetDir.x) * RAD_TO_DEG) % 360 + 360) % 360;
+    item.hasLiveRaDec = true;
+  }
+  return pickObj;
+}
+
 function updateSatellitesDeepZoomUniforms() {
   if (!satellitesPointsMat || !satellitesPointsMat.uniforms || !satellitesPointsMat.uniforms.uDeepZoomMode) return;
   const u = satellitesPointsMat.uniforms;
@@ -1054,24 +1266,15 @@ function updateSatellitesDeepZoomUniforms() {
   u.uDeepZoomMode.value = 1.0;
 }
 
-function computeSatelliteDaylightVis(mag, isSunlit, effectiveDaylight, fovNow) {
-  if (effectiveDaylight <= 0.001) return 1.0;
-  // בזום טלסקופי קל לוויינים בהירים שורדים מעט יותר בדמדומים, אך באור יום מלא (מעל האופק) כולם נעלמים בשמיים הכחולים
-  const zoomGain = Math.min(2.0, Math.max(0.0, (10.0 - fovNow) / 10.0) * 1.6);
-  const effMag = (isSunlit ? mag : (mag + 4.5)) - zoomGain;
-  const brightT = Math.max(0.0, Math.min(1.0, (8.0 - effMag) / 11.5));
-  const fadeStart = 0.08 + brightT * 0.54;
-  const fadeEnd = 0.34 + brightT * 0.56;
-  const t = Math.max(0.0, Math.min(1.0, (effectiveDaylight - fadeStart) / Math.max(0.01, fadeEnd - fadeStart)));
-  const smooth = t * t * (3.0 - 2.0 * t);
-  return 1.0 - smooth;
+function computeSatSmoothstep(e0, e1, x) {
+  const t = Math.max(0.0, Math.min(1.0, (x - e0) / Math.max(1e-5, e1 - e0)));
+  return t * t * (3.0 - 2.0 * t);
 }
 
-function updateSatellites3D(utcDate, effectiveDaylight = 0.0) {
+function updateSatellites3D(utcDate, effectiveDaylight = 0.0, starMagLimit = 6.0) {
   if (typeof satellite === "undefined") return;
   if (!satellitesInitialized) initSatellites3D();
 
-  // במצב חלל (לא מבט אופק) הלוויינים כבויים ואינם רצים כלל!
   if (!isGroundMode) {
     if (satellitesHorizonGroup) satellitesHorizonGroup.visible = false;
     return;
@@ -1098,8 +1301,77 @@ function updateSatellites3D(utcDate, effectiveDaylight = 0.0) {
   const sunEci = getSunEciUnitVec(utcDate);
   const fovNow = threeCamera ? threeCamera.fov : 60;
   const gndOn = (typeof showGroundHorizon === "undefined") ? true : showGroundHorizon;
+  const atmoOn = (typeof showAtmosphere === "undefined") ? true : showAtmosphere;
   const hasBasis = typeof lastHorizonBasis !== "undefined" && lastHorizonBasis.valid && threeZodiacGroup;
   if (hasBasis) _satTmpInvZ.copy(threeZodiacGroup.quaternion).invert();
+
+  const obsR = 6378.137 + obsGd.height;
+  const obsLst = gmst + obsGd.longitude;
+  const obsCosLat = Math.cos(obsGd.latitude);
+  const obsEciX = obsR * obsCosLat * Math.cos(obsLst);
+  const obsEciY = obsR * obsCosLat * Math.sin(obsLst);
+  const obsEciZ = obsR * Math.sin(obsGd.latitude);
+
+  // סף בהירות אחיד עם הכוכבים (+ מעט מרווח לדמדומים, ודעיכה מלאה באור יום כש-atmoOn פעיל)
+  const satMagLimit = (typeof starMagLimit === "number" && isFinite(starMagLimit)) ? (starMagLimit + 0.45) : 6.0;
+  const daySkyFade = atmoOn ? (1.0 - computeSatSmoothstep(0.62, 0.90, effectiveDaylight)) : 1.0;
+
+  const totalCount = satellitesRuntime.length;
+  const selSatPick = (typeof groundSelectedStar !== "undefined" && groundSelectedStar && groundSelectedStar.isSatellite)
+    ? groundSelectedStar
+    : null;
+
+  const sweepKey = `${activeLocationKey}_${satellitesTleVersion}_${gndOn ? 1 : 0}`;
+  const timeJumped = Math.abs(utcMs - satLastPropUtcMs) > 90000;
+  const needFullSweep = (totalCount <= 800) || (sweepKey !== satLastFullSweepKey) || timeJumped || satActiveIndices.length === 0;
+  satLastPropUtcMs = utcMs;
+
+  const indicesToProcess = [];
+  if (needFullSweep) {
+    satLastFullSweepKey = sweepKey;
+    satActiveIndices = [];
+    for (let i = 0; i < totalCount; i++) {
+      satellitesRuntime[i].inActiveSet = false;
+      indicesToProcess.push(i);
+    }
+  } else {
+    const nextActive = [];
+    for (let k = 0; k < satActiveIndices.length; k++) {
+      const idx = satActiveIndices[k];
+      if (idx >= totalCount) continue;
+      const it = satellitesRuntime[idx];
+      if (it.appElDeg < -13.0 && !it.data.isStation && it.pickObj !== selSatPick) {
+        it.inActiveSet = false;
+        it.visibleInHorizon = false;
+        it.skyVisibility = 0.0;
+        continue;
+      }
+      nextActive.push(idx);
+      indicesToProcess.push(idx);
+    }
+    satActiveIndices = nextActive;
+
+    const batchSize = 600;
+    for (let b = 0; b < batchSize; b++) {
+      const idx = (satBgCursor + b) % totalCount;
+      if (!satellitesRuntime[idx].inActiveSet) {
+        indicesToProcess.push(idx);
+      }
+    }
+    satBgCursor = (satBgCursor + batchSize) % totalCount;
+
+    if (selSatPick && selSatPick.satData) {
+      const selRt = satellitesByNorad.get(selSatPick.satData.norad);
+      if (selRt && !selRt.inActiveSet) {
+        const sIdx = satellitesRuntime.indexOf(selRt);
+        if (sIdx >= 0) {
+          selRt.inActiveSet = true;
+          satActiveIndices.push(sIdx);
+          indicesToProcess.push(sIdx);
+        }
+      }
+    }
+  }
 
   const posAttr = satellitesPointsMesh.geometry.attributes.position;
   const posLowAttr = satellitesPointsMesh.geometry.attributes.aPosLow;
@@ -1113,15 +1385,14 @@ function updateSatellites3D(utcDate, effectiveDaylight = 0.0) {
   const alphaArr = alphaAttr.array;
 
   const rSky = 305.0;
-  const selSatPick = (typeof groundSelectedStar !== "undefined" && groundSelectedStar && groundSelectedStar.isSatellite)
-    ? groundSelectedStar
-    : null;
   let activeModelItem = null;
   let drawCount = 0;
 
-  for (let i = 0; i < satellitesRuntime.length; i++) {
-    const item = satellitesRuntime[i];
-    if (!item.satrec) continue;
+  for (let p = 0; p < indicesToProcess.length; p++) {
+    const idx = indicesToProcess[p];
+    const item = satellitesRuntime[idx];
+    if (!item || !item.satrec) continue;
+
     const pv = propagateSatExact(item.satrec, utcMs);
     if (!pv || !pv.position || isNaN(pv.position.x)) {
       item.visibleInHorizon = false;
@@ -1136,90 +1407,119 @@ function updateSatellites3D(utcDate, effectiveDaylight = 0.0) {
     const appElDeg = elDeg + (typeof getAtmosphericRefractionDeg === "function" ? getAtmosphericRefractionDeg(elDeg) : 0);
     const azDeg = ((look.azimuth * RAD_TO_DEG) % 360 + 360) % 360;
 
-    const visibleNow = !gndOn || appElDeg >= 0.0;
-    item.visibleInHorizon = visibleNow;
-    if (!visibleNow) item.skyVisibility = 0.0;
     item.appElDeg = appElDeg;
     item.azDeg = azDeg;
+    item.lastPropUtcMs = utcMs;
+    item.lastPropLocKey = activeLocationKey;
 
     const pk = item.pickObj;
     const isSelected = (pk === selSatPick);
     pk.azDeg = azDeg;
     pk.elDeg = elDeg;
+    pk.appElDeg = appElDeg;
     pk.rangeKm = look.rangeSat;
 
-    if (visibleNow || isSelected) {
+    if (!item.inActiveSet && (appElDeg >= -10.0 || item.data.isStation || isSelected)) {
+      item.inActiveSet = true;
+      satActiveIndices.push(idx);
+    }
+
+    const visibleNow = (!gndOn && (totalCount <= 1000 || appElDeg >= -10.0 || isSelected || item.data.isStation)) || appElDeg >= 0.0;
+    item.visibleInHorizon = visibleNow;
+    if (!visibleNow) {
+      item.skyVisibility = 0.0;
+      if (!isSelected) continue;
+    }
+
+    const sunlit = isSatSunlitEci(posEci, sunEci);
+    pk.isSunlit = sunlit;
+    pk.tleSource = item.tleSource;
+
+    const appMag = computeSatelliteApparentMag(
+      item.data.stdMag, look.rangeSat, posEci,
+      obsEciX, obsEciY, obsEciZ, sunEci, elDeg, sunlit, atmoOn
+    );
+    pk.mag = sunlit ? appMag : (item.data.stdMag + 6.5);
+
+    // סינון פיזיקלי כסטלריום: לוויינים בצל כדוה״א מוסתרים (למעט נבחר), והמוארים נשלטים ע״י סף הבהירות של הזום!
+    let skyVis = 0.0;
+    if (visibleNow && sunlit && daySkyFade > 0.01) {
+      const deltaMag = satMagLimit - appMag;
+      const magVis = computeSatSmoothstep(-0.45, 0.95, deltaMag);
+      skyVis = magVis * daySkyFade;
+    }
+    item.skyVisibility = skyVis;
+
+    const shouldDrawOrTrack = isSelected || (visibleNow && skyVis > 0.02);
+    if (!shouldDrawOrTrack) continue;
+
+    if (isSelected || item.data.isStation || skyVis > 0.05) {
       const velEci = pv.velocity || { x: 0, y: 0, z: 0 };
       const gd = satellite.eciToGeodetic(posEci, gmst);
-      const sunlit = isSatSunlitEci(posEci, sunEci);
       pk.altKm = gd.height;
       pk.speedKmS = Math.hypot(velEci.x, velEci.y, velEci.z);
       pk.latDeg = satellite.degreesLat(gd.latitude);
       pk.lonDeg = satellite.degreesLong(gd.longitude);
-      pk.isSunlit = sunlit;
-      pk.tleSource = item.tleSource;
-      pk.mag = sunlit ? item.data.mag : (item.data.mag + 4.5);
+    }
 
-      const elR = appElDeg * DEG_TO_RAD;
-      const azR = azDeg * DEG_TO_RAD;
-      const lx = rSky * Math.cos(elR) * Math.sin(azR);
-      const ly = rSky * Math.sin(elR);
-      const lz = -rSky * Math.cos(elR) * Math.cos(azR);
-      item.lx = lx; item.ly = ly; item.lz = lz;
+    const elR = appElDeg * DEG_TO_RAD;
+    const azR = azDeg * DEG_TO_RAD;
+    const lx = rSky * Math.cos(elR) * Math.sin(azR);
+    const ly = rSky * Math.sin(elR);
+    const lz = -rSky * Math.cos(elR) * Math.cos(azR);
+    item.lx = lx; item.ly = ly; item.lz = lz;
 
-      if (hasBasis) {
-        const { worldNorth, worldEast, worldUp } = lastHorizonBasis;
-        _satTmpH.copy(worldNorth).multiplyScalar(Math.cos(azR)).addScaledVector(worldEast, Math.sin(azR));
-        _satTmpW.copy(_satTmpH).multiplyScalar(Math.cos(elR)).addScaledVector(worldUp, Math.sin(elR)).normalize();
-        if (!pk.worldDir) pk.worldDir = new THREE.Vector3();
-        pk.worldDir.copy(_satTmpW);
-        pk.dir.copy(_satTmpW).applyQuaternion(_satTmpInvZ).normalize();
+    if (hasBasis) {
+      const { worldNorth, worldEast, worldUp } = lastHorizonBasis;
+      _satTmpH.copy(worldNorth).multiplyScalar(Math.cos(azR)).addScaledVector(worldEast, Math.sin(azR));
+      _satTmpW.copy(_satTmpH).multiplyScalar(Math.cos(elR)).addScaledVector(worldUp, Math.sin(elR)).normalize();
+      if (!pk.worldDir) pk.worldDir = new THREE.Vector3();
+      pk.worldDir.copy(_satTmpW);
+      pk.dir.copy(_satTmpW).applyQuaternion(_satTmpInvZ).normalize();
 
-        if (isSelected) {
-          const trueElR = elDeg * DEG_TO_RAD;
-          _satTmpW.copy(_satTmpH).multiplyScalar(Math.cos(trueElR)).addScaledVector(worldUp, Math.sin(trueElR)).normalize();
-          _satTmpTargetDir.copy(_satTmpW).applyQuaternion(_satTmpInvZ).normalize();
-          const eps = 23.4392911 * DEG_TO_RAD;
-          _satTmpTargetDir.applyAxisAngle(_satEqAxisX, eps).normalize();
-          pk.decDeg = Math.asin(Math.max(-1, Math.min(1, _satTmpTargetDir.y))) * RAD_TO_DEG;
-          pk.raDeg = ((Math.atan2(-_satTmpTargetDir.z, _satTmpTargetDir.x) * RAD_TO_DEG) % 360 + 360) % 360;
-        }
+      if (isSelected) {
+        const trueElR = elDeg * DEG_TO_RAD;
+        _satTmpW.copy(_satTmpH).multiplyScalar(Math.cos(trueElR)).addScaledVector(worldUp, Math.sin(trueElR)).normalize();
+        _satTmpTargetDir.copy(_satTmpW).applyQuaternion(_satTmpInvZ).normalize();
+        const eps = 23.4392911 * DEG_TO_RAD;
+        _satTmpTargetDir.applyAxisAngle(_satEqAxisX, eps).normalize();
+        pk.decDeg = Math.asin(Math.max(-1, Math.min(1, _satTmpTargetDir.y))) * RAD_TO_DEG;
+        pk.raDeg = ((Math.atan2(-_satTmpTargetDir.z, _satTmpTargetDir.x) * RAD_TO_DEG) % 360 + 360) % 360;
+        item.hasLiveRaDec = true;
       }
+    }
 
-      // דעיכה פיזיקלית באור יום (זהה לכוכבים ולמצב הריאליסטי של סטלריום; כיבוי אטמוספירה A מחזיר ל-1.0)
-      const dayVis = visibleNow ? computeSatelliteDaylightVis(item.data.mag, sunlit, effectiveDaylight, fovNow) : 0.0;
-      item.skyVisibility = dayVis;
-      // אם המשתמש בחר/קפץ במיוחד ללוויין ביום — שומר סימון עדין במרכז הריבוע ומאפשר צלילה למודל ה-3D
-      const effectiveVis = isSelected ? Math.max(dayVis, fovNow < 6.0 ? 0.85 : 0.35) : dayVis;
+    const effectiveVis = isSelected ? Math.max(skyVis, fovNow < 6.0 ? 0.88 : 0.45) : skyVis;
 
-      let hidePointForModel = false;
-      if (isSelected && visibleNow && fovNow < 1.2) {
-        activeModelItem = item;
-        if (fovNow < 0.25) hidePointForModel = true;
-      }
+    let hidePointForModel = false;
+    if (isSelected && visibleNow && fovNow < 1.2) {
+      activeModelItem = item;
+      if (fovNow < 0.25) hidePointForModel = true;
+    }
 
-      if (visibleNow && effectiveVis > 0.02 && !hidePointForModel && drawCount < SAT_MAX_POINTS) {
-        const p3 = drawCount * 3;
-        const lxHi = Math.fround(lx), lyHi = Math.fround(ly), lzHi = Math.fround(lz);
-        posArr[p3] = lxHi;
-        posArr[p3 + 1] = lyHi;
-        posArr[p3 + 2] = lzHi;
-        posLowArr[p3] = lx - lxHi;
-        posLowArr[p3 + 1] = ly - lyHi;
-        posLowArr[p3 + 2] = lz - lzHi;
+    if (visibleNow && effectiveVis > 0.02 && !hidePointForModel && drawCount < SAT_MAX_POINTS) {
+      const p3 = drawCount * 3;
+      const lxHi = Math.fround(lx), lyHi = Math.fround(ly), lzHi = Math.fround(lz);
+      posArr[p3] = lxHi;
+      posArr[p3 + 1] = lyHi;
+      posArr[p3 + 2] = lzHi;
+      posLowArr[p3] = lx - lxHi;
+      posLowArr[p3 + 1] = ly - lyHi;
+      posLowArr[p3 + 2] = lz - lzHi;
 
-        _satColorTmp.setHex(item.data.color);
-        colArr[p3] = _satColorTmp.r;
-        colArr[p3 + 1] = _satColorTmp.g;
-        colArr[p3 + 2] = _satColorTmp.b;
+      _satColorTmp.setHex(item.data.color);
+      colArr[p3] = _satColorTmp.r;
+      colArr[p3 + 1] = _satColorTmp.g;
+      colArr[p3 + 2] = _satColorTmp.b;
 
-        const magBright = Math.max(0.0, Math.min(1.0, (5.5 - item.data.mag) / 8.5));
-        const basePx = (item.data.isStation ? 7.8 : (3.6 + magBright * 3.8)) * (sunlit ? 1.0 : 0.65);
-        const fadeModel = (isSelected && fovNow < 1.2) ? Math.max(0.0, (fovNow - 0.25) / 0.95) : 1.0;
-        sizeArr[drawCount] = isSelected ? Math.max(basePx, 7.5) : basePx;
-        alphaArr[drawCount] = (sunlit ? 0.95 : 0.34) * fadeModel * effectiveVis;
-        drawCount++;
-      }
+      const deltaMag = Math.max(0.0, satMagLimit - appMag);
+      const basePx = item.data.isStation
+        ? Math.min(9.0, 5.2 + deltaMag * 0.45)
+        : Math.min(6.8, 2.2 + Math.pow(deltaMag, 1.15) * 0.55);
+      const fadeModel = (isSelected && fovNow < 1.2) ? Math.max(0.0, (fovNow - 0.25) / 0.95) : 1.0;
+      sizeArr[drawCount] = isSelected ? Math.max(basePx, 6.8) : basePx;
+      alphaArr[drawCount] = effectiveVis * (sunlit ? 0.96 : 0.55) * fadeModel;
+      drawCount++;
     }
   }
 
@@ -1260,7 +1560,6 @@ function updateSatelliteDeepZoomModel(item, utcDate, obsGd, fovNow) {
 
   sat3dModelHolder.position.set(item.lx, item.ly, item.lz);
 
-  // כיוון המודל במערכת המקומית של groundHorizonGroup (ללא תלות בקואורדינטות עולם וללא קפיצות!)
   const aheadMs = utcDate.getTime() + 1000;
   const pv2 = propagateSatExact(item.satrec, aheadMs);
   _satLocalPos.set(item.lx, item.ly, item.lz);
@@ -1319,19 +1618,21 @@ function updateSatelliteHorizonArcs(utcDate, obsGd, gndOn, selSatPick, effective
   satLastArcBuildMs = nowMs;
 
   const targets = [];
-  for (let i = 0; i < satellitesRuntime.length; i++) {
-    const it = satellitesRuntime[i];
-    if (!it.visibleInHorizon || !it.satrec) continue;
+  const srcList = satActiveIndices.length > 0 ? satActiveIndices : null;
+  const len = srcList ? srcList.length : satellitesRuntime.length;
+  for (let k = 0; k < len; k++) {
+    const it = satellitesRuntime[srcList ? srcList[k] : k];
+    if (!it || !it.visibleInHorizon || !it.satrec) continue;
     if (it.pickObj === selSatPick) {
       targets.unshift(it);
-    } else if (it.pickObj.altKm < 3000 && it.skyVisibility > 0.08) {
+    } else if (it.pickObj.altKm < 3000 && it.skyVisibility > 0.12) {
       targets.push(it);
     }
   }
   targets.sort((a, b) => {
     if (a.pickObj === selSatPick) return -1;
     if (b.pickObj === selSatPick) return 1;
-    return a.data.mag - b.data.mag;
+    return a.pickObj.mag - b.pickObj.mag;
   });
 
   const chosen = targets.slice(0, 11);
@@ -1347,10 +1648,10 @@ function updateSatelliteHorizonArcs(utcDate, obsGd, gndOn, selSatPick, effective
     const mul = isSel ? 1.0 : 0.65;
     let prev = null;
     for (let s = -360; s <= 360; s += 20) {
-      const dt = new Date(baseMs + s * 1000);
-      const p2 = satellite.propagate(it.satrec, dt);
+      const ms = baseMs + s * 1000;
+      const p2 = propagateSatExact(it.satrec, ms);
       if (!p2 || !p2.position || isNaN(p2.position.x)) { prev = null; continue; }
-      const l2 = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(p2.position, satellite.gstime(dt)));
+      const l2 = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(p2.position, getSatGstimeExact(ms)));
       const e2Deg = l2.elevation * RAD_TO_DEG;
       const e2 = (e2Deg + (typeof getAtmosphericRefractionDeg === "function" ? getAtmosphericRefractionDeg(e2Deg) : 0)) * DEG_TO_RAD;
       if (!gndOn || e2 >= 0.0) {
@@ -1387,26 +1688,27 @@ function updateSatelliteHorizonArcs(utcDate, obsGd, gndOn, selSatPick, effective
    ========================================================================= */
 function findNearestSatelliteInHorizon(rayWorldDir, fovDeg) {
   if (!showSatellitesLayer || !isGroundMode || !satellitesRuntime.length || !threeZodiacGroup) return null;
-  const zQuat = threeZodiacGroup.quaternion;
   const maxAngRad = Math.max(0.0012, Math.min(1.6, fovDeg * 0.026)) * DEG_TO_RAD;
   const maxChord = 2.0 * Math.sin(maxAngRad * 0.5);
   const maxDistSq = maxChord * maxChord;
   const rx = rayWorldDir.x, ry = rayWorldDir.y, rz = rayWorldDir.z;
-  const tmpW = new THREE.Vector3();
 
   let best = null;
   let bestScore = -Infinity;
+  const srcList = satActiveIndices.length > 0 ? satActiveIndices : null;
+  const len = srcList ? srcList.length : satellitesRuntime.length;
 
-  for (let i = 0; i < satellitesRuntime.length; i++) {
-    const it = satellitesRuntime[i];
-    if (!it.visibleInHorizon) continue;
+  for (let k = 0; k < len; k++) {
+    const it = satellitesRuntime[srcList ? srcList[k] : k];
+    if (!it || !it.visibleInHorizon) continue;
     const isSel = (typeof groundSelectedStar !== "undefined" && groundSelectedStar === it.pickObj);
     if (!isSel && it.skyVisibility <= 0.04) continue;
-    tmpW.copy(it.pickObj.dir).applyQuaternion(zQuat).normalize();
-    const dx = rx - tmpW.x, dy = ry - tmpW.y, dz = rz - tmpW.z;
+    const wd = it.pickObj.worldDir;
+    if (!wd) continue;
+    const dx = rx - wd.x, dy = ry - wd.y, dz = rz - wd.z;
     const distSq = dx * dx + dy * dy + dz * dz;
     if (distSq <= maxDistSq) {
-      const score = (1.0 - Math.sqrt(distSq / maxDistSq)) + (it.data.isStation ? 0.35 : 0.0) - (it.data.mag * 0.02);
+      const score = (1.0 - Math.sqrt(distSq / maxDistSq)) + (it.data.isStation ? 0.35 : 0.0) - (it.pickObj.mag * 0.02);
       if (score > bestScore) {
         bestScore = score;
         best = it.pickObj;
@@ -1419,12 +1721,13 @@ function findNearestSatelliteInHorizon(rayWorldDir, fovDeg) {
 function collectSatelliteLabelCandidates(camPos, localCamFwd, zQuat, cosViewCone, fovNow, cssW, cssH, outCandidates) {
   if (!showSatellitesLayer || !showSatelliteLabels || !isGroundMode || !satellitesRuntime.length || !threeCamera) return;
   const proj = new THREE.Vector3();
-  const tmpW = new THREE.Vector3();
 
   const visibleSats = [];
-  for (let i = 0; i < satellitesRuntime.length; i++) {
-    const it = satellitesRuntime[i];
-    if (!it.visibleInHorizon) continue;
+  const srcList = satActiveIndices.length > 0 ? satActiveIndices : null;
+  const len = srcList ? srcList.length : satellitesRuntime.length;
+  for (let k = 0; k < len; k++) {
+    const it = satellitesRuntime[srcList ? srcList[k] : k];
+    if (!it || !it.visibleInHorizon) continue;
     const isSel = (typeof groundSelectedStar !== "undefined" && groundSelectedStar === it.pickObj);
     if (!isSel && it.skyVisibility <= 0.06) continue;
     if (it.pickObj.dir.dot(localCamFwd) < cosViewCone) continue;
@@ -1436,8 +1739,7 @@ function collectSatelliteLabelCandidates(camPos, localCamFwd, zQuat, cosViewCone
     if (groundSelectedStar === a.pickObj) return -1;
     if (groundSelectedStar === b.pickObj) return 1;
     if (a.data.isStation !== b.data.isStation) return a.data.isStation ? -1 : 1;
-    if (a.pickObj.isSunlit !== b.pickObj.isSunlit) return a.pickObj.isSunlit ? -1 : 1;
-    return a.data.mag - b.data.mag;
+    return a.pickObj.mag - b.pickObj.mag;
   });
 
   const maxLabels = fovNow < 8 ? 24 : (fovNow < 25 ? 14 : 10);
@@ -1446,10 +1748,9 @@ function collectSatelliteLabelCandidates(camPos, localCamFwd, zQuat, cosViewCone
   for (let i = 0; i < limit; i++) {
     const it = visibleSats[i];
     const isSel = (groundSelectedStar === it.pickObj);
-    if (!isSel && !it.data.isStation && fovNow > 25 && (!it.pickObj.isSunlit || it.data.group === "starlink")) continue;
-
-    tmpW.copy(it.pickObj.dir).applyQuaternion(zQuat).normalize();
-    proj.copy(camPos).addScaledVector(tmpW, 100).project(threeCamera);
+    const wd = it.pickObj.worldDir;
+    if (!wd) continue;
+    proj.copy(camPos).addScaledVector(wd, 100).project(threeCamera);
     if (proj.z > 1.0 || proj.z < -1.0) continue;
     const sx = (proj.x * 0.5 + 0.5) * cssW;
     const sy = (-proj.y * 0.5 + 0.5) * cssH;
@@ -1459,7 +1760,7 @@ function collectSatelliteLabelCandidates(camPos, localCamFwd, zQuat, cosViewCone
       sx, sy,
       label: `🛰️ ${it.data.shortHeb}${it.pickObj.isSunlit ? "" : " (בצל)"}`,
       type: "meteor",
-      alpha: isSel ? 1.0 : (it.pickObj.isSunlit ? 0.94 : 0.58) * Math.max(0.0, it.skyVisibility),
+      alpha: isSel ? 1.0 : Math.min(0.95, Math.max(0.25, it.skyVisibility)),
       priority: isSel ? 1250 : (it.data.isStation ? 420 : 280 - i * 4),
       isSelected: isSel,
       hideIcon: true
@@ -1468,7 +1769,7 @@ function collectSatelliteLabelCandidates(camPos, localCamFwd, zQuat, cosViewCone
 }
 
 /* =========================================================================
-   6. מאתר מעברים רב-לווייני (לכל הלוויינים הפעילים — 24 / 48 שעות)
+   6. מאתר מעברים רב-לווייני (לכל הלוויינים הבהירים — 24 / 48 שעות)
    ========================================================================= */
 function scanSingleSatelliteNextPass(item, startMs, hoursAhead, obsGd, observer, stepSec = 90) {
   if (!item || !item.satrec) return null;
@@ -1483,9 +1784,9 @@ function scanSingleSatelliteNextPass(item, startMs, hoursAhead, obsGd, observer,
     for (let off = -stepSec; off <= stepSec; off += 15) {
       const ms = roughMs + off * 1000;
       const dt = new Date(ms);
-      const pv = satellite.propagate(item.satrec, dt);
+      const pv = propagateSatExact(item.satrec, ms);
       if (!pv || !pv.position || isNaN(pv.position.x)) continue;
-      const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, satellite.gstime(dt)));
+      const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, getSatGstimeExact(ms)));
       const el = look.elevation * RAD_TO_DEG;
       if (el > pEl) {
         pEl = el;
@@ -1503,10 +1804,9 @@ function scanSingleSatelliteNextPass(item, startMs, hoursAhead, obsGd, observer,
 
   for (let sec = 60; sec <= maxSec; sec += stepSec) {
     const ms = startMs + sec * 1000;
-    const dt = new Date(ms);
-    const pv = satellite.propagate(item.satrec, dt);
+    const pv = propagateSatExact(item.satrec, ms);
     if (!pv || !pv.position || isNaN(pv.position.x)) continue;
-    const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, satellite.gstime(dt)));
+    const look = satellite.ecfToLookAngles(obsGd, satellite.eciToEcf(pv.position, getSatGstimeExact(ms)));
     const elDeg = look.elevation * RAD_TO_DEG;
 
     if (elDeg >= 10.0) {
@@ -1538,7 +1838,9 @@ function scanSingleSatelliteNextPass(item, startMs, hoursAhead, obsGd, observer,
 function findNextSatellitePass(satIdOrNorad = "iss") {
   if (typeof satellite === "undefined" || !satellitesRuntime.length) return null;
   const key = String(satIdOrNorad || "iss").toLowerCase();
-  const item = satellitesRuntime.find(s => s.data.id.toLowerCase() === key || s.data.norad === satIdOrNorad) || satellitesRuntime[0];
+  const item = satellitesByNorad.get(String(satIdOrNorad)) ||
+    satellitesRuntime.find(s => s.data.id.toLowerCase() === key || s.data.norad === String(satIdOrNorad)) ||
+    satellitesRuntime[0];
   if (!item || !item.satrec) return null;
 
   const loc = LOCATIONS[activeLocationKey] || LOCATIONS.jerusalem;
@@ -1574,7 +1876,7 @@ function findUpcomingSatellitePasses(filterMode = "all", maxResults = 9) {
 
   let candidates = satellitesRuntime.filter(it => {
     if (!it.satrec || !satelliteGroupState[it.data.group]) return false;
-    if (it.data.group === "geo") return false;
+    if (it.data.group === "geo" || it.pickObj.altKm > 15000) return false;
     if (filterMode === "stations") return it.data.isStation;
     return true;
   });
@@ -1640,6 +1942,7 @@ function jumpToSatellitePass(pass) {
   if (typeof updateHalachicTable === "function") updateHalachicTable();
 
   if (isGroundMode) {
+    ensureSatelliteLiveState(pass.item.pickObj);
     groundSelectedStar = pass.item.pickObj;
     groundTrackedTarget = null;
     groundTargetDir = null;
@@ -1676,6 +1979,7 @@ function initSatellitesUI() {
   }
 
   Object.keys(satelliteGroupState).forEach(gk => {
+    if (gk === "custom") return;
     const el = document.getElementById(`chkSatGrp_${gk}`);
     if (!el) return;
     el.checked = Boolean(satelliteGroupState[gk]);

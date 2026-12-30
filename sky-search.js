@@ -119,6 +119,19 @@ function getSkyEntryWorldDir(entry) {
 }
 
 function evaluateSkyEntryAltAz(entry) {
+  // לוויינים: חישוב SGP4 חי ומדויק במקום קריאת dir קפוא (פותר הצגת מיקום וגובה זהים ללוויינים מתחת לאופק!)
+  if (entry && entry.isSatellite && entry.pickObj) {
+    if (typeof ensureSatelliteLiveState === "function") {
+      ensureSatelliteLiveState(entry.pickObj);
+    }
+    const pk = entry.pickObj;
+    const trueAltDeg = typeof pk.elDeg === "number" ? pk.elDeg : -90;
+    const appAltDeg = typeof pk.appElDeg === "number" ? pk.appElDeg : trueAltDeg;
+    const azDeg = typeof pk.azDeg === "number" ? pk.azDeg : 0;
+    const dir = (pk.worldDir && pk.worldDir.lengthSq() > 0.5) ? pk.worldDir.clone() : getSkyEntryWorldDir(entry);
+    return { dir, trueAltDeg, altDeg: appAltDeg, azDeg };
+  }
+
   const dir = getSkyEntryWorldDir(entry);
   if (!dir || typeof lastHorizonBasis === "undefined" || !lastHorizonBasis.valid) return null;
 
@@ -250,28 +263,40 @@ function collectSkySearchCatalog(queryRaw, catFilter) {
     planetEntries.forEach(e => { if (matches(e.search)) results.push(e); });
   }
 
-  // 1ב. לוויינים ותחנות חלל (כל הקבוצות הפעילות מ-satellites-engine.js)
+  // 1ב. לוויינים ותחנות חלל (סריקה מלאה של כל הקטלוג הפעיל מ-satellites-engine.js)
   if ((catFilter === "all" || catFilter === "satellites") && typeof satellitesRuntime !== "undefined" && satellitesRuntime.length) {
-    let satMatchesCount = 0;
+    const satHits = [];
     for (let idx = 0; idx < satellitesRuntime.length; idx++) {
       const st = satellitesRuntime[idx];
       const sd = st.data;
-      if (!hasQuery && catFilter === "all" && !sd.isStation && (!st.visibleInHorizon || sd.mag > 3.2)) continue;
-      if (!hasQuery && catFilter === "satellites" && satMatchesCount >= 60) break;
+      if (!hasQuery && catFilter === "all" && !sd.isStation && (!st.visibleInHorizon || st.skyVisibility <= 0.15)) continue;
+      if (!hasQuery && catFilter === "satellites" && !sd.isStation && !st.visibleInHorizon && satHits.length >= 90) continue;
+
       const grpName = (typeof SATELLITE_GROUPS_META !== "undefined" && SATELLITE_GROUPS_META[sd.group]) ? SATELLITE_GROUPS_META[sd.group].label : "";
       const searchStr = `לוויין לוויינים תחנת החלל ${sd.heb} ${sd.shortHeb} ${sd.eng} ${sd.norad} ${sd.group} ${grpName}`.toLowerCase();
       if (matches(searchStr)) {
-        satMatchesCount++;
-        const altLabel = st.pickObj.altKm > 10000 ? `${Math.round(st.pickObj.altKm).toLocaleString()} ק״מ` : `${Math.round(st.pickObj.altKm)} ק״מ`;
-        results.push({
-          id: `sat_${sd.norad}`, cat: "satellites", icon: "🛰️",
-          title: sd.heb, sub: `NORAD ${sd.norad} • גובה ${altLabel}`,
-          search: searchStr,
-          kind: "selected", pickObj: st.pickObj, localDir: st.pickObj.dir,
-          isSatellite: true, satNorad: sd.norad,
-          order: sd.isStation ? (12 + idx * 0.01) : (st.visibleInHorizon ? 30 : 120) + (sd.mag || 4)
-        });
+        const exactNorad = hasQuery && sd.norad === q;
+        const prio = exactNorad
+          ? 0.5
+          : (sd.isStation ? 12 : (st.visibleInHorizon ? (st.pickObj.isSunlit ? 22 : 42) : 115) + Math.min(20, sd.mag || 5));
+        satHits.push({ st, sd, searchStr, prio });
+        if (hasQuery && satHits.length >= 160 && exactNorad) break;
       }
+    }
+    satHits.sort((a, b) => a.prio - b.prio);
+    const satLimit = catFilter === "satellites" ? 60 : (hasQuery ? 35 : 18);
+    for (let k = 0; k < Math.min(satHits.length, satLimit); k++) {
+      const { st, sd, searchStr, prio } = satHits[k];
+      const altVal = Math.round(st.pickObj.altKm || 550);
+      const altLabel = altVal >= 1000 ? `${altVal.toLocaleString()} ק״מ` : `${altVal} ק״מ`;
+      results.push({
+        id: `sat_${sd.norad}`, cat: "satellites", icon: "🛰️",
+        title: sd.heb, sub: `NORAD ${sd.norad} • גובה ${altLabel}`,
+        search: searchStr,
+        kind: "selected", pickObj: st.pickObj, localDir: st.pickObj.dir,
+        isSatellite: true, satNorad: sd.norad,
+        order: prio + k * 0.001
+      });
     }
   }
 
@@ -601,15 +626,63 @@ function renderSkySearchList() {
   const items = collectSkySearchCatalog(query, skySearchActiveCat);
 
   listEl.innerHTML = "";
+  const frag = document.createDocumentFragment();
+
+  // שליפה חיה של כל מספר NORAD (4–6 ספרות) מ-CelesTrak אם אינו טעון עדיין בקבוצות הפעילות!
+  const cleanQ = String(query || "").trim();
+  const noradQuery = /^\d{4,6}$/.test(cleanQ) ? cleanQ : null;
+  const noradLoaded = Boolean(noradQuery && typeof satellitesByNorad !== "undefined" && satellitesByNorad.has(noradQuery) && !satellitesByNorad.get(noradQuery).isFallback);
+  if (noradQuery && !noradLoaded && typeof fetchSatelliteByNorad === "function") {
+    const fetchBtn = document.createElement("button");
+    fetchBtn.type = "button";
+    fetchBtn.className = "w-full text-right px-2.5 py-2 bg-cyan-950/55 hover:bg-cyan-900/75 border-b border-cyan-500/35 transition flex items-center justify-between gap-2 cursor-pointer";
+    fetchBtn.innerHTML = `
+      <div class="flex items-center gap-2 min-w-0">
+        <span class="text-sm shrink-0">🌐</span>
+        <div class="min-w-0 flex flex-col">
+          <span class="text-xs font-bold text-cyan-200 truncate">שלוף לוויין NORAD #${noradQuery} מ-CelesTrak</span>
+          <span class="text-[10px] text-slate-300 truncate">מוריד נתוני מסלול חיים (כולל OneWeb / Iridium / Starlink)</span>
+        </div>
+      </div>
+      <span class="shrink-0 text-[10px] font-bold px-2 py-0.5 rounded bg-cyan-600/35 border border-cyan-400/50 text-cyan-100 whitespace-nowrap">שלוף</span>
+    `;
+    fetchBtn.addEventListener("click", async () => {
+      fetchBtn.disabled = true;
+      fetchBtn.querySelector("span.text-cyan-200").textContent = `⏳ שולף NORAD #${noradQuery}...`;
+      const rt = await fetchSatelliteByNorad(noradQuery);
+      if (rt) {
+        const altVal = Math.round(rt.pickObj.altKm || 550);
+        goToSkyObjectInHorizon({
+          id: `sat_${rt.data.norad}`, cat: "satellites", icon: "🛰️",
+          title: rt.data.heb, sub: `NORAD ${rt.data.norad} • גובה ${altVal.toLocaleString()} ק״מ`,
+          kind: "selected", pickObj: rt.pickObj, localDir: rt.pickObj.dir,
+          isSatellite: true, satNorad: rt.data.norad
+        });
+      } else {
+        fetchBtn.querySelector("span.text-cyan-200").textContent = `⚠️ NORAD #${noradQuery} לא נמצא ב-CelesTrak`;
+        fetchBtn.disabled = false;
+      }
+    });
+    frag.appendChild(fetchBtn);
+  }
+
   if (!items.length) {
-    listEl.innerHTML = `<div class="py-5 text-center text-[11px] text-slate-400">לא נמצאו גרמי שמיים תואמים</div>`;
+    if (frag.childNodes.length) {
+      listEl.appendChild(frag);
+    } else {
+      listEl.innerHTML = `<div class="py-5 text-center text-[11px] text-slate-400">לא נמצאו גרמי שמיים תואמים</div>`;
+    }
     return;
   }
 
-  const frag = document.createDocumentFragment();
   items.forEach((entry, idx) => {
     const altAz = evaluateSkyEntryAltAz(entry);
     const isAbove = !altAz || altAz.altDeg >= -0.5;
+    if (entry.isSatellite && entry.pickObj) {
+      const liveAltKm = Math.round(entry.pickObj.altKm || 550);
+      const litTag = isAbove ? (entry.pickObj.isSunlit ? " • ☀️ מואר" : " • 🌑 בצל") : "";
+      entry.sub = `NORAD ${entry.satNorad} • גובה ${liveAltKm.toLocaleString()} ק״מ${litTag}`;
+    }
 
     const btn = document.createElement("button");
     btn.type = "button";
