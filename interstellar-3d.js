@@ -800,6 +800,7 @@ function setSolarSystemObjectsForInterstellar(hideSolar, skipCameraRestore = fal
       threeCamera.position.copy(st.camPos);
       threeControls.target.copy(st.ctrlTarget);
       if (typeof focusedTarget !== "undefined") focusedTarget = st.focused;
+      if (typeof syncSpaceTopNavActiveButton === "function") syncSpaceTopNavActiveButton();
       if (typeof applySpaceCameraFarAndLimits === "function") applySpaceCameraFarAndLimits();
       if (typeof syncSpaceSkyboxTransform === "function") syncSpaceSkyboxTransform();
       threeControls.update();
@@ -846,10 +847,12 @@ function enterInterstellar3DMode(customCamDir = null, customDistLy = null) {
     threeControls.minDistance = 0.008; // מאפשר צלילה חלקה מתחת ל-0.0145 ש״א ישירות לתוך מערכת השמש ב-AU
     threeControls.maxDistance = 6800;
     threeControls.zoomSpeed = 1.55;
+    threeControls.rotateSpeed = 1.0;
     threeControls.update();
     ensureInterstellarControlsHooked();
   }
   if (typeof focusedTarget !== "undefined") focusedTarget = null;
+  if (typeof syncSpaceTopNavActiveButton === "function") syncSpaceTopNavActiveButton();
   interstellarSelectedStar = getInterstellarSunRecord();
   interstellarFlyActive = false;
 
@@ -931,6 +934,7 @@ function exitInterstellarToAUSeamless(camDirFromSun, targetDistAU) {
   const distUnits = Math.max(25000, Math.min(66000, (Number(targetDistAU) || 880) * 72.0));
 
   if (typeof focusedTarget !== "undefined") focusedTarget = null;
+  if (typeof syncSpaceTopNavActiveButton === "function") syncSpaceTopNavActiveButton();
   if (typeof isZoomingToTarget !== "undefined") isZoomingToTarget = false;
   if (typeof isLerpingTarget !== "undefined") isLerpingTarget = false;
 

@@ -703,16 +703,32 @@ function applySpacecraftVisibility() {
   });
 }
 
+function getSpacecraftHostGapUnits(item) {
+  const sc = item.data;
+  if (!sc) return Infinity;
+  if (sc.kind === "l2") {
+    const eObj = threePlanets.find(p => p.data.isEarth);
+    if (eObj) return item.group.position.distanceTo(eObj.group.position);
+  } else if (sc.kind === "jupiter_orbiter") {
+    const jObj = threePlanets.find(p => p.data.id === "jupiter");
+    if (jObj) return item.group.position.distanceTo(jObj.group.position);
+  } else if (sc.kind === "parker") {
+    return item.group.position.length();
+  }
+  return Infinity;
+}
+
 function getSpacecraftInteractiveMeshes() {
   const out = [];
   if (!showSpacecraft3D || isGroundMode) return out;
   for (let i = 0; i < spacecraftList.length; i++) {
     const it = spacecraftList[i];
-    if (it.group.visible) {
-      out.push(it.hitSphere);
-      if (it.glowSprite && it.glowSprite.visible) out.push(it.glowSprite);
-      if (it.label && it.label.visible) out.push(it.label);
-    }
+    if (!it.group.visible) continue;
+    const isFocused = (typeof focusedTarget !== "undefined" && focusedTarget === it.hitSphere);
+    if (it._farSuppressed && !isFocused) continue;
+    out.push(it.hitSphere);
+    if (it.glowSprite && it.glowSprite.visible) out.push(it.glowSprite);
+    if (it.label && it.label.visible) out.push(it.label);
   }
   return out;
 }
@@ -721,20 +737,72 @@ function updateSpacecraftLabelSizes(applyConstantPixelSize, camPos, tanHalfFov, 
   if (!spacecraftInitialized || isGroundMode || !showSpacecraft3D) return;
   spacecraftList.forEach(item => {
     if (!item.group.visible) return;
+    const sc = item.data;
     const dist = Math.max(0.001, camPos.distanceTo(item.group.position));
-    const modelScale = isRealScaleSpace
-      ? Math.max(0.0025, Math.min(2.2, dist * 0.012))
-      : Math.max(0.65, Math.min(2.2, dist * 0.014));
-    item.model.scale.setScalar(modelScale);
-    item.hitSphere.scale.setScalar(Math.max(modelScale * 1.4, dist * 0.018));
+    const isFocused = (typeof focusedTarget !== "undefined" && focusedTarget === item.hitSphere);
+    const isPlanetBound = (sc.kind === "l2" || sc.kind === "jupiter_orbiter");
+    const hostGap = getSpacecraftHostGapUnits(item);
 
-    const glowSz = dist * 0.022;
-    item.glowSprite.scale.set(glowSz, glowSz, 1);
+    if (isRealScaleSpace) {
+      // במצב AU: חלליות צמודות-פלנטה (JWST ליד כדוה״א, ג׳ונו ליד צדק) מוסתרות ממבט רחוק
+      // ונחשפות אוטומטית כשמתקרבים לכוכב-האם — כך שלעולם לא יכסו את כדור הארץ או יחסמו לחיצה עליו!
+      const revealDist = isPlanetBound ? Math.max(6.0, hostGap * 16.0) : Infinity;
+      const farSuppressed = isPlanetBound && !isFocused && dist > revealDist;
+      item._farSuppressed = farSuppressed;
 
-    if (item.label && item.label.visible) {
-      const offset = modelScale * 1.2 + 2 * dist * tanHalfFov * (20 / viewportH);
-      item.label.position.set(0, offset, 0);
-      applyConstantPixelSize(item.label, 15);
+      if (farSuppressed) {
+        item.model.visible = false;
+        item.glowSprite.visible = false;
+        if (item.label) item.label.visible = false;
+        item.hitSphere.scale.setScalar(0.0001);
+        return;
+      }
+
+      // מודל תלת-ממדי מוצג רק מקרוב ומוגבל בחדות כדי שלא יעלה על כוכב הלכת הסמוך
+      const showModelDist = isPlanetBound ? Math.max(1.8, hostGap * 3.8) : 14.0;
+      const showModel = isFocused || dist < showModelDist;
+      const maxSafeModel = Number.isFinite(hostGap) ? Math.max(0.0025, hostGap * 0.14) : 0.45;
+      const modelScale = Math.max(0.0025, Math.min(maxSafeModel, dist * 0.010));
+      item.model.visible = showModel;
+      item.model.scale.setScalar(modelScale);
+
+      // הגבלת כדור הלחיצה השקוף (רדיוס בסיס 1.5) לפחות מ-30% מהמרחק לכוכב-האם
+      const rawHitScale = Math.max(modelScale * 1.15, dist * 0.011);
+      const maxSafeHitScale = Number.isFinite(hostGap) ? Math.max(0.003, (hostGap * 0.28) / 1.5) : rawHitScale;
+      item.hitSphere.scale.setScalar(Math.min(rawHitScale, maxSafeHitScale));
+
+      const glowSz = Math.min(dist * 0.016, Number.isFinite(hostGap) ? hostGap * 0.34 : dist * 0.016);
+      item.glowSprite.visible = !showModel || dist > modelScale * 18;
+      item.glowSprite.scale.set(glowSz, glowSz, 1);
+
+      if (item.label) {
+        const showLbl = isFocused || !isPlanetBound || dist <= hostGap * 12.0;
+        item.label.visible = showLbl;
+        if (showLbl) {
+          const offset = (showModel ? modelScale * 1.2 : 0) + 2 * dist * tanHalfFov * (20 / viewportH);
+          item.label.position.set(0, offset, 0);
+          applyConstantPixelSize(item.label, 15);
+        }
+      }
+    } else {
+      // תצוגה נוחה: משחזר מודל והילה ומגביל את hitSphere שלא ישתלט על כדור הארץ
+      item._farSuppressed = false;
+      item.model.visible = true;
+      item.glowSprite.visible = true;
+      const modelScale = Math.max(0.65, Math.min(2.0, dist * 0.013));
+      item.model.scale.setScalar(modelScale);
+      const rawHit = Math.max(modelScale * 1.15, dist * 0.012);
+      const maxSafeHit = (isPlanetBound && Number.isFinite(hostGap)) ? Math.max(0.9, (hostGap * 0.32) / 1.5) : rawHit;
+      item.hitSphere.scale.setScalar(Math.min(rawHit, maxSafeHit));
+
+      const glowSz = dist * 0.020;
+      item.glowSprite.scale.set(glowSz, glowSz, 1);
+
+      if (item.label && item.label.visible) {
+        const offset = modelScale * 1.2 + 2 * dist * tanHalfFov * (20 / viewportH);
+        item.label.position.set(0, offset, 0);
+        applyConstantPixelSize(item.label, 15);
+      }
     }
   });
 }

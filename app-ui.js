@@ -656,6 +656,7 @@ function switchView(viewName) {
     if (toggleHudBtn) toggleHudBtn.classList.remove("hidden");
     initSolarSystem3D();
     if (typeof applySharedLayerPrefsForMode === "function") applySharedLayerPrefsForMode("space");
+    if (typeof syncSpaceTopNavActiveButton === "function") syncSpaceTopNavActiveButton();
     if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
   } else if (viewName === "horizon") {
     if (orbitMenuWrapperEl && horizonBtnRow) {
@@ -2662,7 +2663,7 @@ document.getElementById("btnPrepareOffline")?.addEventListener("click", async ()
   btn.disabled = true;
   btn.textContent = "⏳ שומר לאופליין...";
   try {
-    const cache = await caches.open("solar-sim-runtime-v24");
+    const cache = await caches.open("solar-sim-runtime-v28");
     let okCount = 0;
     for (let i = 0; i < OFFLINE_PRECACHE_URLS.length; i++) {
       const url = OFFLINE_PRECACHE_URLS[i];

@@ -388,6 +388,8 @@ function syncSpaceSkyboxTransform() {
 let isThreeInitialized = false;
 let raycaster, mouse;
 let focusedTarget = null;
+let lastFocusedTargetObj = null;
+let lastFocusedTargetPos = new THREE.Vector3();
 let cameraTargetPos = new THREE.Vector3(0, 160, 320);
 let controlsTargetPos = new THREE.Vector3(0, 0, 0);
 let isLerpingTarget = false;
@@ -716,12 +718,17 @@ function createPlanetAtmosphereHalo(planetRadius, scaleRatio, hexColor, intensit
       #include <common>
       #include <logdepthbuf_pars_vertex>
       varying vec3 vWorldNormal;
-      varying vec3 vWorldPos;
+      varying vec3 vWorldViewDir;
       void main() {
-        vec4 wp = modelMatrix * vec4(position, 1.0);
-        vWorldPos = wp.xyz;
+        vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+        vec3 viewVec = -mvPos.xyz;
+        vWorldViewDir = vec3(
+          dot(viewMatrix[0].xyz, viewVec),
+          dot(viewMatrix[1].xyz, viewVec),
+          dot(viewMatrix[2].xyz, viewVec)
+        );
         vWorldNormal = normalize(mat3(modelMatrix) * normal);
-        gl_Position = projectionMatrix * viewMatrix * wp;
+        gl_Position = projectionMatrix * mvPos;
         #include <logdepthbuf_vertex>
       }
     `,
@@ -735,11 +742,11 @@ function createPlanetAtmosphereHalo(planetRadius, scaleRatio, hexColor, intensit
       uniform float uPower;
       uniform float uTwilightTint;
       varying vec3 vWorldNormal;
-      varying vec3 vWorldPos;
+      varying vec3 vWorldViewDir;
       void main() {
         #include <logdepthbuf_fragment>
         vec3 N = normalize(vWorldNormal);
-        vec3 V = normalize(cameraPosition - vWorldPos);
+        vec3 V = normalize(vWorldViewDir);
         vec3 L = normalize(uSunDir);
         float mu = max(0.0, -dot(N, V));
         float rim = pow(clamp(mu / max(0.05, uMuLimb), 0.0, 1.0), uPower);
@@ -1030,10 +1037,16 @@ function initSolarSystem3D() {
 
   // משחרר נעילה על כוכב כשגוררים עם 2 אצבעות (מובייל) או כפתור ימני (מחשב)
   threeRenderer.domElement.addEventListener("touchstart", (e) => {
-    if (!isGroundMode && e.touches.length === 2) focusedTarget = null;
+    if (!isGroundMode && e.touches.length === 2) {
+      focusedTarget = null;
+      syncSpaceTopNavActiveButton();
+    }
   }, { passive: true });
   threeRenderer.domElement.addEventListener("pointerdown", (e) => {
-    if (!isGroundMode && e.button === 2) focusedTarget = null;
+    if (!isGroundMode && e.button === 2) {
+      focusedTarget = null;
+      syncSpaceTopNavActiveButton();
+    }
   });
 
   raycaster = new THREE.Raycaster();
@@ -1209,7 +1222,7 @@ function initSolarSystem3D() {
     const pGroup = new THREE.Group();
     threeScene.add(pGroup);
 
-    const pGeo = new THREE.SphereGeometry(p.radius, 48, 48);
+    const pGeo = p.isEarth ? new THREE.SphereGeometry(p.radius, 96, 64) : new THREE.SphereGeometry(p.radius, 48, 48);
     let pMat;
 
     if (p.isEarth) {
@@ -1234,11 +1247,17 @@ function initSolarSystem3D() {
           varying vec3 vWorldNormal;
           varying vec3 vWorldTangent;
           varying vec3 vWorldBitangent;
-          varying vec3 vWorldPos;
+          varying vec3 vWorldViewDir;
           void main() {
             vUv = uv;
-            vec4 wp = modelMatrix * vec4(position, 1.0);
-            vWorldPos = wp.xyz;
+            // הקרנה דרך modelViewMatrix (חישוב Float64 ב-CPU) — מונע לחלוטין רעידות וקפיצות של הגלובוס מול העננים והגבולות במצב AU!
+            vec4 mvPos = modelViewMatrix * vec4(position, 1.0);
+            vec3 viewVec = -mvPos.xyz;
+            vWorldViewDir = vec3(
+              dot(viewMatrix[0].xyz, viewVec),
+              dot(viewMatrix[1].xyz, viewVec),
+              dot(viewMatrix[2].xyz, viewVec)
+            );
             vec3 nLoc = normalize(normal);
             vec3 tLoc = length(nLoc.xz) > 0.001 ? normalize(vec3(nLoc.z, 0.0, -nLoc.x)) : vec3(1.0, 0.0, 0.0);
             vec3 bLoc = normalize(cross(nLoc, tLoc));
@@ -1246,7 +1265,7 @@ function initSolarSystem3D() {
             vWorldNormal = normalize(m3 * nLoc);
             vWorldTangent = normalize(m3 * tLoc);
             vWorldBitangent = normalize(m3 * bLoc);
-            gl_Position = projectionMatrix * viewMatrix * wp;
+            gl_Position = projectionMatrix * mvPos;
             #include <logdepthbuf_vertex>
           }
         `,
@@ -1267,14 +1286,14 @@ function initSolarSystem3D() {
           varying vec3 vWorldNormal;
           varying vec3 vWorldTangent;
           varying vec3 vWorldBitangent;
-          varying vec3 vWorldPos;
+          varying vec3 vWorldViewDir;
 
           void main() {
             #include <logdepthbuf_fragment>
             vec3 texColor = texture2D(uMap, vUv).rgb;
             vec3 N = normalize(vWorldNormal);
             vec3 L = normalize(uSunDir);
-            vec3 V = normalize(cameraPosition - vWorldPos);
+            vec3 V = normalize(vWorldViewDir);
 
             // תבליט עדין של רכסי הרים ויבשות ממפת Normal
             vec3 nBump = N;
@@ -1324,14 +1343,26 @@ function initSolarSystem3D() {
               finalColor *= (1.0 - shadowAmt);
             }
 
-            // אורות ערים אמיתיים בצד הלילה — ונדלקים גם בתוך ליקוי חמה מלא!
+            // אורות ערים אמיתיים בצד הלילה (עם חידוד Unsharp-Mask וניקוי הילה אפורה מטושטשת) — ונדלקים גם בליקוי חמה מלא!
             if (uHasNightMap > 0.5) {
               float nightMask = 1.0 - smoothstep(-0.13, 0.02, sinAlt);
               float eclipseLights = smoothstep(0.60, 0.92, shadowAmt) * 0.85;
               float lightsAlpha = max(nightMask, eclipseLights);
               if (lightsAlpha > 0.01) {
-                vec3 nLight = texture2D(uNightMap, vUv).rgb;
-                finalColor += nLight * vec3(1.18, 0.90, 0.56) * lightsAlpha * 1.15;
+                vec2 pxStep = vec2(1.0 / 2048.0, 1.0 / 1024.0);
+                vec3 nC = texture2D(uNightMap, vUv).rgb;
+                vec3 nBlur = 0.25 * (
+                  texture2D(uNightMap, vUv + vec2(pxStep.x, 0.0)).rgb +
+                  texture2D(uNightMap, vUv - vec2(pxStep.x, 0.0)).rgb +
+                  texture2D(uNightMap, vUv + vec2(0.0, pxStep.y)).rgb +
+                  texture2D(uNightMap, vUv - vec2(0.0, pxStep.y)).rgb
+                );
+                vec3 nSharp = max(vec3(0.0), nC + (nC - nBlur) * 1.35);
+                float lum = dot(nSharp, vec3(0.299, 0.587, 0.114));
+                // מסיר טשטוש ורקע אפור חלש סביב הערים ושומר על מוקדי אור חדים וברורים
+                float crisp = pow(smoothstep(0.09, 0.88, lum), 1.45);
+                vec3 cityCol = mix(vec3(1.15, 0.72, 0.26), vec3(1.0, 0.96, 0.84), smoothstep(0.38, 0.92, lum));
+                finalColor += cityCol * crisp * lightsAlpha * 1.38;
               }
             }
 
@@ -1572,7 +1603,7 @@ function initSolarSystem3D() {
 
       // רשת קווי אורך ורוחב אמיתית + חוגי עונות וקו התאריך
       const gridGroup = new THREE.Group();
-      const rGeo = p.radius * 1.002;
+      const rGeo = p.radius * 1.0011;
       const gridLineMat = new THREE.LineBasicMaterial({ color: 0x93c5fd, transparent: true, opacity: 0.28 });
       const equatorMat = new THREE.LineBasicMaterial({ color: 0x38bdf8, transparent: true, opacity: 0.65 });
       const dateLineMat = new THREE.LineBasicMaterial({ color: 0xf43f5e, transparent: true, opacity: 0.85 });
@@ -1793,7 +1824,7 @@ function initSolarSystem3D() {
               col *= (1.0 - sAmt);
             }
 
-            float finalA = cAlpha * uOpacity * mix(0.22, 1.0, dayLit);
+            float finalA = cAlpha * uOpacity * mix(0.06, 1.0, dayLit);
             gl_FragColor = vec4(col, finalA);
           }
         `,
@@ -1932,11 +1963,8 @@ function initSolarSystem3D() {
     const jupiterMoonsGroup = null;
     const jupiterMoons = [];
 
-    let skyGlow = null;
-    if (!p.isEarth) {
-      skyGlow = createPlanetGlowSprite(p.color);
-      pGroup.add(skyGlow);
-    }
+    const skyGlow = createPlanetGlowSprite(p.color);
+    pGroup.add(skyGlow);
 
     let moonMesh = null;
     let inclinedTrackGroup = null;
@@ -2179,10 +2207,24 @@ function onPlanetPointerUp(event) {
     return;
   }
   const interactiveMeshes = [threeSunMesh];
+  if (threeSunLabel && threeSunLabel.visible) {
+    threeSunLabel.userData.targetMesh = threeSunMesh;
+    interactiveMeshes.push(threeSunLabel);
+  }
+  if (threeSunFarDotSprite && threeSunFarDotSprite.visible) {
+    threeSunFarDotSprite.userData.targetMesh = threeSunMesh;
+    interactiveMeshes.push(threeSunFarDotSprite);
+  }
   threePlanets.forEach(p => {
     interactiveMeshes.push(p.mesh);
-    if (p.label) {
+    if (p.skyGlow && p.skyGlow.visible) {
+      p.skyGlow.userData.targetMesh = p.mesh;
+      p.skyGlow.userData.isPlanetHit = true;
+      interactiveMeshes.push(p.skyGlow);
+    }
+    if (p.label && p.label.visible) {
       p.label.userData.targetMesh = p.mesh;
+      p.label.userData.isPlanetHit = true;
       interactiveMeshes.push(p.label);
     }
     if (p.moon) interactiveMeshes.push(p.moon);
@@ -2199,8 +2241,21 @@ function onPlanetPointerUp(event) {
 
   const intersects = raycaster.intersectObjects(interactiveMeshes);
   if (intersects.length > 0) {
-    const hit = intersects[0].object;
-    const target = hit.userData.targetMesh || hit;
+    // עדיפות חכמה: אם הקרן פוגעת גם בכוכב לכת/שמש/ירח וגם בחללית חופפת (כמו JWST ליד כדוה״א) — כוכב הלכת מנצח!
+    let chosenObj = intersects[0].object;
+    const isMajorBody = (obj) => {
+      if (!obj) return false;
+      const t = obj.userData?.targetMesh || obj;
+      if (t === threeSunMesh || t === threeMoonMesh || t === threeEarthMesh) return true;
+      if (obj.userData?.isPlanetHit) return true;
+      return threePlanets.some(p => p.mesh === t);
+    };
+    if (chosenObj.userData?.isSpacecraft || chosenObj.userData?.targetMesh?.userData?.isSpacecraft) {
+      const majorHit = intersects.find(h => isMajorBody(h.object));
+      if (majorHit) chosenObj = majorHit.object;
+    }
+
+    const target = chosenObj.userData.targetMesh || chosenObj;
     // אם כבר ממוקדים על הכוכב הזה (למשל בזום על כדור הארץ) — לא להקפיץ את המצלמה אחורה
     if (focusedTarget !== target) {
       focusOnObject(target);
@@ -2232,7 +2287,22 @@ function onSpaceDoubleClick(event) {
     isLerpingTarget = true;
     const btnReset = document.getElementById("btnResetCamera");
     if (btnReset) btnReset.classList.remove("hidden");
+    syncSpaceTopNavActiveButton();
   }
+}
+
+// סנכרון כפתורי הניווט העליונים: מיקוד על כדור הארץ או הירח מדליק "כדור הארץ והירח", וכל יעד אחר מחזיר ל"מערכת השמש"
+function syncSpaceTopNavActiveButton() {
+  if (typeof activeView === "undefined" || activeView !== "solar" || isGroundMode) return;
+  const btnSolar = document.getElementById("btnViewSolar");
+  const btnGlobe = document.getElementById("btnViewGlobe");
+  if (!btnSolar || !btnGlobe) return;
+  const inInterstellar = (typeof isInterstellarMode !== "undefined" && isInterstellarMode);
+  const isEarthOrMoon = !inInterstellar && Boolean(
+    focusedTarget && (focusedTarget === threeEarthMesh || focusedTarget === threeMoonMesh)
+  );
+  btnSolar.classList.toggle("active-nav-btn", !isEarthOrMoon);
+  btnGlobe.classList.toggle("active-nav-btn", isEarthOrMoon);
 }
 
 function focusOnObject(obj) {
@@ -2243,6 +2313,7 @@ function focusOnObject(obj) {
   isZoomingToTarget = true;
   const btnReset = document.getElementById("btnResetCamera");
   if (btnReset) btnReset.classList.remove("hidden");
+  syncSpaceTopNavActiveButton();
   if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
 }
 
@@ -2256,6 +2327,7 @@ function resetCameraToOverview() {
   cameraTargetPos.set(0, 160, 320);
   const btnReset = document.getElementById("btnResetCamera");
   if (btnReset) btnReset.classList.add("hidden");
+  syncSpaceTopNavActiveButton();
   if (typeof updateAstroInfoPanel === "function") updateAstroInfoPanel(true);
 }
 
@@ -2341,7 +2413,18 @@ function animate3D() {
       if (focusedTarget) {
         const worldPos = new THREE.Vector3();
         focusedTarget.getWorldPosition(worldPos);
-        threeControls.target.lerp(worldPos, 0.048);
+
+        // הובלת המצלמה והמטרה יחד עם תנועת כוכב הלכת במסלולו — אפס פיגור ורעידות כשהזמן רץ ב-AU!
+        if (lastFocusedTargetObj === focusedTarget) {
+          const moveDelta = worldPos.clone().sub(lastFocusedTargetPos);
+          if (moveDelta.lengthSq() > 0 && moveDelta.length() < 50) {
+            threeControls.target.add(moveDelta);
+            threeCamera.position.add(moveDelta);
+          }
+        } else {
+          lastFocusedTargetObj = focusedTarget;
+        }
+        lastFocusedTargetPos.copy(worldPos);
 
         let effRadius = focusedTarget.userData.radius || 3.0;
         let customRealIdealDist = null;
@@ -2362,9 +2445,21 @@ function animate3D() {
           }
         }
 
+        if (threeControls.target.distanceTo(worldPos) < effRadius * 0.002) {
+          threeControls.target.copy(worldPos);
+        } else {
+          threeControls.target.lerp(worldPos, 0.085);
+        }
+
         threeControls.maxDistance = isRealScaleSpace ? SPACE_AU_MAX_DIST : SPACE_NORMAL_MAX_DIST;
         const rawMinDist = focusedTarget.userData.isSpacecraft ? (isRealScaleSpace ? 0.015 : 4.5) : (focusedTarget.userData.isEarth ? effRadius * 1.15 : effRadius * 2.0);
         threeControls.minDistance = isRealScaleSpace ? Math.max(0.0012, rawMinDist) : rawMinDist;
+
+        // האטה הדרגתית וחלקה של מהירות הסיבוב (OrbitControls.rotateSpeed) ככל שמתקרבים לגלובוס/כוכב הלכת
+        const camDistToBody = threeCamera.position.distanceTo(worldPos);
+        const surfRatio = camDistToBody / Math.max(0.0001, effRadius);
+        const rotT = Math.max(0.0, Math.min(1.0, (surfRatio - 1.15) / 4.2));
+        threeControls.rotateSpeed = 0.16 + 0.84 * Math.pow(rotT, 1.15);
 
         if (isZoomingToTarget) {
           const idealDistance = isRealScaleSpace
@@ -2380,6 +2475,8 @@ function animate3D() {
           }
         }
       } else {
+        lastFocusedTargetObj = null;
+        threeControls.rotateSpeed = 1.0;
         threeControls.maxDistance = isRealScaleSpace ? SPACE_AU_MAX_DIST : SPACE_NORMAL_MAX_DIST;
         threeControls.minDistance = isRealScaleSpace ? 0.005 : 6;
         if (isLerpingTarget) {

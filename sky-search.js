@@ -7,15 +7,19 @@ let skySearchInitialized = false;
 let belowHorizonBannerState = null; // { entry, nextRiseUtcDate }
 let lastBelowHorizonCheckMs = 0;
 
-// התאמת מיקום וגובה מקסימלי חכמה לתפריטים הנפתחים כלפי מעלה:
-// נצמדים תמיד 8px מעל כפתור הקיפול (#btnToggleBottomHud) ומעל שורת הסטטוס, ולא נחתכים תחת הסרגל העליון
+// התאמת מיקום וגובה/רוחב מקסימלי חכמה לתפריטים הנפתחים כלפי מעלה:
+// • אנכית: נצמדים תמיד 8px מעל כפתור הקיפול (#btnToggleBottomHud) ולא נחתכים תחת הסרגל העליון
+// • אופקית: כשפס הזום (#horizonZoomRail) גלוי במבט האופק, זזים דינמית ימינה מפס הזום (כולל מסכי טאבלט ומובייל לרוחב)
 function fitUpwardPopupPanel(panelEl, triggerEl) {
   if (!panelEl || !triggerEl) return;
-  // במובייל הפאנלים מוצגים כ-Bottom Sheet מלא דרך CSS ללא חישוב היסט שולחני
+  // במובייל לאורך הפאנלים מוצגים כ-Bottom Sheet מלא מעל פס הזום דרך CSS ללא היסט שולחני
   if (window.innerWidth <= 640) {
     panelEl.style.bottom = "";
     panelEl.style.maxHeight = "";
     panelEl.style.marginBottom = "";
+    panelEl.style.left = "";
+    panelEl.style.right = "";
+    panelEl.style.maxWidth = "";
     return;
   }
   const mainEl = document.querySelector("main");
@@ -24,7 +28,7 @@ function fitUpwardPopupPanel(panelEl, triggerEl) {
   const wrapperEl = triggerEl.parentElement || triggerEl;
   const wrapperRect = wrapperEl.getBoundingClientRect();
 
-  // חישוב קו הגג המדויק של הסרגל התחתון + כפתור הקיפול (חסינות מלאה ל-transition של 300ms)
+  // 1. חישוב אנכי: קו הגג המדויק של הסרגל התחתון + כפתור הקיפול
   let anchorTopY = triggerRect.top;
 
   const horizonBar = document.getElementById("horizonOverlayControls");
@@ -53,6 +57,22 @@ function fitUpwardPopupPanel(panelEl, triggerEl) {
 
   const availPx = Math.max(150, Math.floor(desiredBottomY - mainRect.top - 12));
   panelEl.style.maxHeight = `${availPx}px`;
+
+  // 2. חישוב אופקי דינמי: מפנה מקום מימין לפס הזום (#horizonZoomRail) כשהוא גלוי ומונע גלישה ימינה
+  const zoomRail = document.getElementById("horizonZoomRail");
+  const railVisible = Boolean(zoomRail && !zoomRail.classList.contains("hidden") && zoomRail.offsetWidth > 0);
+  const railRight = railVisible ? Math.ceil(zoomRail.getBoundingClientRect().right) : 0;
+  const minLeftViewport = railVisible ? (railRight + 10) : 12;
+  const maxAvailW = Math.max(220, Math.floor(window.innerWidth - minLeftViewport - 12));
+  panelEl.style.maxWidth = `${maxAvailW}px`;
+
+  const panelW = Math.min(panelEl.offsetWidth || 320, maxAvailW);
+  const desiredLeftViewport = Math.max(
+    minLeftViewport,
+    Math.min(wrapperRect.left, window.innerWidth - panelW - 12)
+  );
+  panelEl.style.left = `${Math.round(desiredLeftViewport - wrapperRect.left)}px`;
+  panelEl.style.right = "auto";
 }
 
 function refitOpenBottomPopups() {

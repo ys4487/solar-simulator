@@ -614,11 +614,11 @@ function exitGroundHorizonMode() {
     });
   }
   threePlanets.forEach(pObj => {
+    if (pObj.skyGlow) pObj.skyGlow.visible = false;
     if (!pObj.data.isEarth) {
       pObj.mesh.scale.setScalar(1);
       if (pObj.ringMesh) pObj.ringMesh.scale.setScalar(1);
       if (pObj.jupiterMoonsGroup) pObj.jupiterMoonsGroup.scale.setScalar(1);
-      if (pObj.skyGlow) pObj.skyGlow.visible = false;
       if (pObj.label) {
         pObj.label.position.set(0, pObj.data.radius + 3.6, 0);
         const labelScale = Math.max(12, pObj.data.radius * 3.2);

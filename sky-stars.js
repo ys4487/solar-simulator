@@ -886,6 +886,11 @@ function bindSkyHoverTooltip() {
     threePlanets.forEach(p => {
       if (p.data.isEarth) {
         if (!isGroundMode && p.mesh) bodyTargets.push(p.mesh);
+        if (!isGroundMode && p.skyGlow && p.skyGlow.visible) {
+          p.skyGlow.userData.name = p.data.name;
+          p.skyGlow.userData.isPlanetHit = true;
+          bodyTargets.push(p.skyGlow);
+        }
         if (p.moon) bodyTargets.push(p.moon);
         return;
       }
@@ -893,6 +898,7 @@ function bindSkyHoverTooltip() {
       bodyTargets.push(p.mesh);
       if (p.skyGlow && p.skyGlow.visible) {
         p.skyGlow.userData.name = p.data.name;
+        p.skyGlow.userData.isPlanetHit = true;
         bodyTargets.push(p.skyGlow);
       }
     });
@@ -912,17 +918,37 @@ function bindSkyHoverTooltip() {
       ? findNearestSunMoonInHorizon(hoverRaycaster.ray.direction, threeCamera ? threeCamera.fov : 60)
       : null;
     if (hits.length > 0 || nearSunMoonHover) {
-      const obj = hits.length > 0 ? hits[0].object : nearSunMoonHover;
-      const ud = obj.userData || {};
-      const name = ud.name || null;
-      if (name) {
-        let ico = "🪐";
-        if (ud.isSpacecraft) ico = ud.icon || "🚀";
-        else if (obj === threeSunMesh) ico = "☀️";
-        else if (obj === threeMoonMesh) ico = "🌙";
-        else if (ud.category === "comet") ico = "☄️";
-        else if (ud.category === "asteroid") ico = "🪨";
-        labelText = `${ico} ${name}`;
+      let chosenHit = hits.length > 0 ? hits[0] : null;
+      let obj = chosenHit ? chosenHit.object : nearSunMoonHover;
+      if (!isGroundMode && hits.length > 1 && (obj.userData?.isSpacecraft || obj.userData?.targetMesh?.userData?.isSpacecraft)) {
+        const majorHover = hits.find(h => {
+          const o = h.object;
+          return o === threeSunMesh || o === threeMoonMesh || o === threeEarthMesh || o.userData?.isPlanetHit || threePlanets.some(p => p.mesh === o);
+        });
+        if (majorHover) {
+          chosenHit = majorHover;
+          obj = majorHover.object;
+        }
+      }
+
+      // בזום קרוב על כדור הארץ (כשהגלובוס ממלא את המסך) — מציג בזמן אמת את שם העיר, המדינה או האוקיינוס לפי נ.צ.
+      if (!isGroundMode && obj === threeEarthMesh && chosenHit && chosenHit.point && typeof getEarthGlobeHoverLabel === "function") {
+        labelText = getEarthGlobeHoverLabel(chosenHit.point);
+      }
+
+      if (!labelText) {
+        const ud = obj.userData || {};
+        const name = ud.name || null;
+        if (name) {
+          let ico = "🪐";
+          if (ud.isSpacecraft) ico = ud.icon || "🚀";
+          else if (obj === threeSunMesh) ico = "☀️";
+          else if (obj === threeMoonMesh) ico = "🌙";
+          else if (obj === threeEarthMesh || ud.isEarth) ico = "🌍";
+          else if (ud.category === "comet") ico = "☄️";
+          else if (ud.category === "asteroid") ico = "🪨";
+          labelText = `${ico} ${name}`;
+        }
       }
     } else if (isGroundMode) {
       // 2. במבט אופק בלבד — בדיקה מול כל ~20,000 הכוכבים בקטלוג
