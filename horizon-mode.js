@@ -11,7 +11,68 @@ let groundStartCamPos = new THREE.Vector3();
 let groundStartCamUp = new THREE.Vector3(0, 1, 0);
 let groundAzimuthDeg = 250;   // ברירת מחדל: מבט לכיוון מערב-דרום-מערב
 let groundElevationDeg = 18;  // גובה מבט מעל האופק
-let groundTargetFov = 60;
+let groundTargetFov = 48;
+let lastHorizonDefaultFov = 48;
+
+// כיול שדה ראייה (FOV) חכם מותאם ליחס המסך (Aspect Ratio):
+// שומר על קו אופק ישר וחד ב-100%, מונע מתיחה ועיוות צדדים במסכים רחבים (16:9 / 21:9),
+// ושומר על שדה אנכי טבעי ורחב במובייל לאורך (9:16 / 9:19)
+function getHorizonViewportAspect() {
+  if (threeCamera && typeof threeCamera.aspect === "number" && threeCamera.aspect > 0.1) {
+    return Math.max(0.35, Math.min(3.0, threeCamera.aspect));
+  }
+  const container = document.getElementById("containerSolar");
+  const w = (container && container.clientWidth) ? container.clientWidth : (window.innerWidth || 1280);
+  const h = (container && container.clientHeight) ? container.clientHeight : (window.innerHeight || 720);
+  return Math.max(0.35, Math.min(3.0, w / Math.max(1, h)));
+}
+
+function verticalFovFromHorizontalDeg(hFovDeg, aspect) {
+  const halfTan = Math.tan((hFovDeg * 0.5) * DEG_TO_RAD);
+  return 2.0 * Math.atan(halfTan / Math.max(0.35, aspect)) * RAD_TO_DEG;
+}
+
+// שדה ראייה טבעי (×1): עד 74° אופקי במסכים רחבים (≈46° אנכי ב-16:9) ועד 58° אנכי במובייל לאורך
+function getDefaultHorizonFov() {
+  const asp = getHorizonViewportAspect();
+  const vFromH = verticalFovFromHorizontalDeg(74.0, asp);
+  return Math.max(32.0, Math.min(58.0, vFromH));
+}
+
+// תקרת הרחקה מקסימלית: עד 90° אופקי במסכים רחבים (≈59° אנכי ב-16:9) ועד 70° אנכי במובייל לאורך
+function getMaxHorizonFov() {
+  const asp = getHorizonViewportAspect();
+  const vFromH = verticalFovFromHorizontalDeg(90.0, asp);
+  return Math.max(42.0, Math.min(70.0, vFromH));
+}
+
+function syncHorizonFovLimitsOnResize() {
+  if (!isGroundMode) return;
+  const newDef = getDefaultHorizonFov();
+  const newMax = getMaxHorizonFov();
+  const arOn = (typeof isArCameraMode !== "undefined" && isArCameraMode);
+  const effMax = arOn ? Math.max(75.0, newMax) : newMax;
+
+  // אם המשתמש נמצא כרגע בשדה הטבעי (×1) ושינה גודל חלון או סובב טלפון — מתעדכן חלק ל-×1 החדש
+  if (!arOn && Math.abs(groundTargetFov - lastHorizonDefaultFov) < 1.8) {
+    groundTargetFov = newDef;
+    if (threeCamera) {
+      threeCamera.fov = newDef;
+      threeCamera.updateProjectionMatrix();
+    }
+  } else if (groundTargetFov > effMax) {
+    groundTargetFov = effMax;
+    if (threeCamera && threeCamera.fov > effMax) {
+      threeCamera.fov = effMax;
+      threeCamera.updateProjectionMatrix();
+    }
+  }
+  lastHorizonDefaultFov = newDef;
+  if (typeof renderHorizonZoomRailTicks === "function") renderHorizonZoomRailTicks();
+  if (typeof updateHorizonZoomRailUI === "function" && threeCamera) {
+    updateHorizonZoomRailUI(threeCamera.fov, null, true);
+  }
+}
 let groundHorizonGroup = null;
 let groundDiscMesh = null;
 let groundHorizonRing = null;
@@ -298,7 +359,7 @@ function bindGroundControls() {
       const curDist = getGroundPinchDistance();
       if (groundPinchLastDist > 8 && curDist > 8) {
         const ratio = Math.max(0.7, Math.min(1.45, groundPinchLastDist / curDist));
-        groundTargetFov = Math.max(0.00003, Math.min(85, groundTargetFov * ratio));
+        groundTargetFov = Math.max(0.00003, Math.min(getMaxHorizonFov(), groundTargetFov * ratio));
       }
       groundPinchLastDist = curDist;
       return;
@@ -319,7 +380,8 @@ function bindGroundControls() {
       groundPendingAutoZoomFov = null;
     }
 
-    const sens = (threeCamera ? threeCamera.fov : 60) / 60;
+    const baseSensFov = getDefaultHorizonFov();
+    const sens = (threeCamera ? threeCamera.fov : baseSensFov) / Math.max(20, baseSensFov);
     groundAzimuthDeg = ((groundAzimuthDeg - dx * 0.25 * sens) % 360 + 360) % 360;
     const minGroundEl = (typeof getMinGroundElevationDeg === 'function') ? getMinGroundElevationDeg() : ((typeof showGroundHorizon === 'undefined' || showGroundHorizon) ? -5 : -89);
     groundElevationDeg = Math.max(minGroundEl, Math.min(89, groundElevationDeg + dy * 0.22 * sens));
@@ -478,7 +540,7 @@ function bindGroundControls() {
     isAutoZoomTransition = false;
     const step = Math.max(-1, Math.min(1, e.deltaY / 100));
     const zoomFactor = Math.pow(1.065, step);
-    groundTargetFov = Math.max(0.00003, Math.min(85, groundTargetFov * zoomFactor));
+    groundTargetFov = Math.max(0.00003, Math.min(getMaxHorizonFov(), groundTargetFov * zoomFactor));
   }, { passive: false });
 
   isGroundEventsBound = true;
@@ -495,8 +557,10 @@ function enterGroundHorizonMode() {
   groundStartCamUp.copy(threeCamera.up);
 
   if (threeControls) threeControls.enabled = false;
-  threeCamera.fov = 60;
-  groundTargetFov = 60;
+  const defHorFov = getDefaultHorizonFov();
+  lastHorizonDefaultFov = defHorFov;
+  threeCamera.fov = defHorFov;
+  groundTargetFov = defHorFov;
   isAutoZoomTransition = false;
   groundPendingAutoZoomFov = null;
   groundLockSettled = false;
@@ -513,7 +577,8 @@ function enterGroundHorizonMode() {
   applyHorizonCleanSky();
   if (typeof applyChazalSkyVisibility === "function") applyChazalSkyVisibility();
   if (typeof initHorizonZoomRailUI === "function") initHorizonZoomRailUI();
-  if (typeof updateHorizonZoomRailUI === "function") updateHorizonZoomRailUI(60, 4.5, true);
+  if (typeof renderHorizonZoomRailTicks === "function") renderHorizonZoomRailTicks();
+  if (typeof updateHorizonZoomRailUI === "function") updateHorizonZoomRailUI(defHorFov, 4.5, true);
 
   if (threeAmbientLight) threeAmbientLight.intensity = 0.0;
 }
@@ -972,16 +1037,18 @@ function updateGroundAutoZoomButton() {
 // התמקדות קודם בשדה רחב ומהיר, ורק לאחר המרכוז — זום חלק אל העצם הנבחר
 function focusAndZoomGroundTarget(targetFovDeg) {
   if (!isGroundMode) return;
-  const clampedFov = Math.max(0.00003, Math.min(60, Number(targetFovDeg) || 12));
+  const defFov = getDefaultHorizonFov();
+  const maxFov = getMaxHorizonFov();
+  const clampedFov = Math.max(0.00003, Math.min(maxFov, Number(targetFovDeg) || 12));
   isGroundLockActive = true;
   groundLockSettled = false;
   groundTargetDir = null;
   groundPendingAutoZoomFov = clampedFov;
 
-  // אם המצלמה כרגע בזום עמוק על עצם אחר — פותחים שדה ל-48° כדי להסתובב מהר וחלק
+  // אם המצלמה כרגע בזום עמוק על עצם אחר — פותחים שדה טבעי כדי להסתובב מהר וחלק
   const curFov = threeCamera ? threeCamera.fov : groundTargetFov;
-  if (curFov < 22) {
-    groundTargetFov = 48;
+  if (curFov < Math.min(22, defFov * 0.5)) {
+    groundTargetFov = defFov;
     isAutoZoomTransition = true;
   } else {
     groundTargetFov = curFov;
@@ -993,11 +1060,13 @@ function focusAndZoomGroundTarget(targetFovDeg) {
 function toggleGroundAutoZoom(mode) {
   if (!isGroundMode) return;
   const hasTarget = Boolean(groundTrackedTarget || groundSelectedStar);
+  const defFov = getDefaultHorizonFov();
+  const maxFov = getMaxHorizonFov();
 
   if (mode === "out" || (!mode && (!hasTarget || (groundTargetFov <= getIdealGroundZoomFov() * 1.35 && groundTargetFov < 25)))) {
     groundPendingAutoZoomFov = null;
     isAutoZoomTransition = true;
-    groundTargetFov = 60;
+    groundTargetFov = defFov;
     updateGroundAutoZoomButton();
     return;
   }
@@ -1010,7 +1079,7 @@ function toggleGroundAutoZoom(mode) {
     return;
   }
 
-  const idealFov = Math.max(0.00003, Math.min(60, getIdealGroundZoomFov()));
+  const idealFov = Math.max(0.00003, Math.min(maxFov, getIdealGroundZoomFov()));
   if (!groundLockSettled) {
     focusAndZoomGroundTarget(idealFov);
   } else {
@@ -1060,7 +1129,8 @@ function updateGroundHorizonCamera() {
       } else {
         step = logDiff * (1.0 - Math.exp(-8.5 * dtCamSec));
       }
-      threeCamera.fov = Math.max(0.00003, Math.min(85, Math.exp(Math.log(curFov) + step)));
+      const camMaxFov = (typeof isArCameraMode !== "undefined" && isArCameraMode) ? Math.max(75.0, getMaxHorizonFov()) : getMaxHorizonFov();
+      threeCamera.fov = Math.max(0.00003, Math.min(camMaxFov, Math.exp(Math.log(curFov) + step)));
       threeCamera.updateProjectionMatrix();
     } else {
       if (threeCamera.fov !== groundTargetFov) {
@@ -1429,8 +1499,9 @@ function updateGroundHorizonCamera() {
       const effectiveDaylight = rawDaylight * (1.0 - Math.pow(eclipseDark, 1.7) * 0.42);
       horizonEffectiveDaylight = effectiveDaylight;
 
-      const fovNow = threeCamera ? threeCamera.fov : 60;
-      const zoomSteps = Math.max(0, Math.log2(60 / Math.max(0.005, fovNow)));
+      const defFovNow = getDefaultHorizonFov();
+      const fovNow = threeCamera ? threeCamera.fov : defFovNow;
+      const zoomSteps = Math.max(0, Math.log2(defFovNow / Math.max(0.005, fovNow)));
       // עקומה הדרגתית: שמיים נקיים ורגועים בלי זום (4.45 ב-60°), ונחשפים במלוא העומק בזום (11.7 ב-2°, 15.4 בעומק)
       const zoomRamp = (zoomSteps * zoomSteps) / (zoomSteps + 1.35);
       const bortleOffset = (typeof getBortleStarMagPenalty === "function") ? getBortleStarMagPenalty(fovNow) : 0.0;
@@ -1714,10 +1785,10 @@ function findNearestSunMoonInHorizon(rayWorldDir, fovDeg) {
 /* =========================================================================
    פס עומק זום אנכי ואינטראקטיבי (לוגריתמי 85° עד 0.00003°) + חיווי Gaia DR3
    ========================================================================= */
-const ZOOM_RAIL_MAX_FOV = 85.0;
 const ZOOM_RAIL_MIN_FOV = 0.00003;
-const ZOOM_RAIL_LOG_MAX = Math.log(ZOOM_RAIL_MAX_FOV);
-const ZOOM_RAIL_LOG_SPAN = Math.log(ZOOM_RAIL_MAX_FOV) - Math.log(ZOOM_RAIL_MIN_FOV);
+function getZoomRailMaxFov() {
+  return getMaxHorizonFov();
+}
 
 const _dzInvZQuat = new THREE.Quaternion();
 const _dzCamRight = new THREE.Vector3();
@@ -1798,14 +1869,17 @@ function updateStarsDeepZoomUniforms(refrActive) {
   u.uDeepZoomMode.value = 1.0;
 }
 
-const ZOOM_RAIL_LANDMARKS = [
-  { fov: 60.0,         label: "עין 60° (×1)" },
-  { fov: 6.0,          label: "משקפת 6° (×10)" },
-  { fov: 1.0,          label: "טלסקופ 1° (×60)" },
-  { fov: 0.1,          label: "עומק 6′ (×600)" },
-  { fov: 0.005,        label: "פלנטרי 18″ (×12K)" },
-  { fov: 1.0 / 3600.0, label: "קיצוני 1″ (×216K)" }
-];
+function getZoomRailLandmarks() {
+  const defFov = getDefaultHorizonFov();
+  return [
+    { fov: defFov,       label: `עין ${Math.round(defFov)}° (×1)`, isDefault: true },
+    { fov: 6.0,          label: `משקפת 6° (${formatZoomRailMult(6.0)})` },
+    { fov: 1.0,          label: `טלסקופ 1° (${formatZoomRailMult(1.0)})` },
+    { fov: 0.1,          label: `עומק 6′ (${formatZoomRailMult(0.1)})` },
+    { fov: 0.005,        label: `פלנטרי 18″ (${formatZoomRailMult(0.005)})` },
+    { fov: 1.0 / 3600.0, label: `קיצוני 1″ (${formatZoomRailMult(1.0 / 3600.0)})` }
+  ];
+}
 
 let horizonZoomRailInitialized = false;
 let isDraggingZoomRail = false;
@@ -1820,13 +1894,19 @@ let lastZoomRailResetVis = null;
 let lastZoomRailStageIdx = -1;
 
 function fovToZoomRailFrac(fovDeg) {
-  const f = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, Number(fovDeg) || 60));
-  return Math.max(0, Math.min(1, (ZOOM_RAIL_LOG_MAX - Math.log(f)) / ZOOM_RAIL_LOG_SPAN));
+  const maxF = getZoomRailMaxFov();
+  const logMax = Math.log(maxF);
+  const logSpan = logMax - Math.log(ZOOM_RAIL_MIN_FOV);
+  const f = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(maxF, Number(fovDeg) || getDefaultHorizonFov()));
+  return Math.max(0, Math.min(1, (logMax - Math.log(f)) / logSpan));
 }
 
 function zoomRailFracToFov(frac) {
+  const maxF = getZoomRailMaxFov();
+  const logMax = Math.log(maxF);
+  const logSpan = logMax - Math.log(ZOOM_RAIL_MIN_FOV);
   const t = Math.max(0, Math.min(1, Number(frac) || 0));
-  return Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, Math.exp(ZOOM_RAIL_LOG_MAX - t * ZOOM_RAIL_LOG_SPAN)));
+  return Math.max(ZOOM_RAIL_MIN_FOV, Math.min(maxF, Math.exp(logMax - t * logSpan)));
 }
 
 function formatZoomRailFov(fovDeg) {
@@ -1841,7 +1921,7 @@ function formatZoomRailFov(fovDeg) {
 }
 
 function formatZoomRailMult(fovDeg) {
-  const mult = 60.0 / Math.max(ZOOM_RAIL_MIN_FOV, fovDeg);
+  const mult = getDefaultHorizonFov() / Math.max(ZOOM_RAIL_MIN_FOV, fovDeg);
   if (mult < 1.0) return `×${mult.toFixed(1)}`;
   if (mult < 9.95) {
     const r = Math.round(mult);
@@ -1865,7 +1945,7 @@ function setHorizonZoomFromRail(targetFovDeg, smoothAuto = false) {
   if (!isGroundMode) return;
   groundPendingAutoZoomFov = null;
   isAutoZoomTransition = Boolean(smoothAuto);
-  groundTargetFov = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, targetFovDeg));
+  groundTargetFov = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(getZoomRailMaxFov(), targetFovDeg));
 }
 
 function updateHorizonZoomGaiaBadge() {
@@ -1915,19 +1995,24 @@ function updateHorizonZoomRailUI(fovNow, magLimitNow, force = false) {
     }
   }
 
-  const showReset = Math.abs(fovNow - 60.0) > 2.5;
+  const defFov = getDefaultHorizonFov();
+  const showReset = Math.abs(fovNow - defFov) > 2.0;
   if (force || showReset !== lastZoomRailResetVis) {
     lastZoomRailResetVis = showReset;
     const btnReset = document.getElementById("btnZoomRailReset");
-    if (btnReset) btnReset.classList.toggle("hidden", !showReset);
+    if (btnReset) {
+      btnReset.classList.toggle("hidden", !showReset);
+      btnReset.title = `חזור לשדה ראייה טבעי (${Math.round(defFov)}° • ×1)`;
+    }
   }
 
   // הדגשת התחנה הקרובה ביותר בשנתות
+  const landmarks = getZoomRailLandmarks();
   let nearestIdx = 0;
   let bestDist = Infinity;
   const logF = Math.log(Math.max(ZOOM_RAIL_MIN_FOV, fovNow));
-  for (let i = 0; i < ZOOM_RAIL_LANDMARKS.length; i++) {
-    const d = Math.abs(logF - Math.log(ZOOM_RAIL_LANDMARKS[i].fov));
+  for (let i = 0; i < landmarks.length; i++) {
+    const d = Math.abs(logF - Math.log(landmarks[i].fov));
     if (d < bestDist) { bestDist = d; nearestIdx = i; }
   }
   if (force || nearestIdx !== lastZoomRailStageIdx) {
@@ -1942,6 +2027,34 @@ function updateHorizonZoomRailUI(fovNow, magLimitNow, force = false) {
   updateHorizonZoomGaiaBadge();
 }
 
+function renderHorizonZoomRailTicks() {
+  const ticksHost = document.getElementById("zoomRailTicks");
+  const labelsHost = document.getElementById("zoomRailTickLabels");
+  if (!ticksHost || !labelsHost) return;
+  ticksHost.innerHTML = "";
+  labelsHost.innerHTML = "";
+  const landmarks = getZoomRailLandmarks();
+  landmarks.forEach(lm => {
+    const pct = (fovToZoomRailFrac(lm.fov) * 100).toFixed(2) + "%";
+    const notch = document.createElement("span");
+    notch.className = "zoom-rail-tick-notch";
+    notch.style.bottom = pct;
+    ticksHost.appendChild(notch);
+
+    const btn = document.createElement("button");
+    btn.type = "button";
+    btn.className = "zoom-rail-tick-btn";
+    btn.style.bottom = pct;
+    btn.textContent = lm.label;
+    btn.addEventListener("pointerdown", (e) => e.stopPropagation());
+    btn.addEventListener("click", (e) => {
+      e.stopPropagation();
+      setHorizonZoomFromRail(lm.isDefault ? getDefaultHorizonFov() : lm.fov, true);
+    });
+    labelsHost.appendChild(btn);
+  });
+}
+
 function initHorizonZoomRailUI() {
   if (horizonZoomRailInitialized) return;
   const rail = document.getElementById("horizonZoomRail");
@@ -1954,30 +2067,7 @@ function initHorizonZoomRailUI() {
   if (!rail || !track) return;
   horizonZoomRailInitialized = true;
 
-  // יצירת השנתות ותגיות הקפיצה המהירה על גבי הסולם הלוגריתמי
-  if (ticksHost && labelsHost) {
-    ticksHost.innerHTML = "";
-    labelsHost.innerHTML = "";
-    ZOOM_RAIL_LANDMARKS.forEach(lm => {
-      const pct = (fovToZoomRailFrac(lm.fov) * 100).toFixed(2) + "%";
-      const notch = document.createElement("span");
-      notch.className = "zoom-rail-tick-notch";
-      notch.style.bottom = pct;
-      ticksHost.appendChild(notch);
-
-      const btn = document.createElement("button");
-      btn.type = "button";
-      btn.className = "zoom-rail-tick-btn";
-      btn.style.bottom = pct;
-      btn.textContent = lm.label;
-      btn.addEventListener("pointerdown", (e) => e.stopPropagation());
-      btn.addEventListener("click", (e) => {
-        e.stopPropagation();
-        setHorizonZoomFromRail(lm.fov, true);
-      });
-      labelsHost.appendChild(btn);
-    });
-  }
+  renderHorizonZoomRailTicks();
 
   // מניעת זליגת אירועי מגע/גרירה אל הקנבס התלת-ממדי שמתחת לפס
   rail.addEventListener("pointerdown", (e) => e.stopPropagation());
@@ -1989,7 +2079,7 @@ function initHorizonZoomRailUI() {
     groundPendingAutoZoomFov = null;
     isAutoZoomTransition = false;
     const step = Math.max(-1, Math.min(1, e.deltaY / 100));
-    groundTargetFov = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(ZOOM_RAIL_MAX_FOV, groundTargetFov * Math.pow(1.065, step)));
+    groundTargetFov = Math.max(ZOOM_RAIL_MIN_FOV, Math.min(getZoomRailMaxFov(), groundTargetFov * Math.pow(1.065, step)));
   }, { passive: false });
 
   const applyClientYToZoom = (clientY) => {
@@ -2075,7 +2165,7 @@ function initHorizonZoomRailUI() {
   if (btnReset) {
     btnReset.addEventListener("click", (e) => {
       e.stopPropagation();
-      setHorizonZoomFromRail(60.0, true);
+      setHorizonZoomFromRail(getDefaultHorizonFov(), true);
     });
   }
 }

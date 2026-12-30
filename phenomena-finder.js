@@ -651,7 +651,7 @@ function jumpToPhenomenonEvent(ev) {
           focusAndZoomGroundTarget(ev.idealFovDeg);
         } else {
           isAutoZoomTransition = true;
-          groundTargetFov = Math.max(0.008, Math.min(60, ev.idealFovDeg));
+          groundTargetFov = Math.max(0.008, Math.min(typeof getMaxHorizonFov === "function" ? getMaxHorizonFov() : 58, ev.idealFovDeg));
         }
       }
       if (typeof hideBelowHorizonBanner === "function") hideBelowHorizonBanner();

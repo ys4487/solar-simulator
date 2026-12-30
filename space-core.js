@@ -2339,6 +2339,9 @@ function onWindowResize3D() {
   threeCamera.aspect = width / height;
   threeCamera.updateProjectionMatrix();
   threeRenderer.setSize(width, height);
+  if (isGroundMode && typeof syncHorizonFovLimitsOnResize === "function") {
+    syncHorizonFovLimitsOnResize();
+  }
 }
 
 function updateUnifiedLabelSizes() {

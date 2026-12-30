@@ -600,7 +600,7 @@ function goToSkyObjectInHorizon(entry) {
     groundTargetDir = horiz.multiplyScalar(Math.cos(elRad))
       .addScaledVector(worldUp, Math.sin(elRad)).normalize();
 
-    if (groundTargetFov < 25) { isAutoZoomTransition = true; groundTargetFov = 60; }
+    if (groundTargetFov < 25) { isAutoZoomTransition = true; groundTargetFov = (typeof getDefaultHorizonFov === "function") ? getDefaultHorizonFov() : 48; }
     showBelowHorizonBanner(entry, altAz);
   } else {
     // מעל האופק: סיבוב חלק ונעילה ישירה על העצם!
